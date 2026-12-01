@@ -94,3 +94,7 @@ h3{margin-top:22px}
 #cardtip .pat{margin:6px 0}
 #cardtip p{margin:6px 0 0}
 #cardtip img{max-width:100%;border-radius:6px;margin:4px 0}
+#cardtip.help{width:340px}
+#cardtip p.ex{background:#faf8f3;border-left:3px solid var(--line);padding:6px 8px;border-radius:4px}
+th[data-help],th[data-tip]{cursor:help}
+table.sortable th{cursor:pointer}

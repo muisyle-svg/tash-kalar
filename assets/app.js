@@ -145,7 +145,7 @@ function pageStats() {
       <tr><td>Going second</td>${per.map(x => `<td class="num">${x.f2w}–${x.f2 - x.f2w} (${pct(x.f2w, x.f2)})</td>`).join('')}</tr>
       <tr><td>Triggered the end</td>${per.map(x => `<td class="num">${x.trig}</td>`).join('')}</tr>
       <tr><td>Avg score (games to points)</td>${per.map(x => `<td class="num">${x.avg}</td>`).join('')}</tr></table></div>
-    <div><h2>By deck</h2><table class="sortable"><thead><tr><th>Deck</th><th class="num" title="Alex W–L">Alex</th><th class="num">%</th><th class="num" title="Furf W–L">Furf</th><th class="num">%</th><th class="num" title="sorts by games">All</th><th>Win %</th></tr></thead><tbody>${deckRows.join('')}</tbody></table></div>
+    <div><h2>By deck</h2><table class="sortable"><thead><tr><th data-help="Deck">Deck</th><th class="num" data-help="Alex" data-tip="Alex's win–loss with this deck">Alex</th><th class="num" data-help="%">%</th><th class="num" data-help="Furf" data-tip="Furf's win–loss with this deck">Furf</th><th class="num" data-help="%">%</th><th class="num" data-help="All">All</th><th data-help="Win %" data-tip="win % of whoever played this deck">Win %</th></tr></thead><tbody>${deckRows.join('')}</tbody></table></div>
   </div>
   <div class="controls" style="margin-top:22px"><h2 style="margin:0;flex:1">Deck matchups</h2><select id="mxw">${[['both', 'Both players'], ...PEOPLE.map(p => [p, p + "'s deck (rows)"])].map(([v, l]) => `<option value="${v}" ${v === mxWho ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
   <p class="small muted">Win % and W–L of the row deck against the column deck${PEOPLE.includes(mxWho) ? `, with ${esc(mxWho)} playing the row deck` : ', both players combined'}.</p><div class="tablewrap" style="max-height:none">${mx}</div>
@@ -204,7 +204,7 @@ const waeCell = r => { if (!r.n) return '<td class="num" data-v="-1e9">–</td>'
 const numCell = (v, txt, extra = '') => `<td class="num ${extra}" data-v="${v == null || isNaN(v) ? -1e9 : v}">${txt ?? (v == null ? '–' : v)}</td>`;
 const rateCell = (v, d = 2) => numCell(v, v == null ? '–' : v.toFixed(d));
 function sortTable(rows, cols, cap = '') {
-  return `<div class="tablewrap">${cap}<table class="sortable"><thead><tr>${cols.map(([l, t, num]) => `<th class="${num ? 'num' : ''}" title="${esc(t || '')}">${l}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+  return `<div class="tablewrap">${cap}<table class="sortable"><thead><tr>${cols.map(([l, t, num]) => `<th class="${num ? 'num' : ''}" data-help="${esc(l)}" data-tip="${esc(t || '')}">${l}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 function bindSortable(root = document) {
   root.querySelectorAll('table.sortable').forEach(tb => {
@@ -465,7 +465,7 @@ function pageGames() {
     <select id="qd">${opt('', 'Any deck', q.deck)}${DECKS.map(d => opt(d, d, q.deck)).join('')}</select>
     <select id="qw">${opt('', 'Any winner', q.winner)}${PEOPLE.map(p => opt(p, p + ' won', q.winner)).join('')}</select>
   </div>
-  <div class="tablewrap"><table class="sortable"><thead><tr><th class="num">#</th><th>Date</th><th>Type</th><th>First</th><th>Alex</th><th>Furf</th><th>Winner</th><th class="num">Score</th><th>Ended</th><th>TE</th><th>Trigger</th></tr></thead><tbody>
+  <div class="tablewrap"><table class="sortable"><thead><tr><th class="num" data-help="#">#</th><th>Date</th><th data-tip="BGA, live, or DraftKalar">Type</th><th data-help="First">First</th><th data-tip="Alex's deck">Alex</th><th data-tip="Furf's deck">Furf</th><th data-help="Winner">Winner</th><th class="num" data-help="Score">Score</th><th data-help="Ended">Ended</th><th data-help="TE">TE</th><th data-help="Trigger">Trigger</th></tr></thead><tbody>
   ${gs.map(g => `<tr class="click" data-n="${g.n}"><td class="num">${g.n}</td><td>${esc(g.date || '')}</td><td><span class="tag">${g.type === 'draft' ? 'Draft' : g.type.toUpperCase()}</span></td><td>${who(g.first)}</td>
     <td>${deckTag(g.decks?.Alex)}</td><td>${deckTag(g.decks?.Furf)}</td><td>${who(g.winner)}</td>
     <td class="num" data-v="${g.scores && g.scores.Alex != null ? g.scores.Alex - g.scores.Furf : -1e9}" title="sorts by Alex's margin">${g.scores && g.scores.Alex != null ? `${g.scores.Alex}–${g.scores.Furf}` : ''}</td><td class="small">${g.ended_by === 'concession' ? 'concession' : g.ended_by ? 'points' : ''}</td><td>${esc(g.te || '')}</td><td>${who(g.trigger)}</td></tr>`).join('')}
@@ -740,7 +740,9 @@ function cardTipHTML(c) {
   const tip = document.createElement('div'); tip.id = 'cardtip'; tip.hidden = true; document.body.appendChild(tip);
   let cur = null;
   const place = e => { const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight; let x = e.clientX + pad, y = e.clientY + pad; if (x + w > innerWidth - 8) x = e.clientX - w - pad; if (y + h > innerHeight - 8) y = Math.max(8, e.clientY - h - pad); tip.style.left = Math.max(8, x) + 'px'; tip.style.top = y + 'px'; };
-  document.addEventListener('mouseover', e => { const el = e.target.closest && e.target.closest('.cn'); if (!el) { if (cur) { tip.hidden = true; cur = null; } return; } if (el === cur) return; const c = cardIndex && cardIndex[el.dataset.card]; if (!c) return; cur = el; tip.innerHTML = cardTipHTML(c); tip.hidden = false; place(e); });
+  const helpHTML = th => { const k = th.dataset.help, h = typeof HELP !== 'undefined' && HELP[k], t = th.dataset.tip; if (!h && !t) return null; return `<div class="ct-h"><b>${esc(th.textContent.replace(/[▲▼]/g, '').trim())}</b></div>${t ? `<p><b>${esc(t.charAt(0).toUpperCase() + t.slice(1))}.</b></p>` : ''}${h ? h.map((x, i) => `<p class="${i ? 'ex' : ''}">${x}</p>`).join('') : ''}${th.closest('table.sortable') ? '<p class="small muted">Click to sort.</p>' : ''}`; };
+  document.addEventListener('mouseover', e => { const th = e.target.closest && e.target.closest('th[data-help], th[data-tip]'); if (th) { if (th === cur) return; const html = helpHTML(th); if (html) { cur = th; tip.innerHTML = html; tip.classList.add('help'); tip.hidden = false; place(e); return; } } });
+  document.addEventListener('mouseover', e => { if (e.target.closest && e.target.closest('th[data-help], th[data-tip]')) return; tip.classList.remove('help'); const el = e.target.closest && e.target.closest('.cn'); if (!el) { if (cur) { tip.hidden = true; cur = null; } return; } if (el === cur) return; const c = cardIndex && cardIndex[el.dataset.card]; if (!c) return; cur = el; tip.innerHTML = cardTipHTML(c); tip.hidden = false; place(e); });
   document.addEventListener('mousemove', e => { if (cur) place(e); });
   document.addEventListener('scroll', () => { tip.hidden = true; cur = null; }, true);
   let timer = null;
