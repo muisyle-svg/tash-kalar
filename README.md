@@ -1,4 +1,4 @@
-# Tash-Kalar: Alex vs Furf
+# Tash-Kalar
 
 Game history, stats, card reference and an in-game card tracker for Tash-Kalar games between Alex (BGA: apeters) and Furf.
 

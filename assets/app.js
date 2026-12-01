@@ -1,7 +1,8 @@
-/* Tash-Kalar: Alex vs Furf. Static site; data lives in /data and is saved back via the GitHub API. */
+/* Tash-Kalar stats site. Static site; data lives in /data and is saved back via the GitHub API. */
 'use strict';
 const S = { games: [], cards: null, players: {}, logs: {} };
 const PEOPLE = ['Alex', 'Furf'];
+const LEVEL = { 1: 'Common', 2: 'Heroic', 3: 'Legendary' };
 const DECKS = ['Imperial', 'Highland', 'Sylvan', 'Everfrost', 'Nethervoid', 'Etherweave'];
 const fam = d => (d === 'Northern' || d === 'Southern') ? 'Imperial' : d;
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -221,7 +222,7 @@ function pageCards(tab) {
     const deck = tab === 'Legends' ? { name: 'Legends', cards: S.cards.legends } : S.cards.decks.find(d => d.name === tab);
     body = `${deck.note ? `<p class="small muted">${esc(deck.note)}</p>` : ''}<p class="small muted">Pattern key: <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="ps"></i></span> where the being is summoned, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p1 ps"></i></span> summoned on one of your pieces, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p1"></i></span> your piece, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p2"></i></span> heroic piece, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="my"></i></span><span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="mp"></i></span><span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="mr"></i></span> squares the effect refers to, arrows = directions.</p>
     <div class="cards">${deck.cards.map(c => { const s = st[c.name]; return `<div class="card" style="--c:var(--${tab})">
-      <h4><span>${esc(c.name)}</span>${c.level ? `<span class="tag">Lvl ${c.level}</span>` : ''}</h4>
+      <h4><span>${esc(c.name)}</span>${c.level ? `<span class="tag">${LEVEL[c.level] || c.level}</span>` : ''}</h4>
       ${c.image ? `<img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy">` : ''}
       ${patternHTML(c.pattern)}
       <div class="eff">${c.effect ? esc(c.effect) : '<span class="muted">Effect not recorded yet.</span>'}</div>
@@ -235,7 +236,7 @@ function pageTracker() {
   const section = (title, deckName, cards, key, color) => {
     const left = cards.filter(c => !T.played[key + ':' + c.name]).length;
     return `<div class="trkhead"><h2 style="margin:0">${title}</h2><span class="muted">${left} of ${cards.length} left</span></div>
-      <div class="trk">${cards.map(c => `<div class="tc ${T.played[key + ':' + c.name] ? 'played' : ''}" data-k="${esc(key + ':' + c.name)}" style="--c:var(--${color})"><div class="nm">${esc(c.name)} ${c.level ? `<span class="tag">${c.level}</span>` : ''}</div>${T.showEff ? `${patternHTML(c.pattern)}<div class="ef">${esc(c.effect || '')}</div>` : ''}</div>`).join('')}</div>`;
+      <div class="trk">${cards.map(c => `<div class="tc ${T.played[key + ':' + c.name] ? 'played' : ''}" data-k="${esc(key + ':' + c.name)}" style="--c:var(--${color})"><div class="nm">${esc(c.name)} ${c.level ? `<span class="tag">${LEVEL[c.level] || c.level}</span>` : ''}</div>${T.showEff ? `${patternHTML(c.pattern)}<div class="ef">${esc(c.effect || '')}</div>` : ''}</div>`).join('')}</div>`;
   };
   const dk = n => S.cards.decks.find(d => d.name === n);
   const sel = (id, v) => `<select id="${id}">${DECKS.map(d => `<option ${d === v ? 'selected' : ''}>${d}</option>`).join('')}</select>`;
@@ -402,8 +403,10 @@ function pageSettings() {
 /* ---------------- router ---------------- */
 function route() {
   const [, page, arg] = (location.hash || '#/stats').split('/');
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href').split('/')[1] === page));
+  document.querySelectorAll('#nav a, #more a').forEach(a => a.classList.toggle('on', a.getAttribute('href').split('/')[1] === page));
+  const more = document.getElementById('more'); if (more) { more.open = false; more.classList.toggle('on', ['add', 'import', 'settings'].includes(page)); }
   window.scrollTo(0, 0);
   ({ stats: pageStats, games: pageGames, game: () => pageGame(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
 }
 loadData().then(() => { window.addEventListener('hashchange', route); route(); if (queuedImport) receiveImport(queuedImport); }).catch(e => { $('#app').innerHTML = `<p class="bad">Could not load data: ${esc(e.message)}</p>`; });
+document.addEventListener('click', e => { const m = document.getElementById('more'); if (m && m.open && !m.contains(e.target)) m.open = false; });
