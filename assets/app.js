@@ -95,8 +95,8 @@ function cumulativeChart(games) {
   const ticks = [0, Math.round(my / 2), my].map(t => `<text x="${pad - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="11" fill="#6b6f76">${t}</text><line x1="${pad}" x2="${W - pad}" y1="${Y(t)}" y2="${Y(t)}" stroke="#e3dfd6"/>`).join('');
   return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Cumulative wins">${ticks}
     <path d="${path(pts.Alex)}" fill="none" stroke="var(--alex)" stroke-width="2.5"/><path d="${path(pts.Furf)}" fill="none" stroke="var(--furf)" stroke-width="2.5"/>
-    <text x="${X(mx) - 4}" y="${Y(a) - 6}" text-anchor="end" font-size="12" fill="var(--alex)">Alex ${a}</text>
-    <text x="${X(mx) - 4}" y="${Y(f) - 6}" text-anchor="end" font-size="12" fill="var(--furf)">Furf ${f}</text>
+    <text x="${X(mx) - 4}" y="${a >= f ? Y(a) - 6 : Y(a) + 16}" text-anchor="end" font-size="12" fill="var(--alex)">Alex ${a}</text>
+    <text x="${X(mx) - 4}" y="${f > a ? Y(f) - 6 : Y(f) + 16}" text-anchor="end" font-size="12" fill="var(--furf)">Furf ${f}</text>
     <text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6b6f76">game number</text></svg></div>`;
 }
 
