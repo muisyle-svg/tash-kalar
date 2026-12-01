@@ -302,15 +302,19 @@ function wpModel(gs) {
 }
 // Walk a game turn by turn: who played, what they summoned and claimed, Alex's lead before/after.
 function turnStates(g, tv) {
-  const cnt = { Alex: 0, Furf: 0 }, pts = { Alex: 0, Furf: 0 }, out = [];
-  const seq = g.turn_seq || '';
+  // Score after each turn = task points (never lost) + 1 per legend on the board (lost if it leaves the board).
+  const cnt = { Alex: 0, Furf: 0 }, task = { Alex: 0, Furf: 0 }, out = [];
+  const seq = g.turn_seq || '', L = g.leg_seq || [];
+  const legs = t => L[t] ? { Alex: L[t][0], Furf: L[t][1] } : { Alex: 0, Furf: 0 };
+  let prevLead = 0;
   for (let t = 0; t < seq.length; t++) {
     const p = seq[t].toUpperCase() === 'A' ? 'Alex' : 'Furf', extra = seq[t] !== seq[t].toUpperCase(); cnt[p]++;
-    const before = pts.Alex - pts.Furf;
     const summons = (g.summons[p] || []).filter((_, i) => (g.summon_turn[p] || [])[i] === cnt[p]);
     const tasks = (g.tasks[p] || []).filter((_, i) => (g.task_turn[p] || [])[i] === cnt[p]);
-    for (const k of tasks) pts[p] += tv[k] || 0;
-    out.push({ t: t + 1, p, extra, summons, tasks, leadBefore: before, lead: pts.Alex - pts.Furf, afterTrigger: g.trigger_turn != null && t >= g.trigger_turn });
+    for (const k of tasks) task[p] += tv[k] || 0;
+    const lg = legs(t), score = { Alex: task.Alex + lg.Alex, Furf: task.Furf + lg.Furf };
+    out.push({ t: t + 1, p, extra, summons, tasks, leadBefore: prevLead, lead: score.Alex - score.Furf, score, task: { ...task }, legs: lg, afterTrigger: g.trigger_turn != null && t >= g.trigger_turn });
+    prevLead = score.Alex - score.Furf;
   }
   return out;
 }
@@ -547,7 +551,7 @@ function svgNoise(z) {
   </svg>`;
 }
 
-/* ---- how games unfold: task-point lead over time ---- */
+/* ---- how games unfold: point lead over time ---- */
 function gameFlow(gs) {
   const tv = taskPts(), G = gs.filter(g => g.turn_seq && g.tasks && PEOPLE.includes(g.winner));
   const per = Object.fromEntries(PEOPLE.map(p => [p, { wins: 0, first: 0, firstWin: 0, wire: 0, dominant: 0, comeback3: 0, blew3: 0, lateFlip: 0, conceded: 0, concDef: [], pts6: [], behindN: 0, behindW: 0 }]));
@@ -598,7 +602,7 @@ function svgFlow(deciles) {
     ${[0, 25, 50, 75, 100].map(t => `<text x="${X(t)}" y="${H - bottom + 16}" text-anchor="middle" font-size="11" fill="#6b6f76">${t === 0 ? 'start' : t === 100 ? 'end' : t + '%'}</text>`).join('')}
     <text x="${(left + W - right) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="#6b6f76">how far through the game</text>
     ${series.map(s => `<path d="${s.pts.map((q, i) => (i ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(q[1]).toFixed(1)).join('')}" fill="none" stroke="var(--${s.p.toLowerCase()})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      ${s.pts.map(q => `<g class="hov"><title>Games ${s.p} won, ${q[0]}% through: ${s.p} ahead by ${q[1].toFixed(1)} task points on average</title><circle cx="${X(q[0])}" cy="${Y(q[1])}" r="9" fill="transparent"/><circle cx="${X(q[0])}" cy="${Y(q[1])}" r="4" fill="var(--${s.p.toLowerCase()})" stroke="#fff" stroke-width="2"/></g>`).join('')}
+      ${s.pts.map(q => `<g class="hov"><title>Games ${s.p} won, ${q[0]}% through: ${s.p} ahead by ${q[1].toFixed(1)} points on average</title><circle cx="${X(q[0])}" cy="${Y(q[1])}" r="9" fill="transparent"/><circle cx="${X(q[0])}" cy="${Y(q[1])}" r="4" fill="var(--${s.p.toLowerCase()})" stroke="#fff" stroke-width="2"/></g>`).join('')}
       <text x="${X(100) + 10}" y="${Y(s.pts[10][1]) + 4}" font-size="12" fill="#1f2328">${s.p} wins</text>`).join('')}
   </svg>`;
 }
@@ -609,7 +613,7 @@ function flowSection(gs) {
   const row = (label, f, tip) => `<tr><td title="${esc(tip || '')}">${label}</td>${PEOPLE.map(p => `<td class="num">${f(P(p), p)}</td>`).join('')}</tr>`;
   const concAvg = p => P(p).concDef.length ? avg(P(p).concDef).toFixed(1) : '–';
   return `<h2>How games unfold</h2>
-  <p>Built from the running task-point score after every turn (tasks are almost all of the final score). ${R.n} BGA games with undone tries removed.</p>
+  <p>Built from the running score after every turn: task points plus 1 for each legend on the board. ${R.n} BGA games with undone tries removed.</p>
   <div class="grid g4">
     <div class="kpi"><div class="v">${pct(R.firstWin, R.first)}</div><div class="l">won by whoever claims the first task (${R.firstWin}/${R.first})</div></div>
     <div class="kpi"><div class="v">${pct(R.noChange, R.n)}</div><div class="l">of games never change leader (average ${avg(R.changes).toFixed(1)} lead changes a game)</div></div>
@@ -617,7 +621,7 @@ function flowSection(gs) {
     <div class="kpi"><div class="v">${pct(R.comeback3, R.n)}</div><div class="l">of games won from 3 or more points down (${R.comeback5} from 5 or more)</div></div>
   </div>
   <div style="margin-top:14px">
-    <div><h3>The winner's lead, on average</h3><div class="panel">${svgFlow(deciles)}</div><p class="small">In games each of you won, how far ahead you were (in task points) at each stage. A line that climbs early means wins built from the front; a late rise means wins that came together at the end.</p></div>
+    <div><h3>The winner's lead, on average</h3><div class="panel">${svgFlow(deciles)}</div><p class="small">In games each of you won, how far ahead you were (in points) at each stage. A line that climbs early means wins built from the front; a late rise means wins that came together at the end.</p></div>
     <div><h3>How safe is a lead?</h3><div class="panel">${svgColumns(lw, { label: 'how far through the game' })}</div><p class="small">How often whoever is ahead at that point goes on to win (ties left out). Leads matter from early on and harden steadily; a lead of 4+ at halfway held ${R.bigHalfW} of ${R.bigHalfN} times.</p></div>
   </div>
   <ul class="luck">
@@ -636,7 +640,7 @@ function flowSection(gs) {
     ${row('Lost after leading by 3+', x => x.blew3)}
     ${row('Won after being level or behind 4 turns from the end', x => x.lateFlip)}
     ${row('Games conceded', x => x.conceded)}
-    ${row('Average deficit when conceding', (x, p) => concAvg(p) + ' <span class="pm">task pts</span>')}
+    ${row('Average deficit when conceding', (x, p) => concAvg(p) + ' <span class="pm">pts</span>')}
     ${row('Came back from 3+ down at the two-thirds mark (played-out games)', x => `${x.behindW} <span class="pm">of ${x.behindN}</span>`)}
   </tbody></table>
   <p class="small muted">The overall patterns (first task, halfway leader, big leads) rest on 100+ games and are solid. The player-vs-player rows are each 10–40 games, so a handful of games either way would change them: read them as tendencies.</p>`;
@@ -650,15 +654,10 @@ function endgameData(gs) {
   for (const g of gs) {
     const T = g.trigger, tt = g.trigger_turn;
     if (!g.turn_seq || !g.tasks || !PEOPLE.includes(g.winner) || !PEOPLE.includes(T) || !tt) continue;
-    const O = other(T), seq = g.turn_seq, cnt = { Alex: 0, Furf: 0 }, pts = { Alex: 0, Furf: 0 }; let at = null;
-    for (let i = 0; i < seq.length; i++) {
-      const p = seq[i].toUpperCase() === 'A' ? 'Alex' : 'Furf'; cnt[p]++;
-      (g.tasks[p] || []).forEach((k, j) => { if ((g.task_turn[p] || [])[j] === cnt[p]) pts[p] += tv[k] || 0; });
-      if (i + 1 === tt) at = { ...pts };
-    }
-    if (!at) continue;
+    const st = turnStates(g, tv), O = other(T); if (!st[tt - 1]) continue;
+    const at = st[tt - 1].score, fin = st[st.length - 1].score, seq = g.turn_seq;
     const normal = p => [...seq].filter(c => c === p[0]).length;
-    out.push({ g, T, O, reason: at[T] >= 9 ? 'points' : 'deck', lead: at[T] - at[O], at, fin: { ...pts }, won: g.winner === T, played: g.ended_by === 'points', extra: g.ended_by === 'points' ? normal(T) > normal(O) : null });
+    out.push({ g, T, O, reason: at[T] >= 9 ? 'points' : 'deck', lead: at[T] - at[O], at, fin, won: g.winner === T, played: g.ended_by === 'points', extra: g.ended_by === 'points' ? normal(T) > normal(O) : null });
   }
   return out;
 }
@@ -676,7 +675,7 @@ function endgameSection(gs) {
   const P = p => E.filter(x => x.T === p);
   const prow = (label, f) => `<tr><td>${label}</td>${PEOPLE.map(p => `<td class="num">${f(P(p), p)}</td>`).join('')}</tr>`;
   return `<h2>The endgame trigger</h2>
-  <p>The end comes when someone reaches 9 points or draws the last card of their deck. Then each player gets one more turn, with the triggering player going last, so if the first player triggers, they get one more turn than their opponent. ${E.length} cleaned BGA games had a trigger. The reason isn't in the log, so it's inferred: if the triggering player had 9+ task points at that moment it was points, otherwise their deck ran out.</p>
+  <p>The end comes when someone reaches 9 points or draws the last card of their deck. Then each player gets one more turn, with the triggering player going last, so if the first player triggers, they get one more turn than their opponent. ${E.length} cleaned BGA games had a trigger. The reason isn't in the log, so it's inferred: if the triggering player had 9+ points at that moment (tasks plus legends on the board) it was points, otherwise their deck ran out.</p>
   <div class="grid g4">
     <div class="kpi"><div class="v">${pct(byDeck.length, E.length)}</div><div class="l">of endings come from a deck running out (${byDeck.length}); ${byPts.length} from reaching 9 points</div></div>
     <div class="kpi"><div class="v">${pct(all.w, all.n)}</div><div class="l">won by the player who triggers the end (${all.w}/${all.n})</div></div>
@@ -685,19 +684,19 @@ function endgameSection(gs) {
   </div>
   <div class="grid g2" style="margin-top:14px">
     <div><h3>Does triggering help?</h3>${svgBars([
-      bar('Ahead', ahead, 'var(--win)', 'Ahead on task points when they triggered'),
+      bar('Ahead', ahead, 'var(--win)', 'Ahead on points when they triggered'),
       bar('Level', level, '#9a958b', 'Level when they triggered'),
       bar('Behind', behind, 'var(--loss)', 'Behind when they triggered')], { W: 470 })}
-      <p class="small">Win % of the triggering player by where they stood at the moment of triggering. Running your deck out while ahead almost always wins; triggering while behind wins ${pct(rate(behind).w, behind.length)}, a sign that some deck-outs are forced rather than chosen.</p></div>
+      <p class="small">Win % of the triggering player by where they stood at the moment of triggering. Triggering while ahead almost always wins; triggering while behind wins ${pct(rate(behind).w, behind.length)}, usually a deck running out at a bad moment.</p></div>
     <div><h3>Does the extra turn matter?</h3>${svgBars([
       bar('Extra turn', ex, 'var(--accent)', 'First player triggered, so got one more turn'),
       bar('Equal turns', noex, '#b9b3a7', 'Second player triggered, so turns were equal')], { W: 470 })}
       <p class="small">Games played to the end only (${played.length}). When the first player triggers they get one more turn than their opponent; when the second player triggers, turns come out equal. ${Math.abs(rate(ex).w / Math.max(1, ex.length) - rate(noex).w / Math.max(1, noex.length)) < .08 ? 'So far the extra turn makes no clear difference: the triggering player wins about as often either way.' : rate(ex).w / Math.max(1, ex.length) > rate(noex).w / Math.max(1, noex.length) ? 'The extra turn looks like it helps.' : 'Oddly, the triggering player does a little worse with the extra turn, probably luck at this sample size.'}</p></div>
   </div>
   <ul class="luck">
-    <li><b>The final round.</b> After the trigger, the triggering player scores ${finT.toFixed(2)} task points on average in their last turn and the other player ${finO.toFixed(2)}: the player who didn't trigger gets slightly more out of the last round, probably because they know it's their final chance. The final round overturned the trigger-time leader in ${flipped} of ${played.length} played-out games.</li>
+    <li><b>The final round.</b> After the trigger, the triggering player gains ${finT.toFixed(2)} points on average in the final round and the other player ${finO.toFixed(2)}: the player who didn't trigger gets slightly more out of the last round, probably because they know it's their final chance. The final round overturned the trigger-time leader in ${flipped} of ${played.length} played-out games.</li>
     <li><b>Triggering from behind.</b> In played-out games, the triggering player was behind at the moment of triggering ${trigBehind} times and still won ${trigBehindWon}: going last means a task claimed in your final turn can't be answered.</li>
-    <li><b>Points beyond tasks.</b> Final scores run 0–3 points above task points, and the gap tracks how many legends each player summoned, so it looks like end-of-game points for legends still on the board. Those aren't visible turn by turn, so everything above uses task points.</li>
+    <li><b>How the score is rebuilt.</b> Points are task points (never lost) plus 1 for each legend on the board (lost if it is destroyed, though that can't undo a trigger). The log doesn't say whose legendary piece was destroyed, so the site assumes the opponent's; checked against final scores, the rebuilt score is exact for ${pct(E.filter(x => x.played).reduce((s, x) => s + PEOPLE.filter(p => x.g.scores && x.fin[p] === x.g.scores[p]).length, 0), 2 * E.filter(x => x.played).length)} of player-games and almost always within a point.</li>
   </ul>
   <table class="ptend"><thead><tr><th></th>${PEOPLE.map(p => `<th class="num p-${p}">${p}</th>`).join('')}</tr></thead><tbody>
     ${prow('Triggered the end', a => a.length)}
@@ -981,7 +980,7 @@ function buildFromBGA(raw) {
   const lines = raw.lines.map(l => [l[0], l[1], map(l[2]) || l[2] || '', l[3], l[4], l[5] ? 1 : 0, l[6]]);
   const kept = lines.filter(l => !l[5]);
   const deck = {}; for (const l of kept) if (l[3] === 'chose_deck' && PEOPLE.includes(l[2]) && !deck[l[2]]) deck[l[2]] = l[4];
-  const ex = deriveExtras(lines, S.cards.legends.map(c => c.name), PEOPLE); const summons = ex.summons;
+  const ex = deriveExtras(lines, S.cards.legends.map(c => c.name), PEOPLE, S.players); const summons = ex.summons;
   const te = kept.find(l => l[3] === 'summoned' && l[4] === 'Time Elemental');
   const trig = kept.find(l => /end of the game has been triggered/i.test(l[6]));
   const trigBy = trig ? (Object.entries(S.players).find(([k]) => trig[6].includes(k + ' will')) || [])[1] : null;
@@ -991,7 +990,7 @@ function buildFromBGA(raw) {
     duration_min: raw.info.duration_min ?? null, first: PEOPLE.find(p => +by[p].play_order === 1) || null, decks: { Alex: deck.Alex || null, Furf: deck.Furf || null },
     winner: winner || (+by.Alex.score > +by.Furf.score ? 'Alex' : 'Furf'), scores: { Alex: +by.Alex.score, Furf: +by.Furf.score },
     ended_by: raw.info.endgame_reason === 'normal_concede_end' ? 'concession' : 'points', trigger: trigBy || 'N/A',
-    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, trigger_turn: ex.trigger_turn, fx: ex.fx, ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
+    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, trigger_turn: ex.trigger_turn, leg_seq: ex.leg_seq, fx: ex.fx, ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
   return { game, log: { table: String(raw.table), undo_checked: true, lines }, cards: raw.cards || [] };
 }
 function pageImport() {
