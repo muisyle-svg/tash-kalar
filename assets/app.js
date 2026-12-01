@@ -642,6 +642,72 @@ function flowSection(gs) {
   <p class="small muted">The overall patterns (first task, halfway leader, big leads) rest on 100+ games and are solid. The player-vs-player rows are each 10–40 games, so a handful of games either way would change them: read them as tendencies.</p>`;
 }
 
+/* ---- the endgame trigger ----
+   The end is triggered by reaching 9 points or by drawing the last card of your deck; then each player gets one
+   more turn, the triggering player last. If the first player triggers they end up with one more turn than the other. */
+function endgameData(gs) {
+  const tv = taskPts(), out = [];
+  for (const g of gs) {
+    const T = g.trigger, tt = g.trigger_turn;
+    if (!g.turn_seq || !g.tasks || !PEOPLE.includes(g.winner) || !PEOPLE.includes(T) || !tt) continue;
+    const O = other(T), seq = g.turn_seq, cnt = { Alex: 0, Furf: 0 }, pts = { Alex: 0, Furf: 0 }; let at = null;
+    for (let i = 0; i < seq.length; i++) {
+      const p = seq[i].toUpperCase() === 'A' ? 'Alex' : 'Furf'; cnt[p]++;
+      (g.tasks[p] || []).forEach((k, j) => { if ((g.task_turn[p] || [])[j] === cnt[p]) pts[p] += tv[k] || 0; });
+      if (i + 1 === tt) at = { ...pts };
+    }
+    if (!at) continue;
+    const normal = p => [...seq].filter(c => c === p[0]).length;
+    out.push({ g, T, O, reason: at[T] >= 9 ? 'points' : 'deck', lead: at[T] - at[O], at, fin: { ...pts }, won: g.winner === T, played: g.ended_by === 'points', extra: g.ended_by === 'points' ? normal(T) > normal(O) : null });
+  }
+  return out;
+}
+function endgameSection(gs) {
+  const E = endgameData(gs); if (E.length < 10) return '';
+  const rate = a => ({ n: a.length, w: a.filter(x => x.won).length });
+  const bar = (label, a, color, tip) => { const r = rate(a), [lo, hi] = wilson(r.w, r.n); return { label, v: r.n ? r.w / r.n : 0, lo, hi, color, tip: `${tip || label}: triggering player won ${r.w} of ${r.n}` }; };
+  const byPts = E.filter(x => x.reason === 'points'), byDeck = E.filter(x => x.reason === 'deck'), all = rate(E);
+  const ahead = E.filter(x => x.lead > 0), level = E.filter(x => x.lead === 0), behind = E.filter(x => x.lead < 0);
+  const played = E.filter(x => x.played), ex = played.filter(x => x.extra), noex = played.filter(x => !x.extra);
+  const conc = E.filter(x => !x.played), concOther = conc.filter(x => x.won).length;
+  const finT = avg(played.map(x => x.fin[x.T] - x.at[x.T])), finO = avg(played.map(x => x.fin[x.O] - x.at[x.O]));
+  const flipped = played.filter(x => x.lead !== 0 && (x.lead > 0) !== x.won).length;
+  const trigBehindWon = played.filter(x => x.lead < 0 && x.won).length, trigBehind = played.filter(x => x.lead < 0).length;
+  const P = p => E.filter(x => x.T === p);
+  const prow = (label, f) => `<tr><td>${label}</td>${PEOPLE.map(p => `<td class="num">${f(P(p), p)}</td>`).join('')}</tr>`;
+  return `<h2>The endgame trigger</h2>
+  <p>The end comes when someone reaches 9 points or draws the last card of their deck. Then each player gets one more turn, with the triggering player going last, so if the first player triggers, they get one more turn than their opponent. ${E.length} cleaned BGA games had a trigger. The reason isn't in the log, so it's inferred: if the triggering player had 9+ task points at that moment it was points, otherwise their deck ran out.</p>
+  <div class="grid g4">
+    <div class="kpi"><div class="v">${pct(byDeck.length, E.length)}</div><div class="l">of endings come from a deck running out (${byDeck.length}); ${byPts.length} from reaching 9 points</div></div>
+    <div class="kpi"><div class="v">${pct(all.w, all.n)}</div><div class="l">won by the player who triggers the end (${all.w}/${all.n})</div></div>
+    <div class="kpi"><div class="v">${pct(rate(byPts).w, byPts.length)}</div><div class="l">won when triggering by reaching 9 points; ${pct(rate(byDeck).w, byDeck.length)} when triggering by deck-out</div></div>
+    <div class="kpi"><div class="v">${pct(concOther, conc.length)}</div><div class="l">of the ${conc.length} games conceded after the trigger were conceded by the other player</div></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div><h3>Does triggering help?</h3>${svgBars([
+      bar('Ahead', ahead, 'var(--win)', 'Ahead on task points when they triggered'),
+      bar('Level', level, '#9a958b', 'Level when they triggered'),
+      bar('Behind', behind, 'var(--loss)', 'Behind when they triggered')], { W: 470 })}
+      <p class="small">Win % of the triggering player by where they stood at the moment of triggering. Running your deck out while ahead almost always wins; triggering while behind wins ${pct(rate(behind).w, behind.length)}, a sign that some deck-outs are forced rather than chosen.</p></div>
+    <div><h3>Does the extra turn matter?</h3>${svgBars([
+      bar('Extra turn', ex, 'var(--accent)', 'First player triggered, so got one more turn'),
+      bar('Equal turns', noex, '#b9b3a7', 'Second player triggered, so turns were equal')], { W: 470 })}
+      <p class="small">Games played to the end only (${played.length}). When the first player triggers they get one more turn than their opponent; when the second player triggers, turns come out equal. ${Math.abs(rate(ex).w / Math.max(1, ex.length) - rate(noex).w / Math.max(1, noex.length)) < .08 ? 'So far the extra turn makes no clear difference: the triggering player wins about as often either way.' : rate(ex).w / Math.max(1, ex.length) > rate(noex).w / Math.max(1, noex.length) ? 'The extra turn looks like it helps.' : 'Oddly, the triggering player does a little worse with the extra turn, probably luck at this sample size.'}</p></div>
+  </div>
+  <ul class="luck">
+    <li><b>The final round.</b> After the trigger, the triggering player scores ${finT.toFixed(2)} task points on average in their last turn and the other player ${finO.toFixed(2)}: the player who didn't trigger gets slightly more out of the last round, probably because they know it's their final chance. The final round overturned the trigger-time leader in ${flipped} of ${played.length} played-out games.</li>
+    <li><b>Triggering from behind.</b> In played-out games, the triggering player was behind at the moment of triggering ${trigBehind} times and still won ${trigBehindWon}: going last means a task claimed in your final turn can't be answered.</li>
+    <li><b>Points beyond tasks.</b> Final scores run 0–3 points above task points, and the gap tracks how many legends each player summoned, so it looks like end-of-game points for legends still on the board. Those aren't visible turn by turn, so everything above uses task points.</li>
+  </ul>
+  <table class="ptend"><thead><tr><th></th>${PEOPLE.map(p => `<th class="num p-${p}">${p}</th>`).join('')}</tr></thead><tbody>
+    ${prow('Triggered the end', a => a.length)}
+    ${prow('…by reaching 9 points / by deck-out', a => `${a.filter(x => x.reason === 'points').length} / ${a.filter(x => x.reason === 'deck').length}`)}
+    ${prow('Won after triggering', a => `${a.filter(x => x.won).length} <span class="pm">${pct(a.filter(x => x.won).length, a.length)}</span>`)}
+    ${prow('Triggered while behind', a => `${a.filter(x => x.lead < 0).length} <span class="pm">won ${a.filter(x => x.lead < 0 && x.won).length}</span>`)}
+    ${prow('Got the extra turn (played-out games)', a => `${a.filter(x => x.extra).length} <span class="pm">won ${a.filter(x => x.extra && x.won).length}</span>`)}
+  </tbody></table>`;
+}
+
 function pageAnalysis() {
   const allG = S.games.filter(g => PEOPLE.includes(g.winner));
   const gs = cleanGames(S.games.filter(g => g.type === 'bga' && g.summons && PEOPLE.includes(g.winner)));
@@ -729,6 +795,8 @@ function pageAnalysis() {
   ${perPlayerHTML}
 
   ${flowSection(gs)}
+
+  ${endgameSection(gs)}
 
   <h2>What actually decides games</h2>
   <div class="grid g2">
