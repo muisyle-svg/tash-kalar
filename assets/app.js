@@ -156,6 +156,7 @@ function pageStats() {
   <h3>Flares</h3>${flareSection(cleanGames(gs), cWho)}
   <h3>Tasks</h3>${taskSection(cleanGames(gs), cWho)}`;
   bindSortable(); bindViewTabs(pageStats);
+  [['#crd', 'tk-cdeck'], ['#crk', 'tk-crank']].forEach(([id, k]) => { const el = $(id); if (el) el.onchange = () => { store.set(k, el.value); pageStats(); }; });
   $('#cw').onchange = e => { store.set('tk-cw', e.target.value); pageStats(); };
   bindFilter(pageStats);
   $('#mxw').onchange = e => { store.set('tk-mx', e.target.value); pageStats(); };
@@ -377,8 +378,14 @@ const EFFECT_COLS = deckCols => [['Card'], ...(deckCols ? [['Deck'], ['Rank']] :
 
 function creatureTable(gs, wh) {
   const view = store.get('tk-view-cre', 'results');
-  const names = []; for (const d of S.cards.decks) for (const c of d.cards) names.push({ name: c.name, deck: d.name, level: c.level });
-  const tabs = viewTabs('cre', [['results', 'Win impact'], ['effects', 'What it does']], view);
+  const fDeck = store.get('tk-cdeck', ''), fRank = store.get('tk-crank', '');
+  const names = []; for (const d of S.cards.decks) for (const c of d.cards) if ((!fDeck || d.name === fDeck) && (!fRank || String(c.level) === fRank)) names.push({ name: c.name, deck: d.name, level: c.level });
+  const opt = (v, l, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`;
+  const filters = `<div class="controls" style="margin:8px 0">${viewTabs('cre', [['results', 'Win impact'], ['effects', 'What it does']], view).replace('class="tabs small"', 'class="tabs small" style="margin:0;flex:1"')}
+    <select id="crd">${opt('', 'All decks', fDeck)}${DECKS.map(d => opt(d, d, fDeck)).join('')}</select>
+    <select id="crk">${opt('', 'All ranks', fRank)}${opt('1', 'Common', fRank)}${opt('2', 'Heroic', fRank)}</select>
+    <span class="small muted">${names.length} cards</span></div>`;
+  const tabs = filters;
   if (view === 'effects') return tabs + `<p class="small muted">${FX_NOTE}</p>` + sortTable(cardEffectRows(names, fxTotals(gs, wh), turnCredit(gs, wh)), EFFECT_COLS(true));
   const pg = playerGames(gs.filter(g => g.summons), wh);
   return tabs + `<p class="small muted">Deck creatures only (legends are below). "Play rate" = share of that deck's games in which the card was summoned. Most of a deck gets played whether you win or lose, so look at Early lift and Adj. value rather than raw win %. ${WAE_NOTE}</p>` +
