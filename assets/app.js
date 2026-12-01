@@ -423,7 +423,7 @@ function taskSection(gs, wh) {
     const has = [], by = { Alex: 0, Furf: 0 }, turn = [];
     for (const x of pg) { const list = x.g.tasks[x.p] || []; const i = list.indexOf(t.name); if (i < 0) continue; has.push(x); by[x.p]++; const tt = x.g.task_turn && x.g.task_turn[x.p]; if (tt && tt[i] != null) turn.push(tt[i]); }
     const r = cardRow(has), w = tc.task[t.name];
-    return `<tr><td data-v="${esc(t.name)}">${esc(t.name)}${t.advanced ? ' <span class="tag">adv</span>' : ''}</td><td>${esc(t.type)}</td>${numCell(t.value)}${numCell(r.n)}${wh === 'both' ? numCell(by.Alex) + numCell(by.Furf) : ''}${numCell(r.n * t.value)}${rateCell(avg(turn), 1)}${numCell(r.wr, pp(r.wr), r.n < 5 ? 'muted' : '')}${numCell(r.ew, pp(r.ew))}${liftCell(r)}${waeCell(r)}${w && w.n ? numCell(w.wpa / w.n, sgn(100 * w.wpa / w.n), w.n < 5 ? 'muted' : '') : numCell(null)}</tr>`;
+    return `<tr><td data-v="${esc(t.name)}">${esc(t.name)}${t.advanced ? ' <span class="tag">adv</span>' : ''}</td><td data-nocard>${esc(t.type)}</td>${numCell(t.value)}${numCell(r.n)}${wh === 'both' ? numCell(by.Alex) + numCell(by.Furf) : ''}${numCell(r.n * t.value)}${rateCell(avg(turn), 1)}${numCell(r.wr, pp(r.wr), r.n < 5 ? 'muted' : '')}${numCell(r.ew, pp(r.ew))}${liftCell(r)}${waeCell(r)}${w && w.n ? numCell(w.wpa / w.n, sgn(100 * w.wpa / w.n), w.n < 5 ? 'muted' : '') : numCell(null)}</tr>`;
   });
   const kp = PEOPLE.filter(p => wh === 'both' || wh === p).map(p => { const mine = all.filter(g => PEOPLE.includes(g.winner)); const n = sum(mine.map(g => g.tasks[p].length)), pts = sum(mine.map(g => sum(g.tasks[p].map(t => tv[t] || 0)))); return `<div class="kpi"><div class="v p-${p}">${(n / mine.length).toFixed(2)}</div><div class="l">tasks per game, ${p} (${(pts / mine.length).toFixed(1)} pts)</div></div>`; }).join('');
   const fc = all.filter(g => PEOPLE.includes(g.winner)).map(g => { let best = null; for (const p of PEOPLE) { const t = g.task_turn && g.task_turn[p] && g.task_turn[p][0]; if (t != null && (best === null || t < best[1] || (t === best[1] && p === g.first))) best = [p, t]; } return best && [best[0], g.winner]; }).filter(x => x && (wh === 'both' || x[0] === wh));
@@ -493,7 +493,7 @@ function pageCards(tab) {
   if (tab === 'Flares') {
     body = `<p class="small muted">Each flare has an upper (heroic) effect and a lower effect. The number is how far ahead the opponent must be for it to be playable: upgraded pieces for the upper half, all pieces for the lower half.</p><table><tr><th class="num">Upgraded ahead</th><th>Upper effect</th><th class="num">Pieces ahead</th><th>Lower effect</th></tr>${S.cards.flares.map(f => `<tr><td class="num">${f.heroic}</td><td>${esc(f.heroic_effect)}</td><td class="num">${f.total}</td><td>${esc(f.total_effect)}</td></tr>`).join('')}</table>`;
   } else if (tab === 'Tasks') {
-    body = `<table><tr><th>Task</th><th class="num">Points</th><th>Type</th><th>Requirement</th><th>Advanced</th></tr>${S.cards.tasks.map(t => `<tr><td>${esc(t.name)}</td><td class="num">${t.value}</td><td>${esc(t.type)}</td><td>${esc(t.task)}</td><td>${t.advanced ? 'yes' : ''}</td></tr>`).join('')}</table>`;
+    body = `<table><tr><th>Task</th><th class="num">Points</th><th>Type</th><th>Requirement</th><th>Advanced</th></tr>${S.cards.tasks.map(t => `<tr><td>${esc(t.name)}</td><td class="num">${t.value}</td><td data-nocard>${esc(t.type)}</td><td data-nocard>${esc(t.task)}</td><td>${t.advanced ? 'yes' : ''}</td></tr>`).join('')}</table>`;
   } else {
     const deck = tab === 'Legends' ? { name: 'Legends', cards: S.cards.legends } : S.cards.decks.find(d => d.name === tab);
     body = `${deck.note ? `<p class="small muted">${esc(deck.note)}</p>` : ''}<p class="small muted">Pattern key: <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="ps"></i></span> where the being is summoned, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p1 ps"></i></span> summoned on one of your pieces, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p1"></i></span> your piece, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p2"></i></span> heroic piece, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="my"></i></span><span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="mp"></i></span><span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="mr"></i></span> squares the effect refers to, arrows = directions.</p>
@@ -685,5 +685,46 @@ function route() {
   window.scrollTo(0, 0);
   ({ stats: pageStats, games: pageGames, game: () => pageGame(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
 }
+/* ---------- hover cards: any card, legend or task name on the page shows the card ---------- */
+let cardIndex = null, cardRe = null;
+function buildCardIndex() {
+  cardIndex = {};
+  for (const c of allCards()) cardIndex[c.name] = { kind: 'card', ...c };
+  for (const t of S.cards.tasks) if (!cardIndex[t.name]) cardIndex[t.name] = { kind: 'task', ...t };
+  const names = Object.keys(cardIndex).sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  cardRe = new RegExp(`(^|[^A-Za-z])(${names.join('|')})(?![A-Za-z])`, 'g');
+}
+const SKIP = 'script,style,select,option,textarea,input,button,thead,.cn,.card h4,[data-nocard],#cardtip,svg';
+function decorateCards(root) {
+  if (!cardRe) buildCardIndex();
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: n => !n.nodeValue.trim() || (n.parentElement && n.parentElement.closest(SKIP)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+  const todo = []; for (let n; (n = walker.nextNode());) { cardRe.lastIndex = 0; if (cardRe.test(n.nodeValue)) todo.push(n); }
+  for (const n of todo) {
+    const frag = document.createDocumentFragment(), t = n.nodeValue; let last = 0; cardRe.lastIndex = 0;
+    for (let m; (m = cardRe.exec(t));) {
+      const start = m.index + m[1].length;
+      frag.append(t.slice(last, start));
+      const sp = document.createElement('span'); sp.className = 'cn'; sp.dataset.card = m[2]; sp.textContent = m[2]; frag.append(sp);
+      last = start + m[2].length;
+    }
+    frag.append(t.slice(last)); n.replaceWith(frag);
+  }
+}
+function cardTipHTML(c) {
+  if (c.kind === 'task') return `<div class="ct-h"><b>${esc(c.name)}</b><span class="tag">Task · ${c.value} pt${c.value === 1 ? '' : 's'}</span></div><div class="small muted">${esc(c.type)}${c.advanced ? ' · advanced' : ''}</div><p>${esc(c.task)}</p>`;
+  return `<div class="ct-h" style="--c:var(--${c.deck})"><b>${esc(c.name)}</b>${c.deck === 'Legends' ? '' : deckTag(c.deck)}<span class="tag">${LEVEL[c.level] || ''}</span></div>
+    ${c.image ? `<img src="${esc(c.image)}" alt="">` : ''}${patternHTML(c.pattern)}<p>${esc(c.effect || '')}</p>`;
+}
+(function setupCardTips() {
+  const tip = document.createElement('div'); tip.id = 'cardtip'; tip.hidden = true; document.body.appendChild(tip);
+  let cur = null;
+  const place = e => { const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight; let x = e.clientX + pad, y = e.clientY + pad; if (x + w > innerWidth - 8) x = e.clientX - w - pad; if (y + h > innerHeight - 8) y = Math.max(8, e.clientY - h - pad); tip.style.left = Math.max(8, x) + 'px'; tip.style.top = y + 'px'; };
+  document.addEventListener('mouseover', e => { const el = e.target.closest && e.target.closest('.cn'); if (!el) { if (cur) { tip.hidden = true; cur = null; } return; } if (el === cur) return; const c = cardIndex && cardIndex[el.dataset.card]; if (!c) return; cur = el; tip.innerHTML = cardTipHTML(c); tip.hidden = false; place(e); });
+  document.addEventListener('mousemove', e => { if (cur) place(e); });
+  document.addEventListener('scroll', () => { tip.hidden = true; cur = null; }, true);
+  let timer = null;
+  new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(() => { if (S.cards) decorateCards($('#app')); }, 30); }).observe($('#app'), { childList: true, subtree: true });
+})();
+
 loadData().then(() => { window.addEventListener('hashchange', route); route(); if (queuedImport) receiveImport(queuedImport); }).catch(e => { $('#app').innerHTML = `<p class="bad">Could not load data: ${esc(e.message)}</p>`; });
 document.addEventListener('click', e => { const m = document.getElementById('more'); if (m && m.open && !m.contains(e.target)) m.open = false; });

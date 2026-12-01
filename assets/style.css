@@ -86,3 +86,11 @@ h3{margin-top:22px}
 .pm{color:var(--muted);font-weight:400;font-size:11px}
 .tabs.small a{font-size:13px;padding:3px 10px}
 .tabs[data-view]{margin:14px 0 8px}
+
+.cn{border-bottom:1px dotted currentColor;cursor:help}
+#cardtip{position:fixed;z-index:50;width:280px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:10px 12px;pointer-events:none;font-size:13px;line-height:1.4}
+#cardtip .ct-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;border-left:4px solid var(--c,#999);padding-left:8px}
+#cardtip .ct-h b{font-size:14px;margin-right:auto}
+#cardtip .pat{margin:6px 0}
+#cardtip p{margin:6px 0 0}
+#cardtip img{max-width:100%;border-radius:6px;margin:4px 0}
