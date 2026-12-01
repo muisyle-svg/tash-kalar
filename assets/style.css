@@ -76,3 +76,10 @@ form .row{display:grid;grid-template-columns:160px 1fr;gap:8px;align-items:cente
 .ok{color:var(--win)} .bad{color:var(--loss)}
 code{background:#eee7da;padding:1px 5px;border-radius:4px;font-size:13px}
 .chart svg{width:100%;height:auto}
+
+table.sortable th{cursor:pointer;user-select:none;white-space:nowrap}
+table.sortable th:hover{color:var(--ink)}
+table.sortable th.asc::after{content:' ▲';font-size:10px}
+table.sortable th.desc::after{content:' ▼';font-size:10px}
+td.up{color:var(--win);font-weight:600} td.down{color:var(--loss);font-weight:600}
+h3{margin-top:22px}
