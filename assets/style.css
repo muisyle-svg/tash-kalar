@@ -104,3 +104,4 @@ table.sortable th{cursor:pointer}
 svg.viz{width:100%;height:auto;display:block} svg.viz .hov:hover rect{fill:#f6f2ea}
 ul.luck li{margin-bottom:8px;max-width:80ch}
 table.trust td{width:33%} table.trust ul{margin:0;padding-left:18px}
+.analysis td.num{white-space:nowrap}

@@ -587,6 +587,25 @@ function pageAnalysis() {
   const deckBest = DECKS.map(d => { const c = creatures.filter(x => x.deck === d); return c.length ? `<tr><td>${deckTag(d)}</td><td>${names(pick(c, 3))}</td><td>${names(c.slice(-2).reverse())}</td></tr>` : ''; }).join('');
   const te = tc.te;
   const forestItems = [...pick(byAdj, 12), ...byAdj.slice(-8)].map(c => ({ name: c.name, deck: c.deck, v: c.a.v, ci: c.a.ci, n: c.r.n }));
+  // per player
+  const perP = PEOPLE.map(p => {
+    const a = adjustedValues(gs, p), pgp = playerGames(gs, p);
+    const rows = cards.map(c => { const has = pgp.filter(x => (x.g.summons[x.p] || []).includes(c.name) && (c.deck === 'Legends' || x.deck === c.deck)); return { ...c, r: cardRow(has), a: a[c.name] }; }).filter(c => c.a && c.r.n >= 5).sort((x, y) => y.a.v - x.a.v);
+    return { p, rows, by: Object.fromEntries(rows.map(c => [c.name, c])) };
+  });
+  const diff = cards.map(c => { const A = perP[0].by[c.name], F = perP[1].by[c.name]; if (!A || !F) return null; return { name: c.name, deck: c.deck, d: A.a.v - F.a.v, ci: Math.sqrt(A.a.ci ** 2 + F.a.ci ** 2), A, F }; }).filter(Boolean).sort((x, y) => y.d - x.d);
+  const pRow = c => `<tr><td>${cardSpan(c.name)}</td><td>${c.deck === 'Legends' ? '<span class="tag">Legend</span>' : deckTag(c.deck)}</td><td class="num">${c.r.n}</td><td class="num">${pp(c.r.wr)} <span class="pm">exp ${pp(c.r.ew)}</span></td><td class="num ${c.a.v - c.a.ci > 0 ? 'up' : c.a.v + c.a.ci < 0 ? 'down' : ''}">${sgn(c.a.v)} ${pm(c.a.ci.toFixed(0))}</td></tr>`;
+  const pTable = (p, list) => `<table class="sortable"><thead><tr><th data-help="Card">Card</th><th data-help="Deck">Deck</th><th class="num" data-help="Games" data-tip="${p}'s games with it">Games</th><th class="num" data-help="Win %" data-tip="${p}'s win % with it, and expected">Win %</th><th class="num" data-help="Adj. value" data-tip="for ${p} only">Adj. value</th></tr></thead><tbody>${list.map(pRow).join('')}</tbody></table>`;
+  const perPlayerHTML = `<h2>Which cards work for whom</h2>
+  <p>The same model run separately for each of you, so it asks "when <i>Alex</i> plays this card, does <i>Alex</i> win more?" and likewise for Furf. Each of you has only ${gs.length} games of data, so these ranges are wider again (about ±${Math.round(avg(perP[0].rows.map(c => c.a.ci)))}); read them as tendencies in how each of you plays.</p>
+  <div class="grid g2">${perP.map(({ p, rows }) => `<div><h3 class="p-${p}">${p}: works best</h3>${pTable(p, rows.slice(0, 8))}<h3 class="p-${p}">${p}: works worst</h3>${pTable(p, rows.slice(-5).reverse())}</div>`).join('')}</div>
+  <h3>Where you two differ most</h3>
+  <p>Cards that one of you gets clearly more out of than the other (difference in Adj. value). A big gap can mean a different way of using the card, or just luck: even the largest gaps here come with ranges of about ±${Math.round(avg(diff.map(x => x.ci)))}.</p>
+  <div class="grid g2">
+    <div><p class="small muted">Better for Alex than for Furf:</p><table><tbody>${diff.slice(0, 6).map(x => `<tr><td>${cardSpan(x.name)}</td><td class="num">${sgn(x.d)} <span class="pm">Alex ${sgn(x.A.a.v)} vs Furf ${sgn(x.F.a.v)}</span></td></tr>`).join('')}</tbody></table></div>
+    <div><p class="small muted">Better for Furf than for Alex:</p><table><tbody>${diff.slice(-6).reverse().map(x => `<tr><td>${cardSpan(x.name)}</td><td class="num">${sgn(-x.d)} <span class="pm">Furf ${sgn(x.F.a.v)} vs Alex ${sgn(x.A.a.v)}</span></td></tr>`).join('')}</tbody></table></div>
+  </div>
+  <p class="small muted">Only cards each of you has played in at least 5 games are compared. The Stats page shows the full per-player tables: pick a player in the "Both players" box.</p>`;
   $('#app').innerHTML = `<div class="analysis">
   <h1>Analysis</h1>
   <p class="lead">A plain-language read of the numbers on the Stats page. It updates itself as games are added. Card-level parts use the ${gs.length} BGA games with undone tries removed; results and decks use all ${n} games.</p>
@@ -611,6 +630,8 @@ function pageAnalysis() {
     <div class="panel"><h3 style="margin-top:0">Removal (kill value per summon)</h3><p>The heaviest hitters among deck cards: ${names(pick(kvTop, 6))}. Legends hit harder still (${cardSpan('Storm Elemental')}, ${cardSpan('Titan')}, ${cardSpan('Bone Catapult')}). Note that destroying lots of pieces doesn't by itself mean winning: several of these sit mid-table on Adj. value.</p></div>
   </div>
   ${te.granted ? `<div class="panel"><h3 style="margin-top:0">${cardSpan('Time Elemental')}: the special case</h3><p>On its own turn it does almost nothing, but the extra turn it grants is worth a lot: on average ${(te.summons / te.granted).toFixed(1)} more summons and ${(te.pts / te.granted).toFixed(1)} task points, and about ${sgn(100 * (te.wpaOwn + te.wpaExtra) / te.granted)} points of win chance in total, several times a normal summon. Used as a last-turn closer after the end is triggered it has won only ${pct(te.closerWins, te.closer)} of ${te.closer} times, probably because it's often a desperate play by the player who is behind.</p></div>` : ''}
+
+  ${perPlayerHTML}
 
   <h2>What actually decides games</h2>
   <div class="grid g2">
@@ -642,6 +663,7 @@ function pageAnalysis() {
   </tr></tbody></table>
   <p class="small muted">Rough guide: a win-rate figure from 100 games is good to about ±10 points; from 25 games, ±20. Every BGA game you import, and the 47 still waiting for undo removal, tightens all of these.</p>
   </div>`;
+  bindSortable();
 }
 
 function pageGames() {
