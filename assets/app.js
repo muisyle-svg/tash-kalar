@@ -214,7 +214,7 @@ function pageCards(tab) {
   const st = creatureStats(std());
   let body = '';
   if (tab === 'Flares') {
-    body = `<p class="small muted">Each flare has an upper (heroic) effect and a lower effect. The number is how far ahead the opponent must be for it to be playable: upgraded pieces for the upper half, all pieces for the lower half.</p><table><tr><th class="num">Heroic</th><th>Upper effect</th><th class="num">Total</th><th>Lower effect</th></tr>${S.cards.flares.map(f => `<tr><td class="num">${f.heroic}</td><td>${esc(f.heroic_effect)}</td><td class="num">${f.total}</td><td>${esc(f.total_effect)}</td></tr>`).join('')}</table>`;
+    body = `<p class="small muted">Each flare has an upper (heroic) effect and a lower effect. The number is how far ahead the opponent must be for it to be playable: upgraded pieces for the upper half, all pieces for the lower half.</p><table><tr><th class="num">Upgraded ahead</th><th>Upper effect</th><th class="num">Pieces ahead</th><th>Lower effect</th></tr>${S.cards.flares.map(f => `<tr><td class="num">${f.heroic}</td><td>${esc(f.heroic_effect)}</td><td class="num">${f.total}</td><td>${esc(f.total_effect)}</td></tr>`).join('')}</table>`;
   } else if (tab === 'Tasks') {
     body = `<table><tr><th>Task</th><th class="num">Points</th><th>Type</th><th>Requirement</th><th>Advanced</th></tr>${S.cards.tasks.map(t => `<tr><td>${esc(t.name)}</td><td class="num">${t.value}</td><td>${esc(t.type)}</td><td>${esc(t.task)}</td><td>${t.advanced ? 'yes' : ''}</td></tr>`).join('')}</table>`;
   } else {

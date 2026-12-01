@@ -7,119 +7,131 @@
     {
      "name": "Swordmaster",
      "level": 1,
-     "effect": "May destroy 1 diagonally adjacent enemy common. If you do, upgrade this",
+     "effect": "You may destroy 1 common enemy piece on a diagonally adjacent square. If you do, upgrade the Swordmaster.",
      "pattern": [
-      ".1",
-      "",
-      ".1"
+      "r1r",
+      ".S.",
+      "r1r"
      ]
     },
     {
      "name": "Messenger",
      "level": 1,
-     "effect": "Choose 1 own non-legend and direction. Piece does any number of standard moves in that direction",
+     "effect": "You may choose 1 of your non-legendary pieces and a direction: That piece may do any number of standard moves in that direction.",
      "pattern": [
-      ".1",
+      "S..",
+      ".1.",
       "..1"
      ]
     },
     {
      "name": "Herald",
      "level": 1,
-     "effect": "Up to 2 moves on empty squares with own pieces",
+     "effect": "Do up to 2 moves, using your pieces. These moves can only be onto empty squares.",
      "pattern": [
+      "S..",
       ".11",
-      ".1"
+      ".1."
      ]
     },
     {
      "name": "Bomb",
      "level": 1,
-     "effect": "If not summoned as last action, destroy bomb and all adjacent commons",
+     "effect": "If summoning the Bomb is your last action this turn, nothing happens; otherwise, destroy the Bomb and all common pieces adjacent to it.",
      "pattern": [
-      "11"
+      "rrr",
+      "rSr",
+      "rr1",
+      "..1"
      ]
     },
     {
      "name": "Chronicler",
      "level": 1,
-     "effect": "Upgrade 1 own other common. That upgraded piece may do 1 standard move",
+     "effect": "Upgrade 1 of your common pieces other than the Chronicler. Then that piece may do a standard move.",
      "pattern": [
-      ".1",
-      "1.1"
+      ".1.",
+      "1S1"
      ]
     },
     {
      "name": "Assassin",
      "level": 2,
-     "effect": "Destroy piece on marked square. If square was empty, may move there",
+     "effect": "Destroy any piece on the marked square. If the square was empty, the Assassin may move onto it.",
      "pattern": [
-      "..1",
-      ".1",
-      "1"
+      "..1.",
+      ".1..",
+      "1.p.",
+      "...S"
      ]
     },
     {
      "name": "Time Mage",
      "level": 2,
-     "effect": "Get 1 action. If enemy is on marked space, destroy it",
+     "effect": "Gain an action. If there is an enemy piece on the marked square, destroy it.",
      "pattern": [
-      ".1",
-      "1.1",
-      ".1"
+      ".1S",
+      "1p1",
+      ".1."
      ]
     },
     {
      "name": "Summoner",
      "level": 2,
-     "effect": "May place up to 2 own commons on empty marked squares",
+     "effect": "You may place up to 2 common pieces of your color on empty marked squares.",
      "pattern": [
-      ".111"
+      "y.y.y",
+      ".yyy.",
+      "yySyy",
+      ".111."
      ]
     },
     {
      "name": "Hypnotist",
      "level": 2,
-     "effect": "May choose up to 3 common or 2 heroic enemies of same color, do 1 combat move with each",
+     "effect": "You may choose up to 3 common or up to 2 heroic pieces in one enemy color: Do 1 combat move with each.",
      "pattern": [
       "..1",
-      "1.1",
-      "1"
+      "1S1",
+      "1.."
      ]
     },
     {
      "name": "Cannon",
      "level": 2,
-     "effect": "May choose indicated direction: Destroy all commons in that direction",
+     "effect": "You may choose 1 of the indicated directions: Destroy all common pieces in that direction.",
      "pattern": [
       ".\\^/",
-      ".11>",
+      ".1X>",
       "1/v\\"
      ]
     },
     {
      "name": "Champion",
      "level": 2,
-     "effect": "May destroy one adjacent enemy. If destroyed legend, destroy this and get an action",
+     "effect": "You may destroy 1 adjacent enemy piece. If that piece was legendary, you also destroy the Champion and gain an action.",
      "pattern": [
-      "1",
-      "11",
-      ".1"
+      "rrr",
+      "1Sr",
+      "11r",
+      ".1."
      ]
     },
     {
      "name": "Infantry Captain",
      "level": 2,
-     "effect": "Do up to 2 combat moves with other own pieces",
+     "effect": "Do up to 2 combat moves, using your pieces other than the Infantry Captain.",
      "pattern": [
+      "..S..",
       "11.11"
      ]
     },
     {
      "name": "Cavalry Captain",
      "level": 2,
-     "effect": "May choose 1 other piece to do 1 combat and up to 2 standard moves (in any order)",
+     "effect": "You may choose 1 of your pieces other than the Cavalry Captain: You may do up to 1 combat move and up to 2 standard moves with it (in any order).",
      "pattern": [
+      ".S.",
       "1.1",
       "1.1"
      ]
@@ -127,48 +139,49 @@
     {
      "name": "Gryphon Rider",
      "level": 2,
-     "effect": "May do combat leap. If you do, may downgrade this and place 1 own common on empty adjacent",
+     "effect": "The Gryphon Rider may do a combat leap. If she does, you may then downgrade her and place 1 common piece of your color on an empty adjacent square.",
      "pattern": [
-      ".1",
-      "1.1",
+      ".1S.",
+      "1.1.",
       "...1"
      ]
     },
     {
      "name": "Knight",
      "level": 2,
-     "effect": "May do up to 3 combat moves that cannot destroy commons",
+     "effect": "The Knight may do up to 3 combat moves. You cannot destroy common pieces with these moves.",
      "pattern": [
+      ".S.",
       "111",
-      "1"
+      "1.."
      ]
     },
     {
      "name": "High Priestess",
      "level": 2,
-     "effect": "May do 1 standard move. May upgrade 1 adjacent common",
+     "effect": "The High Priestess may do 1 standard move. Whether she moves or not, you may then upgrade 1 common piece adjacent to her.",
      "pattern": [
-      ".1",
-      "",
+      ".X.",
+      "...",
       "1.1"
      ]
     },
     {
      "name": "Master of Intrigue",
      "level": 2,
-     "effect": "Do 3 moves that can be standard with this or combat with non-legends used to summon (any combination)",
+     "effect": "Do up to 3 moves: standard moves with the Master of Intrigue and/or combat moves using non-legendary pieces that were used to summon him.",
      "pattern": [
       "1.1",
-      "",
+      ".S.",
       "1.1"
      ]
     },
     {
      "name": "Gun Tower",
      "level": 2,
-     "effect": "May choose 1 indicated direction. Destroy first 2 pieces in that direction. Legends can't be destroyed and stop shot",
+     "effect": "You may choose 1 of the indicated directions: Destroy the first 2 pieces in that direction. A legendary piece cannot be destroyed and stops the shot.",
      "pattern": [
-      "<.>",
+      "<S>",
       ".11",
       ".11"
      ]
@@ -181,169 +194,180 @@
     {
      "name": "Wild Eagle",
      "level": 1,
-     "effect": "May combat leap to any square",
+     "effect": "The Wild Eagle may do a combat leap to any square on the board.",
      "pattern": [
+      ".S.",
       "1.1"
      ]
     },
     {
      "name": "Dire Wolf",
      "level": 1,
-     "effect": "May do up to 2 combat moves",
+     "effect": "The Dire Wolf may do up to 2 combat moves.",
      "pattern": [
+      "..S",
       ".11",
-      "1"
+      "1.."
      ]
     },
     {
      "name": "Clan Axeman",
      "level": 1,
-     "effect": "May destroy 1 non-legend orthogonally adjacent",
+     "effect": "You may destroy 1 non-legendary piece on an orthogonally adjacent square.",
      "pattern": [
-      "..1",
-      "",
-      "1"
+      ".p1",
+      "pSp",
+      "1p."
      ]
     },
     {
      "name": "Ritual Keeper",
      "level": 1,
-     "effect": "If summoned on green: Upgrade 1 own common. If summoned on red: may do combat move with 1 own piece",
+     "effect": "If the Ritual Keeper was summoned on a green square, upgrade 1 of your common pieces; if on a red square, you may do 1 combat move with 1 of your pieces.",
      "pattern": [
       ".1",
-      "1"
+      "1S"
      ]
     },
     {
      "name": "Clan Healer",
      "level": 1,
-     "effect": "May place up to 2 common pieces on empty squares adjacent to green",
+     "effect": "You may place up to 2 common pieces of your color. Each must be placed on an empty square adjacent to a green square.",
      "pattern": [
       "..1",
-      "1.1"
+      "1S1"
      ]
     },
     {
      "name": "Eagle Lord",
      "level": 2,
-     "effect": "May combat leap to any square",
+     "effect": "The Eagle Lord may do a combat leap to any square on the board.",
      "pattern": [
-      "1...1",
-      ".1.1"
+      "1.S.1",
+      ".1.1."
      ]
     },
     {
      "name": "Wolf Rider",
      "level": 2,
-     "effect": "May do up to 2 combat moves",
+     "effect": "The Wolf Rider may do up to 2 combat moves.",
      "pattern": [
+      "S..",
       "111",
-      "1"
+      "1.."
      ]
     },
     {
      "name": "War Drummer",
      "level": 2,
-     "effect": "Either 1 combat or 2 standard moves with other pieces",
+     "effect": "Do either 1 combat move or up to 2 standard moves, using your pieces other than the War Drummer.",
      "pattern": [
-      ".11",
-      ".11"
+      "S1",
+      "11"
      ]
     },
     {
      "name": "Warlord",
      "level": 2,
-     "effect": "Up to 3 combat moves with own pieces. If all 3 used, one has to be Warlord",
+     "effect": "Do up to 3 combat moves, using your pieces. If you do all 3, at least one has to be with the Warlord.",
      "pattern": [
-      ".111",
+      "..S..",
+      ".111.",
       "1...1"
      ]
     },
     {
      "name": "Blood Shaman",
      "level": 2,
-     "effect": "Destroy 1 non-legend. If destroyed on red, destroy all commons adjacent to that red",
+     "effect": "Destroy 1 non-legendary piece. If it was on a red square, destroy all common pieces adjacent to the red square.",
      "pattern": [
       "..1",
-      "..1",
-      "11"
+      ".S1",
+      "11."
      ]
     },
     {
      "name": "War Summoner",
      "level": 2,
-     "effect": "Get 1 action. Next pattern you summon this turn may use one enemy piece",
+     "effect": "Gain an action. For the pattern of the next being you summon this turn, you may use one enemy piece as though it were yours.",
      "pattern": [
-      "1.1",
-      ".1",
-      ".1"
+      "1S1",
+      ".1.",
+      ".1."
      ]
     },
     {
      "name": "Hill Giant",
      "level": 2,
-     "effect": "Destroy all non-legend orthogonally adjacent pieces",
+     "effect": "Destroy all non-legendary pieces on orthogonally adjacent squares.",
      "pattern": [
-      ".1",
+      ".p.",
+      "pSp",
+      ".1.",
       "111"
      ]
     },
     {
      "name": "Ritual Master",
      "level": 2,
-     "effect": "If summoned on green: get 2 actions. If summoned on red: May destroy 1 heroic and/or 1 common anywhere on the board",
+     "effect": "If the Ritual Master was summoned on a green square, gain 2 actions; if on a red square, you may destroy 1 heroic and/or 1 common piece anywhere on the board.",
      "pattern": [
-      "1",
-      "",
+      "1..",
+      ".S.",
       "1.1"
      ]
     },
     {
      "name": "Legend Slayer",
      "level": 2,
-     "effect": "May destroy 1 legend or up to 2 non-legend pieces diagonally adjacent",
+     "effect": "You may destroy 1 legendary or up to 2 non-legendary pieces on diagonally adjacent squares.",
      "pattern": [
-      ".11",
+      "p.p.",
+      ".S..",
+      "p11.",
       ".1.1"
      ]
     },
     {
      "name": "Mountain Troll",
      "level": 2,
-     "effect": "Destroy all adjacent common enemies. If 2+ destroyed, get action",
+     "effect": "Destroy all common enemy pieces on adjacent squares. If you destroy at least 2 this way, gain an action.",
      "pattern": [
-      "11",
+      "rrr",
+      "rSr",
+      "11r",
       ".11"
      ]
     },
     {
      "name": "Hungry Bear",
      "level": 2,
-     "effect": "May do up to 2 standard moves. If moving on empty square, stop",
+     "effect": "The Hungry Bear may do up to 2 standard moves. If it moves onto an empty square, it stops moving.",
      "pattern": [
-      "..1",
-      ".11"
+      "S1",
+      "11"
      ]
     },
     {
      "name": "Werewolf",
      "level": 2,
-     "effect": "If summoned on non-central colored, may do up to 3 combat moves. Otherwise, 1 standard move",
+     "effect": "If the Werewolf was summoned on a non-central red or green square, it may do up to 3 combat moves. Otherwise it may do 1 standard move.",
      "pattern": [
-      ".1",
-      "1",
-      ".1"
+      ".1..",
+      "1..S",
+      ".1.."
      ]
     },
     {
      "name": "Clan Guardian",
      "level": 2,
-     "effect": "May upgrade 1 common used to summon this",
+     "effect": "You may upgrade 1 common piece used to summon the Clan Guardian.",
      "pattern": [
-      "11.1"
+      "11S1"
      ]
     }
-   ]
+   ],
+   "note": "\"Red square\" and \"green square\" mean the coloured squares on the board."
   },
   {
    "name": "Sylvan",
@@ -351,70 +375,74 @@
     {
      "name": "Sapling",
      "level": 1,
-     "effect": "Upgrade after summoning",
+     "effect": "Upgrade the Sapling after summoning it.",
      "pattern": [
-      ".1",
-      ".1"
+      "S",
+      "1",
+      "1"
      ]
     },
     {
      "name": "Kiskin Farseeders",
      "level": 1,
-     "effect": "May place 1 own common piece on empty square adjacent to own piece",
+     "effect": "You may place 1 common piece of your color on an empty square adjacent to one of your pieces.",
      "pattern": [
-      "..1",
-      "1"
+      ".S1",
+      "1.."
      ]
     },
     {
      "name": "Charging Buck",
      "level": 1,
-     "effect": "May do up to 2 combat leaps of distance exactly 2",
+     "effect": "The Charging Buck may do up to 2 combat leaps, each of distance exactly 2.",
      "pattern": [
-      ".11",
-      ".1"
+      ".S",
+      "11",
+      "1."
      ]
     },
     {
      "name": "Forest Wardens",
      "level": 1,
-     "effect": "Destroy 1 common of opponent with more commons than you. Destroy one heroic of opponent with more upgraded",
+     "effect": "Destroy 1 common piece of an opponent with more common pieces than you. Destroy 1 heroic piece of an opponent with more upgraded pieces than you.",
      "pattern": [
-      "1..1"
+      "1.S1"
      ]
     },
     {
      "name": "Naiad",
      "level": 1,
-     "effect": "May do 1 standard move with up to 2 own pieces adjacent to Naiad.",
+     "effect": "You may choose up to 2 of your pieces adjacent to the Naiad and do 1 standard move with each.",
      "pattern": [
+      "..S",
       "111"
      ]
     },
     {
      "name": "Kiskin Spirit",
      "level": 2,
-     "effect": "May put card from your discard on top of deck. If you do or discard empty, draw 1 extra card at end of turn",
+     "effect": "You may choose a card from your discard pile and put it on top of your deck. If you do, or if your discard pile was empty, draw 1 extra card from your deck at the end of this turn.",
      "pattern": [
-      "1",
+      "1.S",
       "1.1"
      ]
     },
     {
      "name": "Dryad",
      "level": 2,
-     "effect": "Convert 1 adjacent enemy non-legend to your own common",
+     "effect": "On one of the adjacent squares, you may convert 1 non-legendary enemy piece to your common piece.",
      "pattern": [
-      "1",
-      ".1",
-      ".1"
+      "1pp",
+      "pXp",
+      "p1p"
      ]
     },
     {
      "name": "Centaur Spearman",
      "level": 2,
-     "effect": "May do 1 combat move. If you do, destroy next piece in same direction, unless legendary",
+     "effect": "The Centaur Spearman may do 1 combat move. If he does, destroy the next piece in the same direction, unless it is legendary.",
      "pattern": [
+      "S..",
       "111",
       "..1"
      ]
@@ -422,99 +450,104 @@
     {
      "name": "Centaur Chieftain",
      "level": 2,
-     "effect": "May do 1 combat move. If you do, may do up to 3 combat moves in same direction with other pieces of yours",
+     "effect": "The Centaur Chieftain may do 1 combat move. If he does, you may do up to 3 combat moves in the same direction, using other pieces of yours.",
      "pattern": [
-      "1",
-      ".1",
-      "..1",
+      "1...",
+      ".1S.",
+      "..1.",
       "...1"
      ]
     },
     {
      "name": "Unicorn",
      "level": 2,
-     "effect": "May do 1 combat move or get an action",
+     "effect": "Choose one: Either the Unicorn may do 1 combat move, or you gain 1 action.",
      "pattern": [
-      ".1",
-      "11",
-      "1"
+      ".1S",
+      "11.",
+      "1.."
      ]
     },
     {
      "name": "Sylvan Queen",
      "level": 2,
-     "effect": "May convert 1 non-legend diagonally adjacent enemy to own",
+     "effect": "You may convert 1 non-legendary enemy piece on a diagonally adjacent square to your piece of the same rank.",
      "pattern": [
-      ".1.1",
-      "..1",
-      "..1"
+      "p.p.",
+      ".S..",
+      "p111",
+      "..1.",
+      "..1."
      ]
     },
     {
      "name": "Sylvan Princess",
      "level": 2,
-     "effect": "May convert 1 common diagonally adjacent enemy to own",
+     "effect": "You may convert 1 common enemy piece on a diagonally adjacent square to your common piece.",
      "pattern": [
-      ".1",
+      "r.r",
+      ".S.",
+      "r1r",
       "..1",
-      ".1"
+      ".1."
      ]
     },
     {
      "name": "Woodland Druid",
      "level": 2,
-     "effect": "Upgrade 1 common of each color",
+     "effect": "Upgrade 1 common piece of each color.",
      "pattern": [
       "1.1",
-      "",
-      ".1"
+      ".S.",
+      ".1."
      ]
     },
     {
      "name": "Forest Ancient",
      "level": 2,
-     "effect": "Place 2 common enemies on empty spaces up to distance 2. Destroy 2 commons of same color(s) you placed up to distance 3",
+     "effect": "Place 2 enemy common pieces on empty squares up to distance 2. Then destroy 2 common pieces of the same color or colors up to distance 3.",
      "pattern": [
-      ".1",
-      "1.1",
-      "1"
+      ".1.",
+      "1S1",
+      "1.."
      ]
     },
     {
      "name": "Kiskin Leafsplitter",
      "level": 2,
-     "effect": "Up to 2 times, choose a diagonal direction and destroy first piece in that direction",
+     "effect": "Up to 2 times, you may choose a diagonal direction and destroy the first piece in that direction.",
      "pattern": [
       "\\1/",
-      "1.1",
+      "1S1",
       "/1\\"
      ]
     },
     {
      "name": "Kiskin Boughrunner",
      "level": 2,
-     "effect": "May do up to 3 combat moves. Each move must go to square adjacent to own piece",
+     "effect": "The Kiskin Boughrunner may do up to 3 combat moves. Each move must end on a square adjacent to one of your pieces.",
      "pattern": [
+      ".S.",
       "111",
-      ".1"
+      ".1."
      ]
     },
     {
      "name": "Forest Mystic",
      "level": 2,
-     "effect": "At end of turn, draw 1 extra card from your deck and 1 extra legend",
+     "effect": "At the end of this turn, draw 1 extra card from your deck and 1 extra card from the legendary deck.",
      "pattern": [
-      ".1",
-      "1",
+      ".1.",
+      "1S.",
       "..1"
      ]
     },
     {
      "name": "Tree Shepherd",
      "level": 2,
-     "effect": "Choose 1 own piece: If common, upgrade; if heroic, combat move it; if legend, standard move it",
+     "effect": "Choose 1 of your pieces: If it is common, upgrade it; if heroic, it may do 1 combat move; if legendary, it may do 1 standard move.",
      "pattern": [
-      "1.1",
+      "1S1",
       ".11"
      ]
     }
@@ -1072,346 +1105,374 @@
   {
    "name": "Fire Dragon",
    "level": 3,
-   "effect": "Choose one indicated direction. Destroy all non-legends up to distance 2 in chosen direction and directions at 45° to it.",
+   "effect": "Choose one of the indicated directions: Destroy all non-legendary pieces up to distance 2 in that direction and in both directions at 45 degrees to it.",
    "pattern": [
     "2.2",
-    ".1",
-    ".2",
-    "<.>",
+    ".1.",
+    ".2.",
+    "<S>",
     "/v\\"
    ]
   },
   {
    "name": "Hell Bull",
    "level": 3,
-   "effect": "Choose any direction. May do any number of combat moves in that direction. Stop when legend destroyed",
+   "effect": "Choose any direction: The Hell Bull may do any number of combat moves in that direction. If it destroys a legendary piece, it stops.",
    "pattern": [
     "1.1",
-    "212",
-    ".1"
+    "2X2",
+    ".1."
    ]
   },
   {
    "name": "Angel of Death",
    "level": 3,
-   "effect": "Choose any other piece. Upgrade it, then combat leap onto its space",
+   "effect": "You may choose any 1 piece other than the Angel of Death: Upgrade it and then do a combat leap onto its square with the Angel of Death.",
    "pattern": [
-    ".1.1",
-    "1.2.1",
-    "..1"
+    ".1.1.",
+    "1.X.1",
+    "..1.."
    ]
   },
   {
    "name": "The Eldest Tree",
    "level": 3,
-   "effect": "Choose up to 3 adjacent spaces: If enemy non-legend, destroy it; if own common, upgrade; if empty, place common",
+   "effect": "On up to 3 adjacent squares: if it has an enemy non-legendary piece, destroy it; if it has your common piece, upgrade it; if it is empty, place 1 common piece of your color there.",
    "pattern": [
-    "...2",
-    "1...1",
-    ".2"
+    ".rr2.",
+    "1rSr1",
+    ".2rr."
    ]
   },
   {
    "name": "Bone Catapult",
    "level": 3,
-   "effect": "Choose piece in any indicated direction. Destroy it and all adjacent commons",
+   "effect": "You may choose any 1 piece in any of the indicated directions: Destroy it and all common pieces adjacent to it.",
    "pattern": [
     "1^/",
-    "<.>",
+    "<S>",
     "222"
    ]
   },
   {
    "name": "Fire Elemental",
    "level": 3,
-   "effect": "Destroy either all non-legend enemies adjacent, or all common enemies up to distance 2",
+   "effect": "Destroy either all non-legendary enemy pieces on all adjacent squares or all common enemy pieces up to distance 2.",
    "pattern": [
-    ".2.1",
-    "2.1.1"
+    "rrrrr",
+    "rpppr",
+    "rpSpr",
+    "r2p1r",
+    "2r1r2"
    ]
   },
   {
    "name": "Leviathan",
    "level": 3,
-   "effect": "Either downgrade a connected group of up to 3 upgraded, or destroy group of up to 4 common",
+   "effect": "Choose one: Either downgrade a connected group of up to 3 upgraded pieces or destroy a connected group of up to 4 common pieces. (A group may have multiple colors.)",
    "pattern": [
-    "..22",
-    "21"
+    "....S",
+    "..22.",
+    "21..."
    ]
   },
   {
    "name": "Two-Headed Dragon",
    "level": 3,
-   "effect": "May upgrade 1 piece used to summon, If you do, may destroy 1 heroic adjacent to that upgraded",
+   "effect": "You may upgrade 1 of the pieces used to summon the Two-Headed Dragon. If you do, you may destroy 1 heroic piece adjacent to the upgraded piece.",
    "pattern": [
-    "..2",
-    ".2",
-    "2.1",
+    "S.2.",
+    ".2..",
+    "2.1.",
     "...1"
    ]
   },
   {
    "name": "Earth Elemental",
    "level": 3,
-   "effect": "Destroy non-legend on or adjacent to red. Upgrade common on or adj to green. May do 1 combat move to adjacent colored",
+   "effect": "Destroy a non-legendary piece on or adjacent to a red square. Then upgrade a common piece on or adjacent to a green square. Then the Earth Elemental may do 1 combat move to an adjacent red or green square.",
    "pattern": [
-    "..1",
-    ".11",
+    ".S1.",
+    ".11.",
     "2..2"
    ]
   },
   {
    "name": "Time Elemental",
    "level": 3,
-   "effect": "Take an extra turn after this",
+   "effect": "After this turn, take an extra turn (even if the end of the game has been triggered).",
    "pattern": [
+    ".S.",
     "2.2",
-    ".2",
+    ".2.",
     "1.1"
    ]
   },
   {
    "name": "Storm Elemental",
    "level": 3,
-   "effect": "May place own piece on empty square up to distance 3. Do up to 1 (if legend), 3 (if heroic), 5 (common) combat moves with it. Destroy it",
+   "effect": "You may place 1 piece of your color on an empty square up to distance 3. With it, do up to 1 (if legendary), 3 (if heroic), or 5 (if common) combat moves in one direction. Then destroy it.",
    "pattern": [
-    "2",
+    "2..",
     "2.2",
-    ".1"
+    ".X."
    ]
   },
   {
    "name": "Titan",
    "level": 3,
-   "effect": "Destroy all orthogonally adjacent and all diagonally adjacent non-legends. Those don't count as destroyed by you",
+   "effect": "Destroy all orthogonally adjacent pieces and all non-legendary diagonally adjacent pieces. They do not count as pieces destroyed by you.",
    "pattern": [
-    ".2",
-    ".2",
+    "rpr",
+    "pSp",
+    "r2r",
+    ".2.",
     "111"
    ]
   }
  ],
  "flares": [
   {
+   "heroic": 3,
+   "heroic_effect": "Place 1 common piece of your color on any empty square.",
+   "total": 6,
+   "total_effect": "Place 1 heroic piece of your color on any empty square."
+  },
+  {
+   "heroic": 4,
+   "heroic_effect": "Place 1 common piece of your color on any empty square.",
+   "total": 4,
+   "total_effect": "Place 1 common piece of your color on any empty square."
+  },
+  {
+   "heroic": 3,
+   "heroic_effect": "You may do up to 3 standard moves, using your common pieces.",
+   "total": 5,
+   "total_effect": "Gain an action."
+  },
+  {
+   "heroic": 4,
+   "heroic_effect": "Place 1 common piece of your color on any empty square.",
+   "total": 5,
+   "total_effect": "Place 1 common piece of your color on any empty square, or convert 1 common enemy piece to your color."
+  },
+  {
+   "heroic": 3,
+   "heroic_effect": "Do 1 standard move with one of your common pieces, or upgrade 1 of your common pieces.",
+   "total": 6,
+   "total_effect": "Place 2 common pieces of your color on empty squares."
+  },
+  {
+   "heroic": 4,
+   "heroic_effect": "Place 1 common piece of your color on any empty square, or upgrade 1 of your common pieces.",
+   "total": 4,
+   "total_effect": "You may do 1 combat leap with 1 of your common pieces."
+  },
+  {
+   "heroic": 4,
+   "heroic_effect": "Place 1 common piece of your color on any empty square.",
+   "total": 6,
+   "total_effect": "Upgrade 1 of your common pieces. Gain an action."
+  },
+  {
+   "heroic": 4,
+   "heroic_effect": "Gain an action.",
+   "total": 5,
+   "total_effect": "Place 1 common piece of your color on any empty square."
+  },
+  {
+   "heroic": 5,
+   "heroic_effect": "Place 1 heroic piece of your color on any empty square.",
+   "total": 4,
+   "total_effect": "You may do 1 standard move and 1 combat move (in either order), using your common pieces."
+  },
+  {
+   "heroic": 5,
+   "heroic_effect": "Place 2 common pieces of your color on empty squares.",
+   "total": 5,
+   "total_effect": "Place 1 common piece of your color on any empty square."
+  },
+  {
+   "heroic": 3,
+   "heroic_effect": "Place 1 common piece of your color on any empty square.",
+   "total": 4,
+   "total_effect": "You may do 1 combat move or 2 standard moves, using your non-legendary pieces."
+  },
+  {
    "heroic": 2,
-   "heroic_effect": "1 standard leap with common",
+   "heroic_effect": "You may do 1 standard leap with 1 of your common pieces.",
    "total": 5,
-   "total_effect": "gain an action"
-  },
-  {
-   "heroic": 3,
-   "heroic_effect": "place 1 own common on empty",
-   "total": 6,
-   "total_effect": "place 1 heroic on empty"
-  },
-  {
-   "heroic": 3,
-   "heroic_effect": "3 standard moves with common",
-   "total": 5,
-   "total_effect": "gain an action"
-  },
-  {
-   "heroic": 3,
-   "heroic_effect": "1 standard move or upgrade",
-   "total": 6,
-   "total_effect": "place 2 common on empty"
-  },
-  {
-   "heroic": 3,
-   "heroic_effect": "place 1 common on empty",
-   "total": 4,
-   "total_effect": "1 combat move or 2 standard moves with non legendary"
-  },
-  {
-   "heroic": 4,
-   "heroic_effect": "place 1 own common on empty",
-   "total": 4,
-   "total_effect": "place 1 common on empty"
-  },
-  {
-   "heroic": 4,
-   "heroic_effect": "place 1 own common on empty",
-   "total": 5,
-   "total_effect": "place 1 common on empty or convert 1 common"
-  },
-  {
-   "heroic": 4,
-   "heroic_effect": "place 1 common or upgrade",
-   "total": 4,
-   "total_effect": "1 combat leap with common"
-  },
-  {
-   "heroic": 4,
-   "heroic_effect": "place 1 own common on empty",
-   "total": 6,
-   "total_effect": "upgrade 1 common, gain an action"
-  },
-  {
-   "heroic": 4,
-   "heroic_effect": "gain an action",
-   "total": 5,
-   "total_effect": "place 1 common on empty"
-  },
-  {
-   "heroic": 5,
-   "heroic_effect": "place 1 heroic on empty",
-   "total": 4,
-   "total_effect": "1 standard move and 1 combat move with common"
-  },
-  {
-   "heroic": 5,
-   "heroic_effect": "place 2 common on empty",
-   "total": 5,
-   "total_effect": "1 common on empty"
+   "total_effect": "Gain an action."
   }
  ],
  "tasks": [
   {
-   "advanced": false,
-   "value": 2,
-   "name": "Red Conquest",
-   "type": "Color",
-   "task": "3+ pieces on red, 2+ upgraded"
-  },
-  {
-   "advanced": false,
+   "name": "Destruction",
    "value": 1,
-   "name": "Red Summoning",
-   "type": "Summoning",
-   "task": "Summoned 2+ pieces this turn, 1+ on red"
-  },
-  {
-   "advanced": false,
-   "value": 2,
-   "name": "Green Conquest",
-   "type": "Color",
-   "task": "3+ pieces on green, 2+ upgraded"
-  },
-  {
-   "advanced": true,
-   "value": 3,
-   "name": "Heroic Devastation",
    "type": "Destruction",
-   "task": "Destroyed 4+ pieces this turn, 2+ upgraded"
+   "advanced": false,
+   "task": "You destroyed at least 3 enemy pieces this turn."
   },
   {
-   "advanced": false,
-   "value": 1,
-   "name": "Central Dominance",
-   "type": "Board",
-   "task": "5+ pieces on center, 2+ upgraded"
-  },
-  {
-   "advanced": false,
-   "value": 1,
-   "name": "Imprisonment",
-   "type": "Position",
-   "task": "6+ pieces adjacent to same enemy piece"
-  },
-  {
-   "advanced": false,
+   "name": "Devastation",
    "value": 2,
+   "type": "Destruction",
+   "advanced": false,
+   "task": "You destroyed at least 4 enemy pieces this turn."
+  },
+  {
    "name": "Heroic Destruction",
+   "value": 2,
    "type": "Destruction",
-   "task": "Destroyed 3+ pieces this turn, 1+ upgraded"
-  },
-  {
-   "advanced": true,
-   "value": 2,
-   "name": "Legendary Summoning",
-   "type": "Summoning",
-   "task": "Summoned 2+ beings this turn, 1+ legendary"
-  },
-  {
    "advanced": false,
+   "task": "You destroyed at least 3 enemy pieces this turn, at least 1 of them upgraded."
+  },
+  {
+   "name": "Heroic Devastation",
    "value": 3,
-   "name": "Color Conquest",
-   "type": "Color",
-   "task": "5+ pieces on colored, 3+ upgraded"
-  },
-  {
-   "advanced": false,
-   "value": 1,
-   "name": "Green Summoning",
-   "type": "Summoning",
-   "task": "Summoned 2+ pieces this turn, 1+ on green"
-  },
-  {
-   "advanced": false,
-   "value": 2,
-   "name": "Colored Summoning",
-   "type": "Summoning",
-   "task": "Summoned 2+ pieces on colored this turn"
-  },
-  {
-   "advanced": false,
-   "value": 3,
-   "name": "Corner Chain",
-   "type": "Board",
-   "task": "Two opposite corners connected by own pieces (any of the 3 spaces in a corner count)"
-  },
-  {
+   "type": "Destruction",
    "advanced": true,
-   "value": 3,
-   "name": "Diagonals",
-   "type": "Board",
-   "task": "4+ pieces on each diagonal, 1+ upgraded on each"
+   "task": "You destroyed at least 4 enemy pieces this turn, at least 2 of them upgraded."
   },
   {
-   "advanced": true,
-   "value": 3,
-   "name": "Red Legends",
-   "type": "Color",
-   "task": "2+ upgraded pieces on red, 1+ legendary"
-  },
-  {
-   "advanced": true,
-   "value": 2,
    "name": "End of Legends",
+   "value": 2,
    "type": "Destruction",
-   "task": "Destroyed 1+ legendary or 2+ heroic enemy pieces this turn"
-  },
-  {
    "advanced": true,
-   "value": 2,
-   "name": "Envelopment",
-   "type": "Position",
-   "task": "7+ pieces adjacent to same enemy piece"
+   "task": "You destroyed at least 1 legendary enemy piece or 2 heroic enemy pieces this turn."
   },
   {
-   "advanced": false,
+   "name": "Red Conquest",
    "value": 2,
-   "name": "Line Dominance",
-   "type": "Board",
-   "task": "6 more own pieces on line through center than opponent"
-  },
-  {
-   "advanced": false,
-   "value": 2,
-   "name": "Center Cross",
-   "type": "Board",
-   "task": "Have X- or +-shape in center"
-  },
-  {
-   "advanced": false,
-   "value": 3,
-   "name": "Side Chain",
-   "type": "Board",
-   "task": "2 opposite sides connected by pieces"
-  },
-  {
-   "advanced": false,
-   "value": 2,
-   "name": "Rainbow Dominance",
    "type": "Color",
-   "task": "More upgraded pieces than opponent on red, more upgraded than opponent on green"
+   "advanced": false,
+   "task": "You have at least 3 pieces on red squares, and at least 2 of them are upgraded."
   },
   {
-   "advanced": true,
+   "name": "Green Conquest",
+   "value": 2,
+   "type": "Color",
+   "advanced": false,
+   "task": "You have at least 3 pieces on green squares, and at least 2 of them are upgraded."
+  },
+  {
+   "name": "Color Conquest",
    "value": 3,
+   "type": "Color",
+   "advanced": false,
+   "task": "You have at least 5 pieces on red and/or green squares, and at least 3 of them are upgraded."
+  },
+  {
+   "name": "Red Legends",
+   "value": 3,
+   "type": "Color",
+   "advanced": true,
+   "task": "You have at least 2 upgraded pieces on red squares, and at least 1 of them is legendary."
+  },
+  {
    "name": "Green Legends",
+   "value": 3,
    "type": "Color",
-   "task": "2+ upgraded pieces on green, 1+ legendary"
+   "advanced": true,
+   "task": "You have at least 2 upgraded pieces on green squares, and at least 1 of them is legendary."
+  },
+  {
+   "name": "Rainbow Dominance",
+   "value": 2,
+   "type": "Color",
+   "advanced": false,
+   "task": "You have more upgraded pieces on red squares and more upgraded pieces on green squares than your opponent does."
+  },
+  {
+   "name": "Red Summoning",
+   "value": 1,
+   "type": "Summoning",
+   "advanced": false,
+   "task": "You summoned at least 2 beings this turn, at least 1 on a red square."
+  },
+  {
+   "name": "Green Summoning",
+   "value": 1,
+   "type": "Summoning",
+   "advanced": false,
+   "task": "You summoned at least 2 beings this turn, at least 1 on a green square."
+  },
+  {
+   "name": "Colored Summoning",
+   "value": 2,
+   "type": "Summoning",
+   "advanced": false,
+   "task": "You summoned at least 2 beings on red and/or green squares this turn. (Both of them may have been summoned on the same square.)"
+  },
+  {
+   "name": "Legendary Summoning",
+   "value": 2,
+   "type": "Summoning",
+   "advanced": true,
+   "task": "You summoned at least 2 beings this turn, at least one of them legendary."
+  },
+  {
+   "name": "Central Dominance",
+   "value": 1,
+   "type": "Board",
+   "advanced": false,
+   "task": "You have at least 5 pieces on the nine central squares, and at least 2 of them are upgraded."
+  },
+  {
+   "name": "Center Cross",
+   "value": 2,
+   "type": "Board",
+   "advanced": false,
+   "task": "You have at least 5 pieces on the central squares in a + or × pattern."
+  },
+  {
+   "name": "Line Dominance",
+   "value": 2,
+   "type": "Board",
+   "advanced": false,
+   "task": "On one of the orthogonal lines through the central squares, you have 6 more pieces than your opponent does."
+  },
+  {
+   "name": "Diagonals",
+   "value": 3,
+   "type": "Board",
+   "advanced": true,
+   "task": "You have at least 4 pieces on each diagonal, and at least 1 of your pieces on each diagonal is upgraded."
+  },
+  {
+   "name": "Side Chain",
+   "value": 3,
+   "type": "Board",
+   "advanced": false,
+   "task": "Squares on two opposite sides of the board are connected by a chain of your pieces."
+  },
+  {
+   "name": "Corner Chain",
+   "value": 3,
+   "type": "Board",
+   "advanced": false,
+   "task": "Squares in two opposite corners of the board are connected by a chain of your pieces."
+  },
+  {
+   "name": "Imprisonment",
+   "value": 1,
+   "type": "Position",
+   "advanced": false,
+   "task": "You have at least 6 pieces adjacent to the same enemy piece."
+  },
+  {
+   "name": "Envelopment",
+   "value": 2,
+   "type": "Position",
+   "advanced": true,
+   "task": "You have at least 7 pieces adjacent to the same enemy piece."
+  },
+  {
+   "name": "Isolation",
+   "value": 2,
+   "type": "Position",
+   "advanced": true,
+   "task": "An enemy piece is within 2 squares of another enemy piece, but it cannot get adjacent to any enemy piece in 3 or fewer moves through empty squares."
   }
  ],
  "pattern_key": {
