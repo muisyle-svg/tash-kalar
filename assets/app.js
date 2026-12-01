@@ -76,11 +76,12 @@ function record(games) {
 }
 function filtered() {
   const f = store.get('tk-filter', 'all');
-  return std().filter(g => f === 'all' || g.type === f);
+  // DraftKalar games are live games: they count in "All" and "Live" records.
+  return S.games.filter(g => f === 'all' || g.type === f || (f === 'live' && g.type === 'draft'));
 }
 function filterControl() {
   const f = store.get('tk-filter', 'all');
-  return `<select id="srcf">${[['all', 'All standard games'], ['bga', 'BGA only'], ['live', 'Live only']].map(([v, l]) => `<option value="${v}" ${v === f ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  return `<select id="srcf">${[['all', 'All games'], ['bga', 'BGA only'], ['live', 'Live only (incl. DraftKalar)']].map(([v, l]) => `<option value="${v}" ${v === f ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 }
 function bindFilter(rerender) { const s = $('#srcf'); if (s) s.onchange = () => { store.set('tk-filter', s.value); rerender(); }; }
 
@@ -106,7 +107,7 @@ function pageStats() {
   const teG = gs.filter(g => g.te === 'W' || g.te === 'L'); const teW = teG.filter(g => g.te === 'W').length;
   const trG = gs.filter(g => PEOPLE.includes(g.trigger)); const trW = trG.filter(g => g.trigger === g.winner).length;
   const conc = gs.filter(g => g.ended_by === 'concession').length;
-  const draft = record(S.games.filter(g => g.type === 'draft'));
+  const draft = record(gs.filter(g => g.type === 'draft'));
   // per player
   const per = PEOPLE.map(p => {
     const mine = gs.filter(g => g.decks && g.decks[p]);
@@ -132,7 +133,7 @@ function pageStats() {
     <div class="kpi"><div class="v">${pct(trW, trG.length)}</div><div class="l">end-game triggerer wins (${trW}/${trG.length})</div></div>
     <div class="kpi"><div class="v">${pct(teW, teG.length)}</div><div class="l">Time Elemental player wins (${teW}/${teG.length})</div></div>
     <div class="kpi"><div class="v">${conc}</div><div class="l">games ended by concession (BGA)</div></div>
-    <div class="kpi"><div class="v">${draft.Alex}–${draft.Furf}</div><div class="l">DraftKalar games (Alex–Furf), not counted above</div></div>
+    ${draft.Alex + draft.Furf ? `<div class="kpi"><div class="v">${draft.Alex}–${draft.Furf}</div><div class="l">of which DraftKalar (Alex–Furf)</div></div>` : ''}
   </div>
   <h2>Cumulative wins</h2><div class="panel">${cumulativeChart(gs)}</div>
   <div class="grid g2">
