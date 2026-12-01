@@ -11,7 +11,8 @@
      first_legend  who summoned the first legend
      fx            {p: {card: [common, heroic, legendary destroyed, upgrades, converts, downgrades, moves, actions gained]}}
                    effects credited to the card whose summon (or warp / frozen effect) they followed in the same turn.
-                   Common-piece placements are not counted: they can't be told apart from the normal place action. */
+                   Common-piece placements are not counted: they can't be told apart from the normal place action.
+                   fx[p]._extra holds everything that happened during Time Elemental extra turns, whatever caused it. */
 const FX_KEYS = ['common', 'heroic', 'legendary', 'upgrades', 'converts', 'downgrades', 'moves', 'actions'];
 function deriveExtras(lines, legends, people) {
   people = people || ['Alex', 'Furf'];
@@ -20,9 +21,9 @@ function deriveExtras(lines, legends, people) {
   const turnOf = {}; people.forEach(p => turnOf[p] = 0);
   const out = { turns: 0, turn_seq: '', trigger_turn: null, summons: {}, summon_turn: {}, tasks: {}, task_turn: {}, flares: {}, first_legend: null, fx: {} };
   people.forEach(p => { out.summons[p] = []; out.summon_turn[p] = []; out.tasks[p] = []; out.task_turn[p] = []; out.flares[p] = { upper: 0, lower: 0, both: 0, discarded: 0 }; out.fx[p] = {}; });
-  let cur = null, src = null;
-  const newTurn = (p, extra) => { cur = p; turnOf[p]++; out.turns++; out.turn_seq += extra ? p[0].toLowerCase() : p[0]; src = null; };
-  const credit = (p, i, n = 1) => { if (!src) return; const a = out.fx[p][src] = out.fx[p][src] || [0, 0, 0, 0, 0, 0, 0, 0]; a[i] += n; };
+  let cur = null, src = null, inExtra = false;
+  const newTurn = (p, extra) => { inExtra = !!extra; cur = p; turnOf[p]++; out.turns++; out.turn_seq += extra ? p[0].toLowerCase() : p[0]; src = null; };
+  const credit = (p, i, n = 1) => { if (inExtra) { const e = out.fx[p]._extra = out.fx[p]._extra || [0, 0, 0, 0, 0, 0, 0, 0]; e[i] += n; } if (!src) return; const a = out.fx[p][src] = out.fx[p][src] || [0, 0, 0, 0, 0, 0, 0, 0]; a[i] += n; };
   const killIdx = t => /legendary/.test(t) ? 2 : /heroic/.test(t) ? 1 : 0;
   for (const l of kept) {
     const p = l[2], a = l[3], t = l[6] || '';
