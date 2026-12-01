@@ -40,7 +40,9 @@
     const d = j.data || {}, res = d.result || {};
     const list = Array.isArray(res.player) ? res.player : Object.values(res.player || {});
     if (d.game_name && d.game_name !== 'tashkalar') throw new Error('not a Tash-Kalar game');
-    return { endgame_reason: res.endgame_reason || '', duration_min: res.time_duration ? Math.round(res.time_duration / 60) : null,
+    const formOpt = Object.values(d.options || {}).find(o => /form/i.test(o.name || ''));
+    const form = formOpt && formOpt.values && formOpt.values[formOpt.value] ? formOpt.values[formOpt.value].name : null;
+    return { form, endgame_reason: res.endgame_reason || '', duration_min: res.time_duration ? Math.round(res.time_duration / 60) : null,
       players: list.map(p => ({ name: p.name, rank: +p.gamerank, score: +p.score, tiebreak: +p.score_aux, play_order: +p.playorder })) };
   }
   async function getLogs(id) {

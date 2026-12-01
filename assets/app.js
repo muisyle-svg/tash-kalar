@@ -303,6 +303,7 @@ function buildFromBGA(raw) {
   const map = n => S.players[n] || null;
   const ps = raw.info.players || [];
   const names = ps.map(p => map(p.name));
+  if (raw.info.form && raw.info.form !== 'High Form') return { error: `table ${raw.table}: played in ${raw.info.form} mode, only High Form games are recorded; skipped` };
   if (names.length !== 2 || names.includes(null) || names[0] === names[1]) return { error: `table ${raw.table}: players ${ps.map(p => p.name).join(', ')} aren't the two of you; skipped` };
   const by = {}; ps.forEach(p => by[map(p.name)] = p);
   const lines = raw.lines.map(l => [l[0], l[1], map(l[2]) || l[2] || '', l[3], l[4], l[5] ? 1 : 0, l[6]]);
