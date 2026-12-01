@@ -70,17 +70,25 @@
     else r.action = (rest.split(' ')[0] || '').toLowerCase().replace(/[^a-z']/g, '');
     return r;
   }
+  // Any task object in a notification (initial tasks, the task revealed after a claim) means it was on offer.
+  function collectTasks(o, set, depth = 0) {
+    if (!o || typeof o !== 'object' || depth > 5) return;
+    if (o.type === 'task' && o.name) set.add(strip(String(o.name)));
+    if (o.task_name) set.add(strip(String(o.task_name)));
+    for (const v of Array.isArray(o) ? o : Object.values(o)) if (v && typeof v === 'object') collectTasks(v, set, depth + 1);
+  }
   function analyse(packets, names) {
     const moves = new Map(), seen = new Set(), cards = new Map(); let line = 0, active = null;
     const addCard = c => { if (c && c.name && c.text && c.type && c.type !== 'Flare' && !cards.has(c.name)) cards.set(c.name, { name: c.name, deck: c.type, text: strip(c.text) }); };
     for (const p of packets) {
       const mid = +p.move_id;
-      if (!moves.has(mid)) moves.set(mid, { mid, lines: [], undo: 0, redo: 0, activeBefore: active, activeAfter: null });
+      if (!moves.has(mid)) moves.set(mid, { mid, lines: [], undo: 0, redo: 0, activeBefore: active, activeAfter: null, tasks: new Set(), undone: 0 });
       const m = moves.get(mid);
       for (const n of p.data || []) {
         const a = n.args || {};
         if (n.type === 'takeBack') { if (a.type === 'undo') m.undo++; else if (a.type === 'redo') m.redo++; }
         if (n.type === 'gameStateChange' && a.active_player != null) active = String(a.active_player);
+        collectTasks(a, m.tasks);
         if (a.card) addCard(a.card); if (Array.isArray(a.retrieve)) a.retrieve.forEach(addCard); if (Array.isArray(a.hand)) a.hand.forEach(addCard);
         if (n.log && !(n.uid && seen.has(n.uid))) {
           if (n.uid) seen.add(n.uid);
@@ -94,16 +102,17 @@
     for (const m of [...moves.values()].sort((a, b) => a.mid - b.mid)) {
       if (m.activeBefore !== owner) { stack = []; redoStack = []; owner = m.activeBefore; }
       if (m.undo || m.redo) {
-        for (let i = 0; i < m.undo; i++) { const s = stack.pop(); if (!s) continue; stats.undos++; redoStack.push(s); s.lines.forEach(l => l.undone = 1); }
-        for (let i = 0; i < m.redo; i++) { const s = redoStack.pop(); if (!s) continue; stats.redos++; stack.push(s); s.lines.forEach(l => l.undone = 0); }
-        m.lines.forEach(l => l.undone = 1);
+        for (let i = 0; i < m.undo; i++) { const s = stack.pop(); if (!s) continue; stats.undos++; redoStack.push(s); s.undone = 1; s.lines.forEach(l => l.undone = 1); }
+        for (let i = 0; i < m.redo; i++) { const s = redoStack.pop(); if (!s) continue; stats.redos++; stack.push(s); s.undone = 0; s.lines.forEach(l => l.undone = 0); }
+        m.undone = 1; m.lines.forEach(l => l.undone = 1);
       } else { stack.push(m); redoStack = []; }
       if (m.activeAfter !== m.activeBefore) { stack = []; redoStack = []; owner = m.activeAfter; }
     }
     const all = [...moves.values()].flatMap(m => m.lines).sort((a, b) => a.line - b.line);
     const sorted = [...names].sort((a, b) => b.length - a.length);
     const lines = all.map(l => { const r = parseAction(l.text, sorted); return [l.mid, l.time, r.player, r.action, r.detail, l.undone ? 1 : 0, l.text]; });
-    return { lines, cards: [...cards.values()], stats };
+    const tasksSeen = [...new Set([...moves.values()].filter(m => !m.undone).flatMap(m => [...m.tasks]))];
+    return { lines, cards: [...cards.values()], stats, tasksSeen };
   }
 
   // ---------- run ----------
@@ -114,7 +123,7 @@
       const info = await getInfo(id);
       const packets = await getLogs(id);
       const r = analyse(packets, info.players.map(p => p.name));
-      games.push({ table: id, info, lines: r.lines, cards: r.cards });
+      games.push({ table: id, info, lines: r.lines, cards: r.cards, tasks_seen: r.tasksSeen });
       say(`[${i + 1}/${ids.length}] ${id}: ${info.players.map(p => `${p.name} ${p.score}`).join(' vs ')}, ${r.lines.length} lines, ${r.stats.undos} undos`);
     } catch (e) {
       say(`[${i + 1}/${ids.length}] ${id}: ${e.message}`);

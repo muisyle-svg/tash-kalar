@@ -192,6 +192,7 @@ const sgn = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFix
 const pp = v => v == null || isNaN(v) ? '–' : Math.round(100 * v) + '%';
 const avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
 const sum = a => a.reduce((s, v) => s + v, 0);
+const fmt1 = v => v == null ? '–' : v.toFixed(1);
 function cardRow(sub) {
   const n = sub.length, w = sum(sub.map(x => x.win)), e = sum(sub.map(x => x.exp)), v = sum(sub.map(x => x.exp * (1 - x.exp)));
   return { n, w, wr: n ? w / n : null, ew: n ? e / n : null, wae: w - e, sd: Math.sqrt(v) };
@@ -416,21 +417,41 @@ function flareSection(gs, wh) {
     <div style="max-width:680px">${sortTable(brow, [['Flares in game'], ['Games', '', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1]])}</div>`;
 }
 function taskSection(gs, wh) {
-  const all = gs.filter(g => g.tasks);
+  const all = gs.filter(g => g.tasks && PEOPLE.includes(g.winner));
   if (!all.length) return '<p class="muted small">No task data for these games (tasks come from BGA logs).</p>';
   const pg = playerGames(all, wh), tc = turnCredit(all, wh), tv = taskPts();
+  const seenGames = all.filter(g => g.tasks_seen);
   const rows = S.cards.tasks.map(t => {
-    const has = [], by = { Alex: 0, Furf: 0 }, turn = [];
-    for (const x of pg) { const list = x.g.tasks[x.p] || []; const i = list.indexOf(t.name); if (i < 0) continue; has.push(x); by[x.p]++; const tt = x.g.task_turn && x.g.task_turn[x.p]; if (tt && tt[i] != null) turn.push(tt[i]); }
+    const has = [], by = { Alex: 0, Furf: 0 };
+    for (const x of pg) { if (!(x.g.tasks[x.p] || []).includes(t.name)) continue; has.push(x); by[x.p]++; }
     const r = cardRow(has), w = tc.task[t.name];
-    return `<tr><td data-v="${esc(t.name)}">${esc(t.name)}${t.advanced ? ' <span class="tag">adv</span>' : ''}</td><td data-nocard>${esc(t.type)}</td>${numCell(t.value)}${numCell(r.n)}${wh === 'both' ? numCell(by.Alex) + numCell(by.Furf) : ''}${numCell(r.n * t.value)}${rateCell(avg(turn), 1)}${numCell(r.wr, pp(r.wr), r.n < 5 ? 'muted' : '')}${numCell(r.ew, pp(r.ew))}${liftCell(r)}${waeCell(r)}${w && w.n ? numCell(w.wpa / w.n, sgn(100 * w.wpa / w.n), w.n < 5 ? 'muted' : '') : numCell(null)}</tr>`;
+    const shown = seenGames.filter(g => g.tasks_seen.includes(t.name)), taken = shown.filter(g => PEOPLE.some(p => (wh === 'both' || wh === p) && g.tasks[p].includes(t.name))).length;
+    const both = by.Alex + by.Furf;
+    return `<tr><td data-v="${esc(t.name)}">${esc(t.name)}${t.advanced ? ' <span class="tag">adv</span>' : ''}</td><td data-nocard>${esc(t.type)}</td>${numCell(t.value)}${numCell(r.n)}
+      ${wh === 'both' ? numCell(by.Alex) + numCell(by.Furf) + numCell(both ? by.Alex / both : null, both ? pp(by.Alex / both) : '–', both < 5 ? 'muted' : '') : ''}
+      ${seenGames.length ? numCell(shown.length) + numCell(shown.length ? taken / shown.length : null, shown.length ? pp(taken / shown.length) : '–') : ''}
+      ${numCell(r.wr, pp(r.wr), r.n < 5 ? 'muted' : '')}${numCell(r.ew, pp(r.ew))}${liftCell(r)}${w && w.n ? numCell(w.wpa / w.n, sgn(100 * w.wpa / w.n), w.n < 5 ? 'muted' : '') : numCell(null)}</tr>`;
   });
-  const kp = PEOPLE.filter(p => wh === 'both' || wh === p).map(p => { const mine = all.filter(g => PEOPLE.includes(g.winner)); const n = sum(mine.map(g => g.tasks[p].length)), pts = sum(mine.map(g => sum(g.tasks[p].map(t => tv[t] || 0)))); return `<div class="kpi"><div class="v p-${p}">${(n / mine.length).toFixed(2)}</div><div class="l">tasks per game, ${p} (${(pts / mine.length).toFixed(1)} pts)</div></div>`; }).join('');
-  const fc = all.filter(g => PEOPLE.includes(g.winner)).map(g => { let best = null; for (const p of PEOPLE) { const t = g.task_turn && g.task_turn[p] && g.task_turn[p][0]; if (t != null && (best === null || t < best[1] || (t === best[1] && p === g.first))) best = [p, t]; } return best && [best[0], g.winner]; }).filter(x => x && (wh === 'both' || x[0] === wh));
+  const ppl = PEOPLE.filter(p => wh === 'both' || wh === p);
+  const ptsOf = (g, p) => sum(g.tasks[p].map(t => tv[t] || 0));
+  const kp = ppl.map(p => `<div class="kpi"><div class="v p-${p}">${(sum(all.map(g => g.tasks[p].length)) / all.length).toFixed(2)}</div><div class="l">tasks per game, ${p} (${(sum(all.map(g => ptsOf(g, p))) / all.length).toFixed(1)} pts)</div></div>`).join('');
+  const more = all.filter(g => ptsOf(g, 'Alex') !== ptsOf(g, 'Furf') && (wh === 'both' || ptsOf(g, wh) > ptsOf(g, other(wh))));
+  const moreW = more.filter(g => ptsOf(g, g.winner) > ptsOf(g, other(g.winner))).length;
+  const fc = all.map(g => { let best = null; for (const p of PEOPLE) { const t = g.task_turn && g.task_turn[p] && g.task_turn[p][0]; if (t != null && (best === null || t < best[1] || (t === best[1] && p === g.first))) best = [p, t]; } return best && [best[0], g.winner]; }).filter(x => x && (wh === 'both' || x[0] === wh));
   const fcw = fc.filter(([p, w]) => p === w).length;
-  return `<div class="grid g4">${kp}<div class="kpi"><div class="v">${pct(fcw, fc.length)}</div><div class="l">won by ${wh === 'both' ? 'whoever claimed' : wh + ' when they claimed'} the first task (${fcw}/${fc.length})</div></div></div>
-    <p class="small muted">"Turn" = average own turn it was claimed. <b>WPA</b> = average win probability added by the claim, in points of %. ${WAE_NOTE.split('<b>Early</b>')[0]}</p>` +
-    sortTable(rows, [['Task'], ['Type'], ['Pts', 'points', 1], ['Claimed', 'times claimed', 1], ...(wh === 'both' ? [['Alex', '', 1], ['Furf', '', 1]] : []), ['Pts won', 'total points from this task', 1], ['Turn', 'average turn claimed', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1], ['WPA', 'win probability added per claim', 1]]);
+  const lead = wh === 'both' ? 'whoever' : wh + ' when they';
+  // how many tasks got taken in a game (both players), and win rate by how many the player took
+  const totBuckets = [[0, '0'], [1, '1–2'], [3, '3–4'], [5, '5–6'], [7, '7–8'], [9, '9+']];
+  const tot = g => g.tasks.Alex.length + g.tasks.Furf.length;
+  const dist = totBuckets.map(([lo, lab], i) => { const hi = i + 1 < totBuckets.length ? totBuckets[i + 1][0] : 1e9; const gg = all.filter(g => tot(g) >= lo && tot(g) < hi); const ends = gg.filter(g => g.ended_by === 'points').length; return `<tr><td data-v="${lo}">${lab}</td>${numCell(gg.length)}${numCell(all.length ? gg.length / all.length : 0, pct(gg.length, all.length))}${numCell(gg.length ? ends / gg.length : null, pct(ends, gg.length))}${numCell(avg(gg.map(g => g.turns || 0)), fmt1(avg(gg.map(g => g.turns || 0))))}</tr>`; });
+  const mine = [[0, '0'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5+']].map(([k, lab], i, arr) => { const hi = i + 1 < arr.length ? arr[i + 1][0] : 1e9; const r = cardRow(pg.filter(x => x.g.tasks[x.p].length >= k && x.g.tasks[x.p].length < hi)); return `<tr><td data-v="${k}">${lab}</td>${numCell(r.n)}${numCell(r.wr, pp(r.wr))}${numCell(r.ew, pp(r.ew))}${liftCell(r)}</tr>`; });
+  return `<div class="grid g4">${kp}
+    <div class="kpi"><div class="v">${pct(moreW, more.length)}</div><div class="l">won by ${lead} claimed more task points (${moreW}/${more.length})</div></div>
+    <div class="kpi"><div class="v">${pct(fcw, fc.length)}</div><div class="l">won by ${lead} claimed the first task (${fcw}/${fc.length})</div></div></div>
+    <p class="small muted">Three tasks are on offer at a time, drawn at random, and both players race for the same ones, so how often a task gets claimed mostly reflects how often it happened to come up. Read the per-claim columns instead: <b>Alex share</b> (who wins the race for that task), win % / Lift when claimed, and <b>WPA</b> (average win probability added by the claim, in points of %). ${seenGames.length ? `<b>On offer</b> / <b>Taken</b> use the ${seenGames.length} games imported with task availability.` : 'Which tasks were on offer isn\'t in the older logs; games imported from now on record it, and an "On offer" column will appear.'}</p>` +
+    sortTable(rows, [['Task'], ['Type'], ['Pts', 'points', 1], ['Claimed', 'times claimed', 1], ...(wh === 'both' ? [['Alex', '', 1], ['Furf', '', 1], ['Alex share', "Alex's share of the claims of this task", 1]] : []), ...(seenGames.length ? [['On offer', 'games where it came up', 1], ['Taken', 'share of those games where it was claimed', 1]] : []), ['Win %', 'win % of the claimer', 1], ['Exp %', '', 1], ['Lift', '', 1], ['WPA', 'win probability added per claim', 1]]) +
+    `<div class="grid g2" style="margin-top:14px"><div><p class="small muted">Tasks claimed in a game (both players together):</p>${sortTable(dist, [['Tasks in game'], ['Games', '', 1], ['Share', '', 1], ['Ended on points', 'the rest were concessions', 1], ['Avg turns', '', 1]])}</div>
+    <div><p class="small muted">Win rate by how many tasks the player claimed:</p>${sortTable(mine, [['Tasks claimed'], ['Games', '', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1]])}</div></div>`;
 }
 
 
@@ -594,7 +615,7 @@ function buildFromBGA(raw) {
     duration_min: raw.info.duration_min ?? null, first: PEOPLE.find(p => +by[p].play_order === 1) || null, decks: { Alex: deck.Alex || null, Furf: deck.Furf || null },
     winner: winner || (+by.Alex.score > +by.Furf.score ? 'Alex' : 'Furf'), scores: { Alex: +by.Alex.score, Furf: +by.Furf.score },
     ended_by: raw.info.endgame_reason === 'normal_concede_end' ? 'concession' : 'points', trigger: trigBy || 'N/A',
-    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, fx: ex.fx };
+    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, fx: ex.fx, ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
   return { game, log: { table: String(raw.table), undo_checked: true, lines }, cards: raw.cards || [] };
 }
 function pageImport() {
