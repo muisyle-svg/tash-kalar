@@ -547,6 +547,101 @@ function svgNoise(z) {
   </svg>`;
 }
 
+/* ---- how games unfold: task-point lead over time ---- */
+function gameFlow(gs) {
+  const tv = taskPts(), G = gs.filter(g => g.turn_seq && g.tasks && PEOPLE.includes(g.winner));
+  const per = Object.fromEntries(PEOPLE.map(p => [p, { wins: 0, first: 0, firstWin: 0, wire: 0, dominant: 0, comeback3: 0, blew3: 0, lateFlip: 0, conceded: 0, concDef: [], pts6: [], behindN: 0, behindW: 0 }]));
+  const R = { n: G.length, first: 0, firstWin: 0, noChange: 0, changes: [], wire: 0, comeback3: 0, comeback5: 0, lateFlip: 0, bigHalfN: 0, bigHalfW: 0, conc: 0, concTurns: [], playTurns: [], behindN: 0, behindW: 0, closePlay: 0, tiePlay: 0, nPlay: 0 };
+  const lead = { third: [0, 0], half: [0, 0], two3: [0, 0] };
+  const deciles = Array.from({ length: 11 }, () => ({ Alex: [], Furf: [], all: [], leadN: 0, leadW: 0 }));
+  for (const g of G) {
+    const st = turnStates(g, tv), n = st.length; if (!n) continue;
+    const w = g.winner, l = other(w), wd = st.map(s => w === 'Alex' ? s.lead : -s.lead);
+    per[w].wins++;
+    // first task
+    const fi = st.findIndex(s => s.tasks.length); if (fi >= 0) { const fp = st[fi].p; R.first++; per[fp].first++; if (fp === w) { R.firstWin++; per[fp].firstWin++; } }
+    // lead changes
+    let prev = 0, ch = 0; for (const d of wd) { const s = Math.sign(d); if (s && prev && s !== prev) ch++; if (s) prev = s; }
+    R.changes.push(ch); if (!ch) R.noChange++;
+    const mn = Math.min(0, ...wd);
+    if (mn >= 0) { R.wire++; per[w].wire++; }
+    if (mn <= -3) { R.comeback3++; per[w].comeback3++; per[l].blew3++; }
+    if (mn <= -5) R.comeback5++;
+    const startI = fi >= 0 ? fi : n, after = wd.slice(startI);
+    if (after.length && after.filter(d => d > 0).length / after.length >= .8) per[w].dominant++;
+    if (n > 4 && wd[n - 5] <= 0 && wd[n - 1] > 0) { R.lateFlip++; per[w].lateFlip++; }
+    for (const [k, f] of [['third', 1 / 3], ['half', .5], ['two3', 2 / 3]]) { const d = wd[Math.max(0, Math.floor(n * f) - 1)]; if (d) { lead[k][1]++; if (d > 0) lead[k][0]++; } }
+    const dh = wd[Math.max(0, Math.floor(n / 2) - 1)]; if (Math.abs(dh) >= 4) { R.bigHalfN++; if (dh > 0) R.bigHalfW++; }
+    for (let i = 0; i <= 10; i++) { const d = wd[Math.max(0, Math.round((n - 1) * i / 10))]; deciles[i][w].push(d); deciles[i].all.push(d); if (d) { deciles[i].leadN++; if (d > 0) deciles[i].leadW++; } }
+    for (const p of PEOPLE) { let own = 0; for (const s of st) { if (s.p === p) own++; if (own === 6) { per[p].pts6.push(p === 'Alex' ? s.lead + (s.lead < 0 ? 0 : 0) : 0); break; } } }
+    // points by own turn 6 (each player's own total)
+    for (const p of PEOPLE) { let own = 0, pts = 0; for (const s of st) { if (s.p === p) { own++; pts += sum(s.tasks.map(t => tv[t] || 0)); if (own === 6) break; } } per[p].pts6[per[p].pts6.length - 1] = pts; }
+    if (g.ended_by === 'concession') { R.conc++; R.concTurns.push(n); per[l].conceded++; per[l].concDef.push(-(l === 'Alex' ? st[n - 1].lead : -st[n - 1].lead)); }
+    else {
+      R.playTurns.push(n); R.nPlay++;
+      if (g.scores && Math.abs(g.scores.Alex - g.scores.Furf) <= 3) R.closePlay++;
+      if (g.scores && g.scores.Alex === g.scores.Furf) R.tiePlay++;
+      const s23 = st[Math.max(0, Math.floor(n * 2 / 3) - 1)];
+      for (const p of PEOPLE) { const d = p === 'Alex' ? s23.lead : -s23.lead; if (d <= -3) { R.behindN++; per[p].behindN++; if (w === p) { R.behindW++; per[p].behindW++; } } }
+    }
+  }
+  return { R, per, lead, deciles };
+}
+function svgFlow(deciles) {
+  const W = 900, H = 260, left = 44, right = 90, top = 16, bottom = 36;
+  const series = PEOPLE.map(p => ({ p, pts: deciles.map((d, i) => [i * 10, avg(d[p]) ?? 0]) }));
+  const mx = Math.max(1, ...series.flatMap(s => s.pts.map(q => q[1]))) * 1.15, mnv = Math.min(0, ...series.flatMap(s => s.pts.map(q => q[1])));
+  const X = v => left + (W - left - right) * v / 100, Y = v => top + (H - top - bottom) * (mx - v) / (mx - mnv);
+  const ticks = []; for (let t = Math.ceil(mnv); t <= mx; t++) ticks.push(t);
+  return `<svg viewBox="0 0 ${W} ${H}" class="viz" role="img">
+    ${ticks.map(t => `<line x1="${left}" x2="${W - right}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === 0 ? '#9a958b' : '#ece8df'}"/><text x="${left - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="11" fill="#6b6f76">${t > 0 ? '+' : ''}${t}</text>`).join('')}
+    ${[0, 25, 50, 75, 100].map(t => `<text x="${X(t)}" y="${H - bottom + 16}" text-anchor="middle" font-size="11" fill="#6b6f76">${t === 0 ? 'start' : t === 100 ? 'end' : t + '%'}</text>`).join('')}
+    <text x="${(left + W - right) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="#6b6f76">how far through the game</text>
+    ${series.map(s => `<path d="${s.pts.map((q, i) => (i ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(q[1]).toFixed(1)).join('')}" fill="none" stroke="var(--${s.p.toLowerCase()})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+      ${s.pts.map(q => `<g class="hov"><title>Games ${s.p} won, ${q[0]}% through: ${s.p} ahead by ${q[1].toFixed(1)} task points on average</title><circle cx="${X(q[0])}" cy="${Y(q[1])}" r="9" fill="transparent"/><circle cx="${X(q[0])}" cy="${Y(q[1])}" r="4" fill="var(--${s.p.toLowerCase()})" stroke="#fff" stroke-width="2"/></g>`).join('')}
+      <text x="${X(100) + 10}" y="${Y(s.pts[10][1]) + 4}" font-size="12" fill="#1f2328">${s.p} wins</text>`).join('')}
+  </svg>`;
+}
+function flowSection(gs) {
+  const { R, per, lead, deciles } = gameFlow(gs); if (!R.n) return '';
+  const lw = deciles.map((d, i) => ({ x: i === 0 ? 'start' : i === 10 ? 'end' : i * 10 + '%', v: d.leadN ? d.leadW / d.leadN : 0, ...(() => { const [lo, hi] = wilson(d.leadW, d.leadN); return { lo, hi }; })(), n: d.leadN, tip: `${i * 10}% through: the leader went on to win ${d.leadW} of ${d.leadN} games` })).slice(1).filter(x => x.n >= 5);
+  const P = p => per[p];
+  const row = (label, f, tip) => `<tr><td title="${esc(tip || '')}">${label}</td>${PEOPLE.map(p => `<td class="num">${f(P(p), p)}</td>`).join('')}</tr>`;
+  const concAvg = p => P(p).concDef.length ? avg(P(p).concDef).toFixed(1) : '–';
+  return `<h2>How games unfold</h2>
+  <p>Built from the running task-point score after every turn (tasks are almost all of the final score). ${R.n} BGA games with undone tries removed.</p>
+  <div class="grid g4">
+    <div class="kpi"><div class="v">${pct(R.firstWin, R.first)}</div><div class="l">won by whoever claims the first task (${R.firstWin}/${R.first})</div></div>
+    <div class="kpi"><div class="v">${pct(R.noChange, R.n)}</div><div class="l">of games never change leader (average ${avg(R.changes).toFixed(1)} lead changes a game)</div></div>
+    <div class="kpi"><div class="v">${pct(lead.half[0], lead.half[1])}</div><div class="l">won by the leader at halfway; ${pct(lead.two3[0], lead.two3[1])} by the leader two-thirds through</div></div>
+    <div class="kpi"><div class="v">${pct(R.comeback3, R.n)}</div><div class="l">of games won from 3 or more points down (${R.comeback5} from 5 or more)</div></div>
+  </div>
+  <div style="margin-top:14px">
+    <div><h3>The winner's lead, on average</h3><div class="panel">${svgFlow(deciles)}</div><p class="small">In games each of you won, how far ahead you were (in task points) at each stage. A line that climbs early means wins built from the front; a late rise means wins that came together at the end.</p></div>
+    <div><h3>How safe is a lead?</h3><div class="panel">${svgColumns(lw, { label: 'how far through the game' })}</div><p class="small">How often whoever is ahead at that point goes on to win (ties left out). Leads matter from early on and harden steadily; a lead of 4+ at halfway held ${R.bigHalfW} of ${R.bigHalfN} times.</p></div>
+  </div>
+  <ul class="luck">
+    <li><b>Front-runners mostly win.</b> The winner never trailed at all in ${pct(R.wire, R.n)} of games. Comebacks happen but are uncommon: from 3 down in ${pct(R.comeback3, R.n)} of games, from 5 down only ${R.comeback5} times.</li>
+    <li><b>Late drama.</b> In ${pct(R.lateFlip, R.n)} of games the eventual winner was level or behind four turns from the end: the final turns (after the end is triggered, or with a ${cardSpan('Time Elemental')} extra turn) can still swing it.</li>
+    <li><b>Close finishes.</b> Of games played to the end, ${pct(R.closePlay, R.nPlay)} finished within 3 points and ${R.tiePlay} were tied on points (decided on the tiebreak).</li>
+    <li><b>Concessions are late.</b> They come around turn ${Math.round(avg(R.concTurns))}, against ${Math.round(avg(R.playTurns))} for games played out, so they are end-of-game resignations rather than early bail-outs. In games that were played out, a player 3 or more points down two-thirds of the way through still came back ${R.behindW} times out of ${R.behindN} (${pct(R.behindW, R.behindN)}).</li>
+  </ul>
+  <h3>Player tendencies</h3>
+  <table class="ptend"><thead><tr><th></th>${PEOPLE.map(p => `<th class="num p-${p}">${p}</th>`).join('')}</tr></thead><tbody>
+    ${row('Task points by own turn 6 (average)', x => avg(x.pts6).toFixed(2), 'how fast each of you starts scoring')}
+    ${row('Takes the first task', x => `${x.first} <span class="pm">wins ${pct(x.firstWin, x.first)}</span>`)}
+    ${row('Wins where they led most of the game', x => `${x.dominant} <span class="pm">of ${x.wins} wins</span>`, 'ahead for at least 80% of turns after the first task')}
+    ${row('Wins without ever trailing', x => `${x.wire} <span class="pm">of ${x.wins}</span>`)}
+    ${row('Wins from 3+ points down', x => `${x.comeback3} <span class="pm">of ${x.wins}</span>`)}
+    ${row('Lost after leading by 3+', x => x.blew3)}
+    ${row('Won after being level or behind 4 turns from the end', x => x.lateFlip)}
+    ${row('Games conceded', x => x.conceded)}
+    ${row('Average deficit when conceding', (x, p) => concAvg(p) + ' <span class="pm">task pts</span>')}
+    ${row('Came back from 3+ down at the two-thirds mark (played-out games)', x => `${x.behindW} <span class="pm">of ${x.behindN}</span>`)}
+  </tbody></table>
+  <p class="small muted">The overall patterns (first task, halfway leader, big leads) rest on 100+ games and are solid. The player-vs-player rows are each 10–40 games, so a handful of games either way would change them: read them as tendencies.</p>`;
+}
+
 function pageAnalysis() {
   const allG = S.games.filter(g => PEOPLE.includes(g.winner));
   const gs = cleanGames(S.games.filter(g => g.type === 'bga' && g.summons && PEOPLE.includes(g.winner)));
@@ -632,6 +727,8 @@ function pageAnalysis() {
   ${te.granted ? `<div class="panel"><h3 style="margin-top:0">${cardSpan('Time Elemental')}: the special case</h3><p>On its own turn it does almost nothing, but the extra turn it grants is worth a lot: on average ${(te.summons / te.granted).toFixed(1)} more summons and ${(te.pts / te.granted).toFixed(1)} task points, and about ${sgn(100 * (te.wpaOwn + te.wpaExtra) / te.granted)} points of win chance in total, several times a normal summon. Used as a last-turn closer after the end is triggered it has won only ${pct(te.closerWins, te.closer)} of ${te.closer} times, probably because it's often a desperate play by the player who is behind.</p></div>` : ''}
 
   ${perPlayerHTML}
+
+  ${flowSection(gs)}
 
   <h2>What actually decides games</h2>
   <div class="grid g2">
