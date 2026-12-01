@@ -150,11 +150,11 @@ function pageStats() {
   <div class="controls" style="margin-top:22px"><h2 style="margin:0;flex:1">Deck matchups</h2><select id="mxw">${[['both', 'Both players'], ...PEOPLE.map(p => [p, p + "'s deck (rows)"])].map(([v, l]) => `<option value="${v}" ${v === mxWho ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
   <p class="small muted">Win % and W–L of the row deck against the column deck${PEOPLE.includes(mxWho) ? `, with ${esc(mxWho)} playing the row deck` : ', both players combined'}.</p><div class="tablewrap" style="max-height:none">${mx}</div>
   <div class="controls" style="margin-top:26px"><h2 style="margin:0;flex:1">Cards, legends, flares and tasks</h2>${whoSelect('cw', cWho)}</div>
-  <p class="small muted">Card stats use BGA logs only. ${gs.some(g => g.type === 'bga' && g.undo_checked === false) ? 'Games not yet re-imported may still include a few undone tries.' : ''}</p>
-  <h3>Creatures</h3>${creatureTable(gs, cWho)}
-  <h3>Legends</h3>${legendSection(gs, cWho)}
-  <h3>Flares</h3>${flareSection(gs, cWho)}
-  <h3>Tasks</h3>${taskSection(gs, cWho)}`;
+  <p class="small muted">Card stats use BGA logs only.${(() => { const k = gs.filter(g => g.undo_checked === false).length; return k ? ` ${k} BGA game${k === 1 ? '' : 's'} still waiting for undo removal ${k === 1 ? 'is' : 'are'} left out of this section until re-imported (Import page).` : ''; })()}</p>
+  <h3>Creatures</h3>${creatureTable(cleanGames(gs), cWho)}
+  <h3>Legends</h3>${legendSection(cleanGames(gs), cWho)}
+  <h3>Flares</h3>${flareSection(cleanGames(gs), cWho)}
+  <h3>Tasks</h3>${taskSection(cleanGames(gs), cWho)}`;
   bindSortable();
   $('#cw').onchange = e => { store.set('tk-cw', e.target.value); pageStats(); };
   bindFilter(pageStats);
@@ -170,6 +170,8 @@ function creatureStats(gs) {
    Expected win % for a player-game = how often that player won with that deck in their OTHER games,
    shrunk toward their overall win rate (k = 4 pseudo-games) so small samples don't swing it. */
 const SHRINK = 4;
+// Card/legend/flare/task stats skip BGA games whose undone tries haven't been removed yet.
+const cleanGames = gs => gs.filter(g => g.undo_checked !== false);
 function playerGames(gs, who) {
   const ppl = PEOPLE.includes(who) ? [who] : PEOPLE;
   const out = [];
@@ -354,7 +356,7 @@ function patternHTML(rows) {
 }
 function pageCards(tab) {
   const tabs = [...DECKS, 'Legends', 'Flares', 'Tasks']; tab = tabs.includes(tab) ? tab : 'Imperial';
-  const st = creatureStats(std());
+  const st = creatureStats(cleanGames(std()));
   let body = '';
   if (tab === 'Flares') {
     body = `<p class="small muted">Each flare has an upper (heroic) effect and a lower effect. The number is how far ahead the opponent must be for it to be playable: upgraded pieces for the upper half, all pieces for the lower half.</p><table><tr><th class="num">Upgraded ahead</th><th>Upper effect</th><th class="num">Pieces ahead</th><th>Lower effect</th></tr>${S.cards.flares.map(f => `<tr><td class="num">${f.heroic}</td><td>${esc(f.heroic_effect)}</td><td class="num">${f.total}</td><td>${esc(f.total_effect)}</td></tr>`).join('')}</table>`;
