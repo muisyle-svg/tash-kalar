@@ -233,12 +233,12 @@ function creatureTable(gs, wh) {
       }
       const r = cardRow(has); const nr = cardRow(not);
       rows.push(`<tr><td>${esc(c.name)}</td><td data-v="${d.name}">${deckTag(d.name)}</td><td data-v="${c.level}">${LEVEL[c.level] || ''}</td>
-        ${numCell(cnt.reduce((s, v) => s + v, 0))}${numCell(r.n)}${numCell(has.length / deckPG.length, pp(has.length / deckPG.length))}${numCell(avg(cnt), fmt1(avg(cnt)))}${numCell(avg(turn), fmt1(avg(turn)))}
+        ${numCell(cnt.reduce((s, v) => s + v, 0))}${numCell(r.n)}${numCell(has.length / deckPG.length, pp(has.length / deckPG.length))}${numCell(avg(turn), fmt1(avg(turn)))}
         ${numCell(r.wr, pp(r.wr))}${numCell(nr.wr, pp(nr.wr))}${numCell(r.ew, pp(r.ew))}${r.n ? liftCell(r) + waeCell(r) : '<td></td><td></td>'}</tr>`);
     }
   }
   return `<p class="small muted">Deck creatures only (legends are below). Cards that only come out in long games will look a little better than they are, because short games are often concessions. "Play rate" = share of that deck's games in which the card was summoned at least once. ${WAE_NOTE} Click a column to sort.</p>` +
-    sortTable(rows, [['Creature'], ['Deck'], ['Rank'], ['Summons', 'total summons', 1], ['Games', 'games summoned in', 1], ['Play rate', 'games summoned / games with this deck', 1], ['Per game', 'average summons in games where it was played', 1], ['1st turn', 'average turn (of that player) it was first summoned', 1], ['Win %', 'win % in games where it was summoned', 1], ['Win % w/o', 'win % with the same deck when it was NOT summoned', 1], ['Exp %', 'expected win %', 1], ['Lift', 'win % minus expected, in points', 1], ['+/− wins', 'wins above expectation', 1]]);
+    sortTable(rows, [['Creature'], ['Deck'], ['Rank'], ['Summons', 'total summons', 1], ['Games', 'games summoned in', 1], ['Play rate', 'games summoned / games with this deck', 1], ['1st turn', 'average turn (of that player) it was first summoned', 1], ['Win %', 'win % in games where it was summoned', 1], ['Win % w/o', 'win % with the same deck when it was NOT summoned', 1], ['Exp %', 'expected win %', 1], ['Lift', 'win % minus expected, in points', 1], ['+/− wins', 'wins above expectation', 1]]);
 }
 
 function legendSection(gs, wh) {
