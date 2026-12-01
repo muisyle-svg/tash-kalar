@@ -204,7 +204,9 @@ async function pageGame(n) {
 function patternHTML(rows) {
   if (!rows || !rows.length) return '';
   const w = Math.max(...rows.map(r => r.length));
-  const cell = ch => ch === '1' ? '<i class="p1" title="your piece"></i>' : ch === '2' ? '<i class="p2" title="heroic piece"></i>' : /[<>^v\/\\]/.test(ch) ? `<i class="ar">${({ '<': '←', '>': '→', '^': '↑', 'v': '↓', '/': ch === '/' ? '⟋' : '', '\\': '⟍' })[ch] || esc(ch)}</i>` : '<i></i>';
+  const cell = ch => ch === '1' ? '<i class="p1" title="your piece"></i>' : ch === '2' ? '<i class="p2" title="heroic piece"></i>'
+    : ch === 'S' ? '<i class="ps" title="summoning square"></i>' : ch === 'X' ? '<i class="p1 ps" title="summoned on one of your pieces"></i>'
+    : 'ypr'.includes(ch) ? `<i class="m${ch}" title="marked square"></i>` : /[<>^v\/\\]/.test(ch) ? `<i class="ar">${({ '<': '←', '>': '→', '^': '↑', 'v': '↓', '/': ch === '/' ? '⟋' : '', '\\': '⟍' })[ch] || esc(ch)}</i>` : '<i></i>';
   return `<div class="pat" style="grid-template-columns:repeat(${w},18px)">${rows.map(r => [...r.padEnd(w, '.')].map(cell).join('')).join('')}</div>`;
 }
 function pageCards(tab) {
@@ -217,7 +219,7 @@ function pageCards(tab) {
     body = `<table><tr><th>Task</th><th class="num">Points</th><th>Type</th><th>Requirement</th><th>Advanced</th></tr>${S.cards.tasks.map(t => `<tr><td>${esc(t.name)}</td><td class="num">${t.value}</td><td>${esc(t.type)}</td><td>${esc(t.task)}</td><td>${t.advanced ? 'yes' : ''}</td></tr>`).join('')}</table>`;
   } else {
     const deck = tab === 'Legends' ? { name: 'Legends', cards: S.cards.legends } : S.cards.decks.find(d => d.name === tab);
-    body = `${deck.note ? `<p class="small muted">${esc(deck.note)}</p>` : ''}<p class="small muted">Pattern key: <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p1"></i></span> any of your pieces, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p2"></i></span> heroic piece, arrows = directions. Cards with no effect yet get one automatically when a BGA game using them is imported.</p>
+    body = `${deck.note ? `<p class="small muted">${esc(deck.note)}</p>` : ''}<p class="small muted">Pattern key: <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="ps"></i></span> where the being is summoned, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p1 ps"></i></span> summoned on one of your pieces, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p1"></i></span> your piece, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p2"></i></span> heroic piece, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="my"></i></span><span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="mp"></i></span><span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="mr"></i></span> squares the effect refers to, arrows = directions.</p>
     <div class="cards">${deck.cards.map(c => { const s = st[c.name]; return `<div class="card" style="--c:var(--${tab})">
       <h4><span>${esc(c.name)}</span>${c.level ? `<span class="tag">Lvl ${c.level}</span>` : ''}</h4>
       ${c.image ? `<img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy">` : ''}

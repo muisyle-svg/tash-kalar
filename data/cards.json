@@ -525,339 +525,547 @@
    "cards": [
     {
      "name": "Crystal Grower",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "Upgrade 1 common piece of each enemy color. ❄ Frozen: Upgrade a common piece of your color.",
+     "pattern": [
+      ".S",
+      "11"
+     ]
     },
     {
      "name": "Crystal Mirror",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "You may choose 1 heroic or up to 2 common pieces on yellow-marked squares: For each, place one of your pieces with the same rank on the mirror-image square, if it is empty.",
+     "pattern": [
+      "yy1pp",
+      "yySpp",
+      "yy1pp"
+     ]
     },
     {
      "name": "Deathbringer",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "You may destroy an adjacent piece; if heroic, it must be adjacent to at least 1 other piece of yours; if legendary, 3 other pieces of yours. Count it as two destroyed pieces. Remove it from the game.",
+     "pattern": [
+      ".ppp",
+      ".1Sp",
+      ".ppp",
+      "111."
+     ]
     },
     {
      "name": "Everfrost Sentinel",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "If summoning the Everfrost Sentinel destroyed an enemy piece, you may downgrade the Everfrost Sentinel. If you do, each other player or team has 1 less action on their next turn.",
+     "pattern": [
+      "S.",
+      "1.",
+      "11",
+      ".1"
+     ]
     },
     {
      "name": "Frost Imp",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "You may choose an adjacent common piece and a direction: That piece does as many standard moves as it can in that direction.",
+     "pattern": [
+      "1S.",
+      ".1.",
+      "..1"
+     ]
     },
     {
      "name": "Frostweave Illusionist",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Convert the Frostweave Illusionist to a common piece of an enemy color. ❄ Frozen: Convert any common enemy piece to your common piece.",
+     "pattern": [
+      "1S1",
+      "...",
+      ".1."
+     ]
     },
     {
      "name": "Frostweave Summoner",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "❄ Frozen: Use just before summoning a being. For the pattern of that being, you may use one enemy piece as though it were yours.",
+     "pattern": [
+      "1.",
+      ".S",
+      ".1",
+      ".1"
+     ]
     },
     {
      "name": "Frozen Chest",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "You may take one frozen effect from your discard pile and put it directly into play. (The limit of 1 frozen effect in play still applies.)",
+     "pattern": [
+      "1X1"
+     ]
     },
     {
      "name": "Glacier Giant",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "The Glacier Giant may do any number of combat moves in one of the indicated directions. If it moves, it may continue 1 more square to destroy a legendary piece, but this also destroys the Glacier Giant.",
+     "pattern": [
+      ".S.",
+      "\\1/",
+      "111"
+     ]
     },
     {
      "name": "Ice Princess",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "You may do 1 combat move with one of your common pieces other than the Ice Princess. ❄ Frozen: Do 1 standard move with one of your common pieces.",
+     "pattern": [
+      ".S.",
+      ".1.",
+      "1.1"
+     ]
     },
     {
      "name": "Ice Queen",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "You may do 1 combat move with one of your heroic pieces other than the Ice Queen. ❄ Frozen: Do 1 standard move with one of your heroic pieces.",
+     "pattern": [
+      ".X.",
+      ".1.",
+      "1.1"
+     ]
     },
     {
      "name": "Ice Wyvern",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "The Ice Wyvern may do a combat leap to anywhere on the board. If the leap destroys a piece, destroy the Ice Wyvern. ❄ Frozen: Place a common piece of your color on an empty square adjacent to one of your heroic pieces.",
+     "pattern": [
+      "S1.",
+      "1..",
+      ".11"
+     ]
     },
     {
      "name": "Polar Bear",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "The Polar Bear may do a combat move. If that move destroys a piece, it may do a standard move. If that destroys a piece, it may do a move onto an empty square.",
+     "pattern": [
+      "S11.",
+      ".1.1"
+     ]
     },
     {
      "name": "Royal Reindeer",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "The Royal Reindeer may do a combat leap to a distance of exactly 2. If neither the summoning nor the leap destroys a piece, upgrade the Royal Reindeer.",
+     "pattern": [
+      ".S.",
+      "11.",
+      "..1"
+     ]
     },
     {
      "name": "Snow Fox",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "The Snow Fox may do up to 2 standard moves.",
+     "pattern": [
+      "S1.",
+      "..1"
+     ]
     },
     {
      "name": "Snow Monster",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Destroy each common enemy piece that is within distance 2 of the Snow Monster and adjacent to at least one of your pieces.",
+     "pattern": [
+      "rrrrr",
+      "rrrrr",
+      "rrX1r",
+      "r1rr1",
+      "rrrrr"
+     ]
     },
     {
      "name": "War Sled",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "The War Sled may do up to 3 combat moves, the first in one of the indicated directions and each subsequent move in a direction that differs by no more than 45 degrees from the previous move.",
+     "pattern": [
+      ".../",
+      "1.S>",
+      "111\\"
+     ]
     },
     {
      "name": "Winter Whisperer",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "❄ Frozen: You may destroy one of your common pieces. You may discard 1 flare. If you do both, gain an action.",
+     "pattern": [
+      ".S..",
+      "1111"
+     ]
     }
-   ]
+   ],
+   "note": "❄ marks a frozen effect."
   },
   {
    "name": "Nethervoid",
    "cards": [
     {
      "name": "Acolyte of Destruction",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Destroy a common piece. If the Gateway is on a red square, you may also destroy a heroic piece adjacent to the destroyed piece's square.",
+     "pattern": [
+      ".S.",
+      "1.1",
+      "...",
+      ".1."
+     ]
     },
     {
      "name": "Acolyte of Growth",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Place a common piece of your color on an empty square. If the Gateway is on a green square, place a heroic piece of your color on an empty square adjacent to that new common piece.",
+     "pattern": [
+      "1.1",
+      "1S1"
+     ]
     },
     {
      "name": "Demon of Envy",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Place a common piece of your color on an empty square adjacent to the Gateway. Then repeat this until there is no such empty square or until no opponent has more pieces than you do.",
+     "pattern": [
+      "1..",
+      ".X1"
+     ]
     },
     {
      "name": "Demon of Gluttony",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "The Demon of Gluttony may do a combat move. If this destroys a piece, upgrade Gluttony and it may do another combat move. If this destroys another piece, Gluttony becomes the Gateway.",
+     "pattern": [
+      ".S.",
+      "111"
+     ]
     },
     {
      "name": "Demon of Greed",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Destroy one of your common and one of your heroic non-Gateway pieces. For each destroyed piece, gain an action.",
+     "pattern": [
+      "11.",
+      ".S.",
+      "1.1"
+     ]
     },
     {
      "name": "Demon of Lust",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Choose up to 2 pieces (not necessarily yours). With each, do 1 combat move toward the Gateway. These moves must not destroy the Gateway.",
+     "pattern": [
+      "S..",
+      "11.",
+      ".11"
+     ]
     },
     {
      "name": "Demon of Pride",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "Upgrade the Demon of Pride. It becomes the Gateway. It may do 1 combat move.",
+     "pattern": [
+      "S.",
+      "1.",
+      "11"
+     ]
     },
     {
      "name": "Demon of Sloth",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Spend an action to do nothing. If you cannot, destroy the Gateway instead.",
+     "pattern": [
+      ".S",
+      "1."
+     ]
     },
     {
      "name": "Demon of Wrath",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Destroy all enemy common pieces adjacent to the Gateway. If there are none, the Gateway may do a standard move first.",
+     "pattern": [
+      ".S1",
+      "1.1",
+      ".1."
+     ]
     },
     {
      "name": "Flame Imp",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "You may destroy a common piece adjacent to the Gateway.",
+     "pattern": [
+      "1.S",
+      ".1."
+     ]
     },
     {
      "name": "Gate Keeper",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "You may upgrade any one of your common pieces or place a common piece of your color on an empty square. In either case, that piece becomes the Gateway.",
+     "pattern": [
+      ".1.",
+      "1S1"
+     ]
     },
     {
      "name": "Gate Master",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Upgrade the Gateway. Then choose 1 of your non-legendary pieces to become the Gateway. If upgrading created a legendary piece, then Gate Master's summoning counts as summoning a legend on Gate Master's square.",
+     "pattern": [
+      ".11.",
+      "1S11"
+     ]
     },
     {
      "name": "Hell Hound",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "You may destroy an adjacent piece. If you destroy no legendary piece and if your deck is not out of cards, put this card on the bottom of your deck.",
+     "pattern": [
+      "..rrr",
+      ".11Sr",
+      "1.r1r"
+     ]
     },
     {
      "name": "Hell Rider",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "If the Hell Rider is the Gateway, it may do 1 combat move. Otherwise, it may do up to 3 combat moves.",
+     "pattern": [
+      "X11",
+      "1.."
+     ]
     },
     {
      "name": "Possessed Summoner",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Place a common enemy piece on an empty square adjacent to a piece of the same color. For your next summoning this turn, use pieces of that color instead of your own. You may discard your flare to gain an action.",
+     "pattern": [
+      ".S1",
+      "11.",
+      ".1."
+     ]
     },
     {
      "name": "Power Seeker",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "If the Power Seeker is the Gateway, it may do 1 standard move. Otherwise, it may do any number of combat moves toward the Gateway.",
+     "pattern": [
+      "S1.1.",
+      "..1.1"
+     ]
     },
     {
      "name": "Shadow Imp",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "The Shadow Imp may do 1 combat move. If it does and if it is not the Gateway, then the Gateway may do 1 combat move in the same direction.",
+     "pattern": [
+      "1..",
+      ".S1"
+     ]
     },
     {
      "name": "Vortex Master",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "You may do 1 combat move with the Gateway. Whether you do or not, you may then do 1 combat move with one of your pieces adjacent to the Gateway.",
+     "pattern": [
+      ".1.",
+      "1.1",
+      ".1.",
+      ".S."
+     ]
     }
-   ]
+   ],
+   "note": "Many effects refer to the Gateway."
   },
   {
    "name": "Etherweave",
    "cards": [
     {
      "name": "Antimatter Spirit",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "🌀 Warp: Place a common piece of your color on an empty colorless square. It does a combat move. Place a common piece of another color on the same empty square. It does a combat move in the opposite direction. This is a linked effect.",
+     "pattern": [
+      "..1",
+      ".S.",
+      "1.."
+     ]
     },
     {
      "name": "Dark Sphere",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Choose up to 3 non-legendary pieces, at most 2 of one color. With each, do a combat move. Each move must end at distance 2 from the Dark Sphere.",
+     "pattern": [
+      "1X",
+      "11"
+     ]
     },
     {
      "name": "Doppelganger",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "If you have a pending being, copy its warp effect.",
+     "pattern": [
+      "1S",
+      "1."
+     ]
     },
     {
      "name": "Eternal Emperor",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "🌀 Warp: Either place a common piece of your color on an empty square, or move 1 of your pieces (combat move if common, standard move if upgraded). — If you have not played Eternal Emperor's warp effect this turn, you may perform it now as a normal effect.",
+     "pattern": [
+      "1.",
+      "1S",
+      "11"
+     ]
     },
     {
      "name": "Gate of Oblivion",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "🌀 Warp: For the rest of this turn, when you destroy a piece count it as though you also destroyed an additional piece of the same color and rank. — Destroy any piece on the purple marked square. On another marked square, you may destroy a non-legendary piece.",
+     "pattern": [
+      ".rrr.",
+      "r1S1r",
+      "r1p1r"
+     ]
     },
     {
      "name": "Greater Shadow Twin",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "🌀 Warp: Upgrade 1 of your common pieces. — If Lesser Shadow Twin is in your discard pile, you may destroy one heroic piece adjacent to at least two of your pieces.",
+     "pattern": [
+      "S111"
+     ]
     },
     {
      "name": "Iris of Eternity",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "You may either destroy an adjacent legendary piece or upgrade the Iris. If the Iris becomes legendary, count it as a legend summoned this turn and discard all your legendary cards.",
+     "pattern": [
+      "pSp",
+      "1p1",
+      "1.1",
+      ".1."
+     ]
     },
     {
      "name": "Lesser Shadow Twin",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "🌀 Warp: Upgrade 1 of your common pieces. — If Greater Shadow Twin is in your discard pile, choose one of your pieces and destroy up to 2 common pieces adjacent to it.",
+     "pattern": [
+      "S..",
+      "111"
+     ]
     },
     {
      "name": "Merchant of Time",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "🌀 Warp: Take a piece from a colorless square and put it on this card. This card cannot be copied. If pending, it cannot be discarded or returned to hand. — If there is a piece on this card, do a standard leap with that piece to any colorless square on the board.",
+     "pattern": [
+      "..S.",
+      ".1.1",
+      "1.1."
+     ]
     },
     {
      "name": "Paradox Worm",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "🌀 Warp: Upgrade 1 enemy common piece. You may then discard your pending being. — You may swap one of your non-legendary pieces with an enemy piece of the same rank.",
+     "pattern": [
+      "..1S",
+      "11.."
+     ]
     },
     {
      "name": "Polarity Queen",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "🌀 Warp: Place a common piece of your color on an empty square adjacent to an enemy piece. — Choose 2 of your non-legendary pieces other than the Queen. Do 1 combat move with each of them in opposite directions. This is a linked effect.",
+     "pattern": [
+      ".S.",
+      "1.1",
+      ".1.",
+      ".1."
+     ]
     },
     {
      "name": "Reality Patch",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "In each enemy color, you may destroy 1 heroic piece. You may discard your pending being. You may discard one card of any type from your hand.",
+     "pattern": [
+      ".1.",
+      "1S1",
+      ".1."
+     ]
     },
     {
      "name": "Singularity",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Choose an empty colorless square. All common pieces adjacent to that square must do a combat move onto it in the order of your choosing.",
+     "pattern": [
+      "1.1",
+      ".S.",
+      "1.1"
+     ]
     },
     {
      "name": "Time Traveler",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "Time Traveler's summoning square can be any colorless empty square. You may destroy an adjacent common piece. If you do, put the top card of your discard pile on top of your deck.",
+     "pattern": [
+      "1..",
+      ".1.",
+      "..1"
+     ]
     },
     {
      "name": "Translocationist",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 1,
+     "effect": "🌀 Warp: Gain an action. — You may swap up to 2 of your heroic pieces with your common pieces.",
+     "pattern": [
+      "..1",
+      "1S.",
+      "11."
+     ]
     },
     {
      "name": "Void Summoner",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "🌀 Warp: Do a standard move with one of your non-legendary pieces. — For your next summoning this turn, you may count up to two empty squares as common pieces of your color.",
+     "pattern": [
+      ".S1",
+      ".1.",
+      "1.1"
+     ]
     },
     {
      "name": "Warpmaster",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "You may either return your pending being to your hand or do a standard move with the Warpmaster.",
+     "pattern": [
+      ".1.",
+      "...",
+      "1.S",
+      ".1."
+     ]
     },
     {
      "name": "Ziggurat Sentinel",
-     "level": null,
-     "effect": "",
-     "pattern": []
+     "level": 2,
+     "effect": "🌀 Warp: Do 1 combat move or 2 standard moves with one of your non-legendary pieces. — You may either copy a warp effect on a card in your discard pile, or do up to 3 combat moves with Ziggurat Sentinel in the marked direction.",
+     "pattern": [
+      "..S",
+      "./1",
+      ".11",
+      "11."
+     ]
     }
-   ]
+   ],
+   "note": "🌀 marks a warp effect."
   }
  ],
  "legends": [
@@ -1207,8 +1415,11 @@
   }
  ],
  "pattern_key": {
-  "1": "any of your pieces",
-  "2": "heroic (upgraded) piece",
+  "S": "summoning square (where the being appears)",
+  "X": "summoning square on one of your pieces",
+  "1": "one of your pieces",
+  "2": "heroic piece",
+  "y/p/r": "marked squares the effect refers to",
   "arrows": "directions the effect can use"
  }
 }
