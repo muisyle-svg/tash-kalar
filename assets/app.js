@@ -491,14 +491,15 @@ function taskSection(gs, wh) {
 
 /* ---------------- analysis page ---------------- */
 const wilson = (w, n) => { if (!n) return [0, 0]; const z = 1.96, p = w / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d; return [c - h, c + h]; };
-function svgForest(items, { min = -40, max = 40, unit = '' } = {}) {
-  const W = 900, rowH = 24, top = 26, left = 200, right = 120, H = top + rowH * items.length + 30;
+function svgForest(items, { min = -40, max = 40, unit = '', leftLabel = '', rightLabel = '', step = 10, rowH = 24 } = {}) {
+  const W = 900, top = leftLabel || rightLabel ? 40 : 26, left = 200, right = 120, H = top + rowH * items.length + 30;
   const X = v => left + (W - left - right) * (Math.max(min, Math.min(max, v)) - min) / (max - min);
-  const ticks = []; for (let t = min; t <= max; t += 10) ticks.push(t);
+  const ticks = []; for (let t = min; t <= max; t += step) ticks.push(t);
   return `<svg viewBox="0 0 ${W} ${H}" class="viz" role="img">
+    ${leftLabel ? `<text x="${X(0) - 10}" y="16" text-anchor="end" font-size="12" font-weight="600" fill="#1f2328">← ${esc(leftLabel)}</text>` : ''}${rightLabel ? `<text x="${X(0) + 10}" y="16" font-size="12" font-weight="600" fill="#1f2328">${esc(rightLabel)} →</text>` : ''}
     ${ticks.map(t => `<line x1="${X(t)}" x2="${X(t)}" y1="${top - 6}" y2="${H - 26}" stroke="${t === 0 ? '#9a958b' : '#ece8df'}" stroke-width="1"/><text x="${X(t)}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#6b6f76">${t > 0 ? '+' : ''}${t}${unit}</text>`).join('')}
     ${items.map((it, i) => { const y = top + i * rowH + rowH / 2, clear = it.v - it.ci > 0 || it.v + it.ci < 0;
-      return `<g class="hov"><title>${esc(it.name)} (${esc(it.deck)}): ${sgn(it.v)} ±${it.ci.toFixed(0)} points${it.n ? `, ${it.n} games` : ''}</title>
+      return `<g class="hov"><title>${esc(it.tip || `${it.name} (${it.deck}): ${sgn(it.v)} ±${it.ci.toFixed(0)} points${it.n ? `, ${it.n} games` : ''}`)}</title>
       <rect x="0" y="${y - rowH / 2}" width="${W}" height="${rowH}" fill="transparent"/>
       <text x="${left - 12}" y="${y + 4}" text-anchor="end" font-size="13" fill="#1f2328" ${clear ? 'font-weight="700"' : ''}>${esc(it.name)}</text>
       <line x1="${X(it.v - it.ci)}" x2="${X(it.v + it.ci)}" y1="${y}" y2="${y}" stroke="#b9b3a7" stroke-width="2" stroke-linecap="round"/>
@@ -765,7 +766,19 @@ function pageAnalysis() {
     <div><p class="small muted">Better for Alex than for Furf:</p><table><tbody>${diff.slice(0, 6).map(x => `<tr><td>${cardSpan(x.name)}</td><td class="num">${sgn(x.d)} <span class="pm">Alex ${sgn(x.A.a.v)} vs Furf ${sgn(x.F.a.v)}</span></td></tr>`).join('')}</tbody></table></div>
     <div><p class="small muted">Better for Furf than for Alex:</p><table><tbody>${diff.slice(-6).reverse().map(x => `<tr><td>${cardSpan(x.name)}</td><td class="num">${sgn(-x.d)} <span class="pm">Furf ${sgn(x.F.a.v)} vs Alex ${sgn(x.A.a.v)}</span></td></tr>`).join('')}</tbody></table></div>
   </div>
-  <p class="small muted">Only cards each of you has played in at least 5 games are compared. The Stats page shows the full per-player tables: pick a player in the "Both players" box.</p>`;
+  <p class="small muted">Only cards each of you has played in at least 5 games are compared. The Stats page shows the full per-player tables: pick a player in the "Both players" box.</p>
+  <h3>Every card, Alex vs Furf</h3>
+  <div class="controls" style="margin:6px 0"><span class="small muted" style="flex:1">Right of the centre line: the card does more for Alex than for Furf. Left: more for Furf. The grey bar is the 95% range; names in bold are clear of the centre line. Hover a row for both players' numbers.</span>
+    <select id="dvd">${[['', 'All cards'], ...DECKS.map(d => [d, d]), ['Legends', 'Legends']].map(([v, l]) => `<option value="${v}" ${v === store.get('tk-dvd', '') ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <select id="dvs">${[['diff', 'Sort by difference'], ['deck', 'Group by deck']].map(([v, l]) => `<option value="${v}" ${v === store.get('tk-dvs', 'diff') ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+  <div class="panel">${(() => {
+    const f = store.get('tk-dvd', ''), so = store.get('tk-dvs', 'diff'), order = [...DECKS, 'Legends'];
+    let list = diff.filter(x => !f || x.deck === f);
+    if (so === 'deck') list = [...list].sort((a, b) => order.indexOf(a.deck) - order.indexOf(b.deck) || b.d - a.d);
+    if (!list.length) return '<p class="muted small">No cards that both of you have played in 5+ games.</p>';
+    const lim = Math.max(30, Math.ceil(Math.max(...list.map(x => Math.abs(x.d) + x.ci)) / 10) * 10);
+    return svgForest(list.map(x => ({ name: x.name, deck: x.deck, v: x.d, ci: x.ci, tip: `${x.name}: ${sgn(x.d)} ±${x.ci.toFixed(0)} for Alex vs Furf. Alex ${sgn(x.A.a.v)} (${x.A.r.n} games, won ${pp(x.A.r.wr)}), Furf ${sgn(x.F.a.v)} (${x.F.r.n} games, won ${pp(x.F.r.wr)})` })), { min: -Math.min(lim, 60), max: Math.min(lim, 60), leftLabel: 'better for Furf', rightLabel: 'better for Alex', rowH: 20 });
+  })()}<p class="small muted">${diff.length} cards. The difference is Alex's Adj. value minus Furf's, in points of win chance. Dot colour = deck (orange = legend).</p></div>`;
   $('#app').innerHTML = `<div class="analysis">
   <h1>Analysis</h1>
   <p class="lead">A plain-language read of the numbers on the Stats page. It updates itself as games are added. Card-level parts use the ${gs.length} BGA games with undone tries removed; results and decks use all ${n} games.</p>
@@ -828,6 +841,7 @@ function pageAnalysis() {
   <p class="small muted">Rough guide: a win-rate figure from 100 games is good to about ±10 points; from 25 games, ±20. Every BGA game you import, and the 47 still waiting for undo removal, tightens all of these.</p>
   </div>`;
   bindSortable();
+  [['#dvd', 'tk-dvd'], ['#dvs', 'tk-dvs']].forEach(([id, k]) => { const el = $(id); if (el) el.onchange = () => { store.set(k, el.value); const y = scrollY; pageAnalysis(); scrollTo(0, y); }; });
 }
 
 function pageGames() {
