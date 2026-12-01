@@ -996,10 +996,12 @@ function buildFromBGA(raw) {
 function pageImport() {
   const pending = S.games.filter(g => g.type === 'bga' && g.undo_checked === false).map(g => g.table);
   const site = location.href.split('#')[0];
-  const bm = `javascript:(()=>{const s=document.createElement('script');s.src='${site}bga-import.js?v='+Date.now();s.onerror=()=>alert('BGA blocked the import script. Use the console method on the Import page instead.');document.body.appendChild(s)})()`;
+  // BGA's security policy won't load scripts from other sites, so the bookmark carries the whole import tool.
+  let bm = 'javascript:void(alert("The import bookmark is still loading on the Tash-Kalar site; reload the Import page and drag it again."))';
   $('#app').innerHTML = `<h1>Import BGA games</h1>
   <div class="panel"><h3>1. One-time setup</h3>
-    <p>Drag this to your bookmarks bar: <a class="tag" href="${esc(bm)}" style="font-size:14px;padding:4px 10px">TK import</a></p>
+    <p>Drag this to your bookmarks bar: <a class="tag" id="bmlink" href="${esc(bm)}" style="font-size:14px;padding:4px 10px">TK import</a> <span class="small muted" id="bmstat">preparing…</span></p>
+    <p class="small muted">If you added the bookmark before 1 December 2026, delete it and drag this one again: the old one tried to load the tool from this site, which BGA blocks. Re-drag it whenever the import tool is updated.</p>
     <p class="small muted">If dragging doesn't work: copy <button class="ghost" id="cbm" style="padding:2px 8px">this bookmark code</button>, make a new bookmark, and paste it as the URL.</p>
     <h3>2. After each game</h3>
     <p>Open the finished game on boardgamearena.com (the game review or table page, while logged in) and click <b>TK import</b>. It reads the full log, removes undone tries, and sends the game here. Then press <b>Save</b> below.</p>
@@ -1009,6 +1011,11 @@ function pageImport() {
   <div class="panel"><h3>Or paste an import</h3><textarea id="paste" rows="3" style="width:100%" placeholder="Paste the text the import tool copied, if it couldn't open this page"></textarea><button class="ghost" id="pp">Load pasted import</button></div>
   <div id="prev"></div>`;
   const copy = async t => { try { await navigator.clipboard.writeText(t); toast('Copied'); } catch (e) { prompt('Copy this:', t); } };
+  fetch('bga-import.js?t=' + Date.now()).then(r => r.text()).then(code => {
+    const body = code.replace(/^\/\*[\s\S]*?\*\/\s*/, '').replace(/^\s*\/\/.*$/gm, '').replace(/\n\s*\n/g, '\n');
+    bm = 'javascript:' + encodeURIComponent(body);
+    const a = $('#bmlink'); if (a) { a.href = bm; $('#bmstat').textContent = `ready (${Math.round(bm.length / 1024)} KB)`; }
+  }).catch(() => { const st = $('#bmstat'); if (st) st.textContent = "couldn't load the tool; use the console method below"; });
   $('#cbm').onclick = () => copy(bm);
   $('#ccs').onclick = async () => copy(await fetch('bga-import.js?t=' + Date.now()).then(r => r.text()));
   const cp = $('#cpend'); if (cp) cp.onclick = () => copy(pending.join('\n'));
