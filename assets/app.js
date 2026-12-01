@@ -121,8 +121,8 @@ function pageStats() {
   const deckRows = DECKS.map(d => {
     const cells = PEOPLE.map(p => { const gg = gs.filter(g => g.decks && fam(g.decks[p]) === d); const w = gg.filter(g => g.winner === p).length; return [w, gg.length]; });
     const tw = cells[0][0] + cells[1][0], tg = cells[0][1] + cells[1][1];
-    return `<tr><td>${deckTag(d)}</td>${cells.map(([w, g]) => `<td class="num">${w}–${g - w}</td><td class="num">${pct(w, g)}</td>`).join('')}<td class="num">${tw}–${tg - tw}</td><td><div class="bar"><i style="width:${tg ? 100 * tw / tg : 0}%"></i></div> <span class="small">${pct(tw, tg)}</span></td></tr>`;
-  }).join('');
+    return `<tr><td data-v="${d}">${deckTag(d)}</td>${cells.map(([w, g]) => `<td class="num" data-v="${w + g / 1000}">${w}–${g - w}</td><td class="num" data-v="${g ? w / g : -1}">${pct(w, g)}</td>`).join('')}<td class="num" data-v="${tg}">${tw}–${tg - tw}</td><td data-v="${tg ? tw / tg : -1}"><div class="bar"><i style="width:${tg ? 100 * tw / tg : 0}%"></i></div> <span class="small">${pct(tw, tg)}</span></td></tr>`;
+  });
   // matchups
   const mxWho = store.get('tk-mx', 'both'); const mxPeople = PEOPLE.includes(mxWho) ? [mxWho] : PEOPLE;
   const M = {}; for (const g of gs) { if (!g.decks) continue; for (const p of mxPeople) { const a = fam(g.decks[p]), b = fam(g.decks[other(p)]); if (!a || !b) continue; const k = a + '|' + b; M[k] = M[k] || [0, 0]; M[k][1]++; if (g.winner === p) M[k][0]++; } }
@@ -138,6 +138,7 @@ function pageStats() {
     ${draft.Alex + draft.Furf ? `<div class="kpi"><div class="v">${draft.Alex}–${draft.Furf}</div><div class="l">of which DraftKalar (Alex–Furf)</div></div>` : ''}
   </div>
   <h2>Cumulative wins</h2><div class="panel">${cumulativeChart(gs)}</div>
+  <h2>Rating over time</h2><div class="panel">${eloChart(gs)}</div>
   <div class="grid g2">
     <div><h2>By player</h2><table><tr><th></th>${per.map(x => `<th class="num">${who(x.p)}</th>`).join('')}</tr>
       <tr><td>Wins</td>${per.map(x => `<td class="num">${x.w} (${pct(x.w, n)})</td>`).join('')}</tr>
@@ -145,7 +146,7 @@ function pageStats() {
       <tr><td>Going second</td>${per.map(x => `<td class="num">${x.f2w}–${x.f2 - x.f2w} (${pct(x.f2w, x.f2)})</td>`).join('')}</tr>
       <tr><td>Triggered the end</td>${per.map(x => `<td class="num">${x.trig}</td>`).join('')}</tr>
       <tr><td>Avg score (games to points)</td>${per.map(x => `<td class="num">${x.avg}</td>`).join('')}</tr></table></div>
-    <div><h2>By deck</h2><table><tr><th>Deck</th><th class="num">Alex</th><th class="num">%</th><th class="num">Furf</th><th class="num">%</th><th class="num">All</th><th>Win %</th></tr>${deckRows}</table></div>
+    <div><h2>By deck</h2><table class="sortable"><thead><tr><th>Deck</th><th class="num" title="Alex W–L">Alex</th><th class="num">%</th><th class="num" title="Furf W–L">Furf</th><th class="num">%</th><th class="num" title="sorts by games">All</th><th>Win %</th></tr></thead><tbody>${deckRows.join('')}</tbody></table></div>
   </div>
   <div class="controls" style="margin-top:22px"><h2 style="margin:0;flex:1">Deck matchups</h2><select id="mxw">${[['both', 'Both players'], ...PEOPLE.map(p => [p, p + "'s deck (rows)"])].map(([v, l]) => `<option value="${v}" ${v === mxWho ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
   <p class="small muted">Win % and W–L of the row deck against the column deck${PEOPLE.includes(mxWho) ? `, with ${esc(mxWho)} playing the row deck` : ', both players combined'}.</p><div class="tablewrap" style="max-height:none">${mx}</div>
@@ -155,7 +156,7 @@ function pageStats() {
   <h3>Legends</h3>${legendSection(cleanGames(gs), cWho)}
   <h3>Flares</h3>${flareSection(cleanGames(gs), cWho)}
   <h3>Tasks</h3>${taskSection(cleanGames(gs), cWho)}`;
-  bindSortable();
+  bindSortable(); bindViewTabs(pageStats);
   $('#cw').onchange = e => { store.set('tk-cw', e.target.value); pageStats(); };
   bindFilter(pageStats);
   $('#mxw').onchange = e => { store.set('tk-mx', e.target.value); pageStats(); };
@@ -166,17 +167,19 @@ function creatureStats(gs) {
   return st;
 }
 /* ---------- card analytics ----------
-   Every stat is per player-game: one player's side of one game.
-   Expected win % for a player-game = how often that player won with that deck in their OTHER games,
-   shrunk toward their overall win rate (k = 4 pseudo-games) so small samples don't swing it. */
+   Unit of analysis: a player-game (one player's side of one game).
+   Exp % for a player-game = how often that player won with that deck in their OTHER games, shrunk toward their
+   overall win rate (SHRINK pseudo-games). Lift = actual − expected; ± is a 95% range from binomial noise. */
 const SHRINK = 4;
 // Card/legend/flare/task stats skip BGA games whose undone tries haven't been removed yet.
 const cleanGames = gs => gs.filter(g => g.undo_checked !== false);
-function playerGames(gs, who) {
-  const ppl = PEOPLE.includes(who) ? [who] : PEOPLE;
+const FX = ['common', 'heroic', 'legendary', 'upgrades', 'converts', 'downgrades', 'moves', 'actions'];
+const legendSet = () => new Set(S.cards.legends.map(c => c.name));
+const taskPts = () => Object.fromEntries(S.cards.tasks.map(t => [t.name, t.value]));
+function playerGames(gs, wh) {
+  const ppl = PEOPLE.includes(wh) ? [wh] : PEOPLE;
   const out = [];
   for (const g of gs) { if (!g.winner || !PEOPLE.includes(g.winner)) continue; for (const p of ppl) out.push({ g, p, deck: g.decks ? fam(g.decks[p]) : null, opp: g.decks ? fam(g.decks[other(p)]) : null, win: g.winner === p ? 1 : 0 }); }
-  // expectation
   const tot = {}, pd = {};
   for (const x of out) { const a = tot[x.p] = tot[x.p] || [0, 0]; a[0] += x.win; a[1]++; if (x.deck) { const b = pd[x.p + '|' + x.deck] = pd[x.p + '|' + x.deck] || [0, 0]; b[0] += x.win; b[1]++; } }
   for (const x of out) {
@@ -186,30 +189,32 @@ function playerGames(gs, who) {
   }
   return out;
 }
-const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1);
+const sgn = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
 const pp = v => v == null || isNaN(v) ? '–' : Math.round(100 * v) + '%';
 const avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : null;
-const fmt1 = v => v == null ? '–' : v.toFixed(1);
-// accumulate a metric over a subset of player-games
-function cardRow(sub, extra) {
-  const n = sub.length, w = sub.reduce((s, x) => s + x.win, 0), e = sub.reduce((s, x) => s + x.exp, 0);
-  return { n, w, wr: n ? w / n : null, ew: n ? e / n : null, wae: w - e, ...extra };
+const sum = a => a.reduce((s, v) => s + v, 0);
+function cardRow(sub) {
+  const n = sub.length, w = sum(sub.map(x => x.win)), e = sum(sub.map(x => x.exp)), v = sum(sub.map(x => x.exp * (1 - x.exp)));
+  return { n, w, wr: n ? w / n : null, ew: n ? e / n : null, wae: w - e, sd: Math.sqrt(v) };
 }
-const waeCell = (r) => `<td class="num ${r.n < 5 ? 'muted' : r.wae >= 1 ? 'up' : r.wae <= -1 ? 'down' : ''}" data-v="${r.wae.toFixed(3)}" title="${r.w} wins vs ${(r.ew * r.n).toFixed(1)} expected">${sgn(r.wae)}</td>`;
-const liftCell = (r) => { const d = r.wr - r.ew; return `<td class="num ${r.n < 5 ? 'muted' : d >= .05 ? 'up' : d <= -.05 ? 'down' : ''}" data-v="${d.toFixed(4)}">${d >= 0 ? '+' : '−'}${Math.round(Math.abs(d) * 100)}</td>`; };
-const numCell = (v, txt) => `<td class="num" data-v="${v ?? -1e9}">${txt ?? (v ?? '–')}</td>`;
-function sortTable(rows, cols, opts = {}) {
-  return `<div class="tablewrap"><table class="sortable"><thead><tr>${cols.map(([l, t, num]) => `<th class="${num ? 'num' : ''}" title="${esc(t || '')}">${l}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+const cls = (n, d, t) => n < 5 ? 'muted' : d >= t ? 'up' : d <= -t ? 'down' : '';
+const pm = s => `<span class="pm">±${s}</span>`;
+const liftCell = r => { if (!r.n) return '<td class="num" data-v="-1e9">–</td>'; const d = r.wr - r.ew, ci = 1.96 * r.sd / r.n; return `<td class="num ${cls(r.n, d, .05)}" data-v="${d.toFixed(4)}" title="${r.w} wins in ${r.n} games, ${(r.ew * r.n).toFixed(1)} expected">${d >= 0 ? '+' : '−'}${Math.round(Math.abs(d) * 100)} ${pm(Math.round(ci * 100))}</td>`; };
+const waeCell = r => { if (!r.n) return '<td class="num" data-v="-1e9">–</td>'; return `<td class="num ${cls(r.n, r.wae, 1)}" data-v="${r.wae.toFixed(3)}" title="${r.w} wins vs ${(r.ew * r.n).toFixed(1)} expected">${sgn(r.wae)} ${pm((1.96 * r.sd).toFixed(1))}</td>`; };
+const numCell = (v, txt, extra = '') => `<td class="num ${extra}" data-v="${v == null || isNaN(v) ? -1e9 : v}">${txt ?? (v == null ? '–' : v)}</td>`;
+const rateCell = (v, d = 2) => numCell(v, v == null ? '–' : v.toFixed(d));
+function sortTable(rows, cols, cap = '') {
+  return `<div class="tablewrap">${cap}<table class="sortable"><thead><tr>${cols.map(([l, t, num]) => `<th class="${num ? 'num' : ''}" title="${esc(t || '')}">${l}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 function bindSortable(root = document) {
   root.querySelectorAll('table.sortable').forEach(tb => {
     tb.querySelectorAll('thead th').forEach((th, i) => {
       th.onclick = () => {
-        const dir = th.dataset.dir === 'desc' ? 'asc' : 'desc';
-        tb.querySelectorAll('thead th').forEach(h => { delete h.dataset.dir; h.classList.remove('asc', 'desc'); });
-        th.dataset.dir = dir; th.classList.add(dir);
+        const dir = th.classList.contains('desc') ? 'asc' : 'desc';
+        tb.querySelectorAll('thead th').forEach(h => h.classList.remove('asc', 'desc'));
+        th.classList.add(dir);
         const body = tb.tBodies[0], rows = [...body.rows];
-        const val = r => { const c = r.cells[i]; const v = c.dataset.v ?? c.textContent.trim(); const n = parseFloat(v); return isNaN(n) || (c.dataset.v == null && !/^[−+-]?\d/.test(v)) ? v.toLowerCase() : n; };
+        const val = r => { const c = r.cells[i]; if (!c) return ''; if (c.dataset.v != null) { const n = parseFloat(c.dataset.v); return isNaN(n) ? c.dataset.v.toLowerCase() : n; } const t = c.textContent.trim(); const n = parseFloat(t.replace('−', '-')); return /^[−+-]?\d/.test(t) && !isNaN(n) ? n : t.toLowerCase(); };
         rows.sort((a, b) => { const x = val(a), y = val(b); const r = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y)); return dir === 'asc' ? r : -r; });
         rows.forEach(r => body.appendChild(r));
       };
@@ -217,55 +222,183 @@ function bindSortable(root = document) {
   });
 }
 function whoSelect(id, val) { return `<select id="${id}">${[['both', 'Both players'], ...PEOPLE.map(p => [p, p])].map(([v, l]) => `<option value="${v}" ${v === val ? 'selected' : ''}>${l}</option>`).join('')}</select>`; }
-const WAE_NOTE = `<b>Exp %</b> is how often that player usually wins with that deck (from their other games). <b>Lift</b> = actual win % minus Exp %, in points. <b>+/− wins</b> = wins above expectation, summed over the games. Greyed values have fewer than 5 games.`;
+function viewTabs(key, views, cur) { return `<div class="tabs small" data-view="${key}">${views.map(([v, l]) => `<a href="javascript:void 0" data-v="${v}" class="${v === cur ? 'on' : ''}">${l}</a>`).join('')}</div>`; }
+function bindViewTabs(rerender) { document.querySelectorAll('.tabs[data-view]').forEach(t => t.querySelectorAll('a').forEach(a => a.onclick = () => { store.set('tk-view-' + t.dataset.view, a.dataset.v); rerender(); })); }
 
-function creatureTable(gs, wh) {
-  const pg = playerGames(gs.filter(g => g.summons), wh);
-  const legend = new Set(S.cards.legends.map(c => c.name));
-  const rows = [];
-  for (const d of S.cards.decks) {
-    const deckPG = pg.filter(x => x.deck === d.name); if (!deckPG.length) continue;
-    for (const c of d.cards) {
-      const has = [], not = [], cnt = [], turn = [];
-      for (const x of deckPG) {
-        const list = x.g.summons[x.p] || []; const k = list.filter(n => n === c.name).length;
-        if (k) { has.push(x); cnt.push(k); const ti = list.indexOf(c.name); const tt = x.g.summon_turn && x.g.summon_turn[x.p]; if (tt && tt[ti] != null) turn.push(tt[ti]); } else not.push(x);
-      }
-      const r = cardRow(has); const nr = cardRow(not);
-      rows.push(`<tr><td>${esc(c.name)}</td><td data-v="${d.name}">${deckTag(d.name)}</td><td data-v="${c.level}">${LEVEL[c.level] || ''}</td>
-        ${numCell(cnt.reduce((s, v) => s + v, 0))}${numCell(r.n)}${numCell(has.length / deckPG.length, pp(has.length / deckPG.length))}${numCell(avg(turn), fmt1(avg(turn)))}
-        ${numCell(r.wr, pp(r.wr))}${numCell(nr.wr, pp(nr.wr))}${numCell(r.ew, pp(r.ew))}${r.n ? liftCell(r) + waeCell(r) : '<td></td><td></td>'}</tr>`);
+/* ---- logistic regression (ridge), Newton steps ---- */
+function solve(A, b) { // Gaussian elimination with partial pivoting; returns x and A^-1 diagonal
+  const n = b.length, M = A.map((r, i) => [...r, ...Array.from({ length: n }, (_, j) => i === j ? 1 : 0), b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c; for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]]; const d = M[c][c] || 1e-12;
+    for (let k = c; k <= 2 * n; k++) M[c][k] /= d;
+    for (let r = 0; r < n; r++) if (r !== c && M[r][c]) { const f = M[r][c]; for (let k = c; k <= 2 * n; k++) M[r][k] -= f * M[c][k]; }
+  }
+  return { x: M.map(r => r[2 * n]), inv: M.map((r, i) => r[n + i]) };
+}
+function ridgeLogit(X, y, lam, iters = 12) {
+  const n = X.length, k = lam.length; let b = new Array(k).fill(0), inv = new Array(k).fill(0);
+  for (let it = 0; it < iters; it++) {
+    const H = Array.from({ length: k }, () => new Array(k).fill(0)), gr = new Array(k).fill(0);
+    for (let i = 0; i < n; i++) {
+      const xi = X[i]; let z = 0; for (const [j, v] of xi) z += b[j] * v;
+      const p = 1 / (1 + Math.exp(-z)), w = p * (1 - p), e = y[i] - p;
+      for (const [j, v] of xi) { gr[j] += e * v; for (const [m, u] of xi) H[j][m] += w * v * u; }
+    }
+    for (let j = 0; j < k; j++) { gr[j] -= lam[j] * b[j]; H[j][j] += lam[j]; }
+    const s = solve(H, gr); b = b.map((v, j) => v + s.x[j]); inv = s.inv;
+    if (Math.max(...s.x.map(Math.abs)) < 1e-6) break;
+  }
+  return { b, se: inv.map(v => Math.sqrt(Math.max(v, 0))) };
+}
+const _adjCache = {};
+/* Adjusted card value: win ~ player + own deck + opponent deck + went first + game length + every card/legend played.
+   Card coefficients are shrunk hard toward 0 (ridge), so a card needs consistent evidence to move. Reported as
+   points of win % at a 50/50 game (coefficient × 25). */
+function adjustedValues(gs, wh) {
+  const key = wh + '|' + gs.map(g => g.n).join(','); if (_adjCache[key]) return _adjCache[key];
+  const pg = playerGames(gs.filter(g => g.summons && g.decks), wh);
+  const cards = [...new Set(allCards().map(c => c.name))];
+  const idx = {}; let k = 0; const lam = [];
+  const add = (nm, l) => { idx[nm] = k++; lam.push(l); };
+  add('_b', 0.01); add('_alex', 1); add('_first', 1); add('_len', 1);
+  DECKS.forEach(d => { add('d:' + d, 2); add('o:' + d, 2); });
+  cards.forEach(c => add('c:' + c, 6));
+  const lens = pg.map(x => x.g.turns || 0), ml = avg(lens) || 1, sl = Math.sqrt(avg(lens.map(v => (v - ml) ** 2))) || 1;
+  const X = [], y = [];
+  for (const x of pg) {
+    const row = [[0, 1]];
+    if (x.p === 'Alex') row.push([1, 1]);
+    if (x.g.first === x.p) row.push([2, 1]);
+    if (x.g.turns) row.push([3, (x.g.turns - ml) / sl]);
+    if (x.deck && idx['d:' + x.deck] != null) row.push([idx['d:' + x.deck], 1]);
+    if (x.opp && idx['o:' + x.opp] != null) row.push([idx['o:' + x.opp], 1]);
+    for (const c of new Set(x.g.summons[x.p] || [])) if (idx['c:' + c] != null) row.push([idx['c:' + c], 1]);
+    X.push(row); y.push(x.win);
+  }
+  const res = X.length > 20 ? ridgeLogit(X, y, lam) : null;
+  const out = {};
+  if (res) for (const c of cards) { const j = idx['c:' + c]; out[c] = { v: res.b[j] * 25, ci: 1.96 * res.se[j] * 25 }; }
+  return (_adjCache[key] = out);
+}
+const adjCell = a => a ? `<td class="num ${a.v - a.ci > 0 ? 'up' : a.v + a.ci < 0 ? 'down' : ''}" data-v="${a.v.toFixed(3)}">${sgn(a.v)} ${pm(a.ci.toFixed(0))}</td>` : '<td class="num" data-v="-1e9">–</td>';
+
+/* ---- win probability model (for WPA) ----
+   State after each turn: point lead from tasks and how far into the game we are. P(win) = σ(a·lead + b·lead·t/10). */
+const _wpCache = {};
+function wpModel(gs) {
+  const key = gs.map(g => g.n).join(','); if (_wpCache[key]) return _wpCache[key];
+  const tv = taskPts(), X = [], y = [];
+  for (const g of gs) {
+    if (!g.turn_seq || !g.tasks || !PEOPLE.includes(g.winner)) continue;
+    for (const st of turnStates(g, tv)) for (const p of PEOPLE) { const lead = p === 'Alex' ? st.lead : -st.lead; X.push([[0, lead], [1, lead * st.t / 10]]); y.push(g.winner === p ? 1 : 0); }
+  }
+  const res = X.length ? ridgeLogit(X, y, [0.1, 0.1]) : { b: [0.5, 0] };
+  const f = (lead, t) => 1 / (1 + Math.exp(-(res.b[0] * lead + res.b[1] * lead * t / 10)));
+  return (_wpCache[key] = f);
+}
+// Walk a game turn by turn: who played, what they summoned and claimed, Alex's lead before/after.
+function turnStates(g, tv) {
+  const cnt = { Alex: 0, Furf: 0 }, pts = { Alex: 0, Furf: 0 }, out = [];
+  const seq = g.turn_seq || '';
+  for (let t = 0; t < seq.length; t++) {
+    const p = seq[t] === 'A' ? 'Alex' : 'Furf'; cnt[p]++;
+    const before = pts.Alex - pts.Furf;
+    const summons = (g.summons[p] || []).filter((_, i) => (g.summon_turn[p] || [])[i] === cnt[p]);
+    const tasks = (g.tasks[p] || []).filter((_, i) => (g.task_turn[p] || [])[i] === cnt[p]);
+    for (const k of tasks) pts[p] += tv[k] || 0;
+    out.push({ t: t + 1, p, summons, tasks, leadBefore: before, lead: pts.Alex - pts.Furf });
+  }
+  return out;
+}
+/* Per-card and per-task turn credit: task assists and win probability added. */
+function turnCredit(gs, wh) {
+  const tv = taskPts(), wp = wpModel(gs), card = {}, task = {};
+  const C = n => card[n] = card[n] || { s: 0, taskTurns: 0, taskPts: 0, wpa: 0 };
+  const T = n => task[n] = task[n] || { n: 0, wpa: 0 };
+  for (const g of gs) {
+    if (!g.turn_seq || !g.tasks || !PEOPLE.includes(g.winner)) continue;
+    for (const st of turnStates(g, tv)) {
+      if (PEOPLE.includes(wh) && st.p !== wh) continue;
+      const sign = st.p === 'Alex' ? 1 : -1;
+      const d = wp(sign * st.lead, st.t) - wp(sign * st.leadBefore, st.t - 1);
+      const got = sum(st.tasks.map(k => tv[k] || 0));
+      for (const c of st.summons) { const r = C(c); r.s++; if (st.tasks.length) { r.taskTurns++; r.taskPts += got / st.summons.length; } r.wpa += d / st.summons.length; }
+      for (const k of st.tasks) { const r = T(k); r.n++; r.wpa += got ? d * (tv[k] || 0) / got : 0; }
     }
   }
-  return `<p class="small muted">Deck creatures only (legends are below). Cards that only come out in long games will look a little better than they are, because short games are often concessions. "Play rate" = share of that deck's games in which the card was summoned at least once. ${WAE_NOTE} Click a column to sort.</p>` +
-    sortTable(rows, [['Creature'], ['Deck'], ['Rank'], ['Summons', 'total summons', 1], ['Games', 'games summoned in', 1], ['Play rate', 'games summoned / games with this deck', 1], ['1st turn', 'average turn (of that player) it was first summoned', 1], ['Win %', 'win % in games where it was summoned', 1], ['Win % w/o', 'win % with the same deck when it was NOT summoned', 1], ['Exp %', 'expected win %', 1], ['Lift', 'win % minus expected, in points', 1], ['+/− wins', 'wins above expectation', 1]]);
+  // Points are only scored on your own turn, so the raw average is positive; centre card WPA on the average summon.
+  const all = Object.values(card), mean = sum(all.map(r => r.wpa)) / Math.max(1, sum(all.map(r => r.s)));
+  for (const r of all) r.wpa -= mean * r.s;
+  return { card, task };
 }
+function fxTotals(gs, wh) {
+  const out = {};
+  for (const g of gs) { if (!g.fx) continue; for (const p of PEOPLE) { if (PEOPLE.includes(wh) && p !== wh) continue; for (const [c, v] of Object.entries(g.fx[p] || {})) { const a = out[c] = out[c] || [0, 0, 0, 0, 0, 0, 0, 0]; v.forEach((x, i) => a[i] += x); } } }
+  return out;
+}
+const WAE_NOTE = `<b>Exp %</b>: how often that player usually wins with that deck (from their other games). <b>Lift</b>: actual win % minus Exp %, in points, with a 95% range. <b>+/− wins</b>: wins above expectation. <b>Early</b>: the card was one of the player's first 3 summons. <b>Adj. value</b>: estimated effect of playing the card on win chance, from a model that also accounts for player, both decks, going first, game length and every other card played; ranges that don't cross 0 are coloured. Greyed values come from fewer than 5 games.`;
+const FX_NOTE = `Per summon. Effects are credited to the card whose summon (or warp / frozen effect) they followed in the same turn; destroyed pieces can be either colour, and placing common pieces isn't counted because it can't be told apart from the normal place action. <b>Kill value</b> counts common 1, heroic 2, legendary 3. <b>Task turn %</b>: summons made on a turn when that player claimed a task; <b>Task pts</b>: task points from those turns, split between the cards summoned that turn. <b>WPA</b>: win probability added: the change in that player's chance of winning over the turn (from the task-point lead and how late it is), split between the cards summoned that turn, in points of %, relative to the average summon (0 = average).`;
 
-function legendSection(gs, wh) {
-  const all = gs.filter(g => g.summons);
-  const pg = playerGames(all, wh);
-  const names = S.cards.legends.map(c => c.name), L = new Set(names);
-  const rows = names.map(nm => {
-    const has = [], cnt = [], turn = [], by = { Alex: 0, Furf: 0 };
-    for (const x of pg) { const list = x.g.summons[x.p] || []; const k = list.filter(n => n === nm).length; if (!k) continue; has.push(x); cnt.push(k); by[x.p]++; const tt = x.g.summon_turn && x.g.summon_turn[x.p]; const ti = list.indexOf(nm); if (tt && tt[ti] != null) turn.push(tt[ti]); }
-    const r = cardRow(has);
-    return `<tr><td>${esc(nm)}</td>${numCell(cnt.reduce((s, v) => s + v, 0))}${numCell(r.n)}${numCell(by.Alex)}${numCell(by.Furf)}${numCell(has.length / pg.length, pp(has.length / pg.length))}${numCell(avg(turn), fmt1(avg(turn)))}${numCell(r.wr, pp(r.wr))}${numCell(r.ew, pp(r.ew))}${r.n ? liftCell(r) + waeCell(r) : '<td></td><td></td>'}</tr>`;
+function earlyOf(x) { const L = legendSet(); return new Set((x.g.summons[x.p] || []).slice(0, 3)); }
+function cardResultRows(names, pg, adj, opts) {
+  return names.map(({ name, deck, level }) => {
+    const pool = deck ? pg.filter(x => x.deck === deck) : pg;
+    const has = pool.filter(x => (x.g.summons[x.p] || []).includes(name));
+    const early = pool.filter(x => earlyOf(x).has(name));
+    const r = cardRow(has), e = cardRow(early);
+    const by = PEOPLE.map(p => has.filter(x => x.p === p).length);
+    return `<tr><td>${esc(name)}</td>${deck ? `<td data-v="${deck}">${deckTag(deck)}</td><td data-v="${level}">${LEVEL[level] || ''}</td>` : ''}
+      ${numCell(r.n)}${opts.byPlayer ? by.map(v => numCell(v)).join('') : ''}${numCell(pool.length ? has.length / pool.length : null, pool.length ? pp(has.length / pool.length) : '–')}
+      ${numCell(r.wr, pp(r.wr), r.n < 5 ? 'muted' : '')}${numCell(r.ew, pp(r.ew))}${liftCell(r)}${waeCell(r)}
+      ${opts.noEarly ? '' : numCell(e.n) + liftCell(e)}${adjCell(adj[name])}</tr>`;
   });
-  // headline numbers
-  const lc = (g, p) => (g.summons[p] || []).filter(n => L.has(n)).length;
-  const per = PEOPLE.map(p => { const gg = all.filter(g => PEOPLE.includes(g.winner)); const t = gg.reduce((s, g) => s + lc(g, p), 0); return `${wh === 'both' || wh === p ? `<div class="kpi"><div class="v p-${p}">${(t / Math.max(1, gg.length)).toFixed(2)}</div><div class="l">legends per game, ${p}</div></div>` : ''}`; }).join('');
-  const more = all.filter(g => PEOPLE.includes(g.winner) && lc(g, 'Alex') !== lc(g, 'Furf'));
-  const moreW = more.filter(g => lc(g, g.winner) > lc(g, other(g.winner))).length;
-  const fl = all.filter(g => g.first_legend && PEOPLE.includes(g.winner)); const flW = fl.filter(g => g.first_legend === g.winner).length;
-  const none = pg.filter(x => !(x.g.summons[x.p] || []).some(n => L.has(n))); const nr = cardRow(none);
-  return `<div class="grid g4">${per}
-    <div class="kpi"><div class="v">${pct(moreW, more.length)}</div><div class="l">games won by whoever summoned more legends (${moreW}/${more.length})</div></div>
-    <div class="kpi"><div class="v">${pct(flW, fl.length)}</div><div class="l">games won by whoever summoned the first legend (${flW}/${fl.length})</div></div>
-    <div class="kpi"><div class="v">${pp(nr.wr)}</div><div class="l">win % when summoning no legend (expected ${pp(nr.ew)}, ${nr.n} games)</div></div></div>
-    <p class="small muted">${WAE_NOTE} "Play rate" = share of all player-games in which it was summoned.</p>` +
-    sortTable(rows, [['Legend'], ['Summons', '', 1], ['Games', '', 1], ['Alex', 'games Alex summoned it in', 1], ['Furf', 'games Furf summoned it in', 1], ['Play rate', '', 1], ['1st turn', 'average turn it was first summoned', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1]]);
 }
+function cardEffectRows(names, fx, tc, opts) {
+  return names.map(({ name, deck, level }) => {
+    const c = tc.card[name] || { s: 0, taskTurns: 0, taskPts: 0, wpa: 0 }, n = c.s, f = fx[name] || [0, 0, 0, 0, 0, 0, 0, 0];
+    const per = v => n ? v / n : null;
+    const kills = f[0] + f[1] + f[2], kv = f[0] + 2 * f[1] + 3 * f[2];
+    return `<tr><td>${esc(name)}</td>${deck ? `<td data-v="${deck}">${deckTag(deck)}</td><td data-v="${level}">${LEVEL[level] || ''}</td>` : ''}${numCell(n)}
+      <td class="num" data-v="${per(kills) ?? -1e9}" title="common ${f[0]}, heroic ${f[1]}, legendary ${f[2]}">${per(kills) == null ? '–' : per(kills).toFixed(2)}</td>${rateCell(per(kv))}
+      ${rateCell(per(f[3]))}${rateCell(per(f[6]))}${rateCell(per(f[4]))}${rateCell(per(f[5]))}${rateCell(per(f[7]))}
+      ${numCell(per(c.taskTurns), n ? pp(c.taskTurns / n) : '–')}${rateCell(per(c.taskPts))}
+      ${numCell(per(c.wpa), n ? sgn(100 * c.wpa / n) : '–', n >= 5 ? (c.wpa / n >= .02 ? 'up' : c.wpa / n <= -.02 ? 'down' : '') : 'muted')}</tr>`;
+  });
+}
+const RESULT_COLS = (deckCols, byPlayer, noEarly) => [['Card'], ...(deckCols ? [['Deck'], ['Rank']] : []), ['Games', 'games it was summoned in', 1], ...(byPlayer ? PEOPLE.map(p => [p, `games ${p} summoned it in`, 1]) : []), ['Play rate', deckCols ? 'games summoned / games with this deck' : 'games summoned / all player-games', 1], ['Win %', 'win % in games where it was summoned', 1], ['Exp %', 'expected win %', 1], ['Lift', 'win % minus expected, points, ±95%', 1], ['+/− wins', 'wins above expectation', 1], ...(noEarly ? [] : [['Early', 'games where it was one of the first 3 summons', 1], ['Early lift', 'lift in those games', 1]]), ['Adj. value', 'model-estimated effect on win %, points, ±95%', 1]];
+const EFFECT_COLS = deckCols => [['Card'], ...(deckCols ? [['Deck'], ['Rank']] : []), ['Summons', '', 1], ['Destroyed', 'pieces destroyed per summon (hover for breakdown)', 1], ['Kill value', 'common 1, heroic 2, legendary 3, per summon', 1], ['Upgrades', 'per summon', 1], ['Moves', 'per summon', 1], ['Converts', 'per summon', 1], ['Downgrades', 'per summon', 1], ['+Actions', 'actions gained per summon', 1], ['Task turn %', 'summons on a turn the player claimed a task', 1], ['Task pts', 'task points per summon', 1], ['WPA', 'win probability added per summon, points', 1]];
 
+function creatureTable(gs, wh) {
+  const view = store.get('tk-view-cre', 'results');
+  const names = []; for (const d of S.cards.decks) for (const c of d.cards) names.push({ name: c.name, deck: d.name, level: c.level });
+  const tabs = viewTabs('cre', [['results', 'Win impact'], ['effects', 'What it does']], view);
+  if (view === 'effects') return tabs + `<p class="small muted">${FX_NOTE}</p>` + sortTable(cardEffectRows(names, fxTotals(gs, wh), turnCredit(gs, wh)), EFFECT_COLS(true));
+  const pg = playerGames(gs.filter(g => g.summons), wh);
+  return tabs + `<p class="small muted">Deck creatures only (legends are below). "Play rate" = share of that deck's games in which the card was summoned. Most of a deck gets played whether you win or lose, so look at Early lift and Adj. value rather than raw win %. ${WAE_NOTE}</p>` +
+    sortTable(cardResultRows(names, pg, adjustedValues(gs, wh), {}), RESULT_COLS(true, false));
+}
+function legendSection(gs, wh) {
+  const view = store.get('tk-view-leg', 'results');
+  const all = gs.filter(g => g.summons), L = legendSet();
+  const pg = playerGames(all, wh);
+  const names = S.cards.legends.map(c => ({ name: c.name }));
+  const lc = (g, p) => (g.summons[p] || []).filter(n => L.has(n)).length;
+  const ppl = PEOPLE.filter(p => wh === 'both' || wh === p);
+  const kp = ppl.map(p => { const gg = all.filter(g => PEOPLE.includes(g.winner)); return `<div class="kpi"><div class="v p-${p}">${(sum(gg.map(g => lc(g, p))) / Math.max(1, gg.length)).toFixed(2)}</div><div class="l">legends per game, ${p}</div></div>`; }).join('');
+  const more = all.filter(g => PEOPLE.includes(g.winner) && lc(g, 'Alex') !== lc(g, 'Furf') && (wh === 'both' || lc(g, wh) > lc(g, other(wh))));
+  const moreW = more.filter(g => lc(g, g.winner) > lc(g, other(g.winner))).length;
+  const fl = all.filter(g => g.first_legend && PEOPLE.includes(g.winner) && (wh === 'both' || g.first_legend === wh)); const flW = fl.filter(g => g.first_legend === g.winner).length;
+  const none = cardRow(pg.filter(x => !(x.g.summons[x.p] || []).some(n => L.has(n))));
+  const lead = wh === 'both' ? 'whoever summoned' : wh + ' when they summoned';
+  const head = `<div class="grid g4">${kp}
+    <div class="kpi"><div class="v">${pct(moreW, more.length)}</div><div class="l">won by ${lead} more legends (${moreW}/${more.length})</div></div>
+    <div class="kpi"><div class="v">${pct(flW, fl.length)}</div><div class="l">won by ${lead} the first legend (${flW}/${fl.length})</div></div>
+    <div class="kpi"><div class="v">${pp(none.wr)}</div><div class="l">win % with no legend (expected ${pp(none.ew)}, ${none.n} games)</div></div></div>`;
+  const tabs = viewTabs('leg', [['results', 'Win impact'], ['effects', 'What it does']], view);
+  if (view === 'effects') return head + tabs + `<p class="small muted">${FX_NOTE}</p>` + sortTable(cardEffectRows(names, fxTotals(gs, wh), turnCredit(gs, wh)), EFFECT_COLS(false));
+  return head + tabs + `<p class="small muted">${WAE_NOTE.replace(/<b>Early<\/b>[^.]*\. /, '')}</p>` + sortTable(cardResultRows(names, pg, adjustedValues(gs, wh), { byPlayer: wh === 'both', noEarly: true }), RESULT_COLS(false, wh === 'both', true));
+}
 function flareSection(gs, wh) {
   const all = gs.filter(g => g.flares);
   if (!all.length) return '<p class="muted small">No flare data for these games (flares come from BGA logs).</p>';
@@ -274,33 +407,49 @@ function flareSection(gs, wh) {
   const rows = PEOPLE.filter(p => wh === 'both' || wh === p).map(p => {
     const mine = pg.filter(x => x.p === p); const f = { upper: 0, lower: 0, both: 0, discarded: 0 }; mine.forEach(x => { for (const k in f) f[k] += x.g.flares[p][k]; });
     const tot = f.upper + f.lower + f.both; const withF = mine.filter(x => used(x) > 0); const r = cardRow(withF);
-    return `<tr><td>${who(p)}</td>${numCell(tot)}${numCell(tot / mine.length, (tot / mine.length).toFixed(2))}${numCell(f.upper)}${numCell(f.lower)}${numCell(f.both)}${numCell(f.discarded)}${numCell(withF.length / mine.length, pp(withF.length / mine.length))}${numCell(r.wr, pp(r.wr))}${numCell(r.ew, pp(r.ew))}${r.n ? liftCell(r) + waeCell(r) : '<td></td><td></td>'}</tr>`;
+    return `<tr><td data-v="${p}">${who(p)}</td>${numCell(tot)}${rateCell(tot / mine.length)}${numCell(f.upper)}${numCell(f.lower)}${numCell(f.both)}${numCell(f.discarded)}${numCell(withF.length / mine.length, pp(withF.length / mine.length))}${numCell(r.wr, pp(r.wr))}${numCell(r.ew, pp(r.ew))}${liftCell(r)}${waeCell(r)}</tr>`;
   });
   const buckets = [[0, '0'], [1, '1'], [2, '2'], [3, '3–4'], [5, '5+']];
-  const brow = buckets.map(([lo, lab], i) => { const hi = i + 1 < buckets.length ? buckets[i + 1][0] : 1e9; const sub = pg.filter(x => used(x) >= lo && used(x) < hi); const r = cardRow(sub); return `<tr><td data-v="${lo}">${lab}</td>${numCell(r.n)}${numCell(r.wr, pp(r.wr))}${numCell(r.ew, pp(r.ew))}${r.n ? liftCell(r) + waeCell(r) : '<td></td><td></td>'}</tr>`; });
-  return `<p class="small muted">Flares are only playable when you're behind, so a raw win % undersells them; compare with Exp %. The log doesn't name which flare was used, only which half.</p>
-    <div>${sortTable(rows, [['Player'], ['Flares used', 'flare invocations', 1], ['Per game', '', 1], ['Upper', 'upper (upgraded-pieces) half only', 1], ['Lower', 'lower (all-pieces) half only', 1], ['Both', 'both halves', 1], ['Discarded', '', 1], ['Games used', 'share of games with at least one flare', 1], ['Win %', 'win % in games where they used a flare', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1]])}</div>
+  const brow = buckets.map(([lo, lab], i) => { const hi = i + 1 < buckets.length ? buckets[i + 1][0] : 1e9; const r = cardRow(pg.filter(x => used(x) >= lo && used(x) < hi)); return `<tr><td data-v="${lo}">${lab}</td>${numCell(r.n)}${numCell(r.wr, pp(r.wr))}${numCell(r.ew, pp(r.ew))}${liftCell(r)}${waeCell(r)}</tr>`; });
+  return `<p class="small muted">Flares are only playable when you're behind, so compare win % with Exp %. The log doesn't name which flare was used, only which half.</p>
+    ${sortTable(rows, [['Player'], ['Flares used', 'flare invocations', 1], ['Per game', '', 1], ['Upper', 'upper (upgraded-pieces) half only', 1], ['Lower', 'lower (all-pieces) half only', 1], ['Both', 'both halves', 1], ['Discarded', '', 1], ['Games used', 'share of games with at least one flare', 1], ['Win %', 'win % in games where they used a flare', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1]])}
     <p class="small muted" style="margin-top:12px">Win rate by how many flares the player used in the game:</p>
-    <div style="max-width:640px">${sortTable(brow, [['Flares in game'], ['Games', '', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1]])}</div>`;
+    <div style="max-width:680px">${sortTable(brow, [['Flares in game'], ['Games', '', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1]])}</div>`;
 }
-
 function taskSection(gs, wh) {
   const all = gs.filter(g => g.tasks);
   if (!all.length) return '<p class="muted small">No task data for these games (tasks come from BGA logs).</p>';
-  const pg = playerGames(all, wh);
+  const pg = playerGames(all, wh), tc = turnCredit(all, wh), tv = taskPts();
   const rows = S.cards.tasks.map(t => {
     const has = [], by = { Alex: 0, Furf: 0 }, turn = [];
     for (const x of pg) { const list = x.g.tasks[x.p] || []; const i = list.indexOf(t.name); if (i < 0) continue; has.push(x); by[x.p]++; const tt = x.g.task_turn && x.g.task_turn[x.p]; if (tt && tt[i] != null) turn.push(tt[i]); }
-    const r = cardRow(has);
-    return `<tr><td>${esc(t.name)}${t.advanced ? ' <span class="tag">adv</span>' : ''}</td><td>${esc(t.type)}</td>${numCell(t.value)}${numCell(r.n)}${numCell(by.Alex)}${numCell(by.Furf)}${numCell(r.n * t.value)}${numCell(avg(turn), fmt1(avg(turn)))}${numCell(r.wr, pp(r.wr))}${numCell(r.ew, pp(r.ew))}${r.n ? liftCell(r) + waeCell(r) : '<td></td><td></td>'}</tr>`;
+    const r = cardRow(has), w = tc.task[t.name];
+    return `<tr><td data-v="${esc(t.name)}">${esc(t.name)}${t.advanced ? ' <span class="tag">adv</span>' : ''}</td><td>${esc(t.type)}</td>${numCell(t.value)}${numCell(r.n)}${wh === 'both' ? numCell(by.Alex) + numCell(by.Furf) : ''}${numCell(r.n * t.value)}${rateCell(avg(turn), 1)}${numCell(r.wr, pp(r.wr), r.n < 5 ? 'muted' : '')}${numCell(r.ew, pp(r.ew))}${liftCell(r)}${waeCell(r)}${w && w.n ? numCell(w.wpa / w.n, sgn(100 * w.wpa / w.n), w.n < 5 ? 'muted' : '') : numCell(null)}</tr>`;
   });
-  const tv = Object.fromEntries(S.cards.tasks.map(t => [t.name, t.value]));
-  const kp = PEOPLE.filter(p => wh === 'both' || wh === p).map(p => { const mine = all.filter(g => PEOPLE.includes(g.winner)); const n = mine.reduce((s, g) => s + g.tasks[p].length, 0), pts = mine.reduce((s, g) => s + g.tasks[p].reduce((a, t) => a + (tv[t] || 0), 0), 0); return `<div class="kpi"><div class="v p-${p}">${(n / mine.length).toFixed(2)}</div><div class="l">tasks per game, ${p} (${(pts / mine.length).toFixed(1)} pts)</div></div>`; }).join('');
-  const fc = all.filter(g => PEOPLE.includes(g.winner)).map(g => { let best = null; for (const p of PEOPLE) { const t = g.task_turn && g.task_turn[p] && g.task_turn[p][0]; if (t != null && (best === null || t < best[1] || (t === best[1] && p === g.first))) best = [p, t]; } return best && [best[0], g.winner]; }).filter(Boolean);
+  const kp = PEOPLE.filter(p => wh === 'both' || wh === p).map(p => { const mine = all.filter(g => PEOPLE.includes(g.winner)); const n = sum(mine.map(g => g.tasks[p].length)), pts = sum(mine.map(g => sum(g.tasks[p].map(t => tv[t] || 0)))); return `<div class="kpi"><div class="v p-${p}">${(n / mine.length).toFixed(2)}</div><div class="l">tasks per game, ${p} (${(pts / mine.length).toFixed(1)} pts)</div></div>`; }).join('');
+  const fc = all.filter(g => PEOPLE.includes(g.winner)).map(g => { let best = null; for (const p of PEOPLE) { const t = g.task_turn && g.task_turn[p] && g.task_turn[p][0]; if (t != null && (best === null || t < best[1] || (t === best[1] && p === g.first))) best = [p, t]; } return best && [best[0], g.winner]; }).filter(x => x && (wh === 'both' || x[0] === wh));
   const fcw = fc.filter(([p, w]) => p === w).length;
-  return `<div class="grid g4">${kp}<div class="kpi"><div class="v">${pct(fcw, fc.length)}</div><div class="l">games won by whoever claimed the first task (${fcw}/${fc.length})</div></div></div>
-    <p class="small muted">"1st turn" = average turn of the claiming player. ${WAE_NOTE}</p>` +
-    sortTable(rows, [['Task'], ['Type'], ['Pts', 'points', 1], ['Claimed', 'times claimed', 1], ['Alex', '', 1], ['Furf', '', 1], ['Pts won', 'total points from this task', 1], ['Turn', 'average turn claimed', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1]]);
+  return `<div class="grid g4">${kp}<div class="kpi"><div class="v">${pct(fcw, fc.length)}</div><div class="l">won by ${wh === 'both' ? 'whoever claimed' : wh + ' when they claimed'} the first task (${fcw}/${fc.length})</div></div></div>
+    <p class="small muted">"Turn" = average own turn it was claimed. <b>WPA</b> = average win probability added by the claim, in points of %. ${WAE_NOTE.split('<b>Early</b>')[0]}</p>` +
+    sortTable(rows, [['Task'], ['Type'], ['Pts', 'points', 1], ['Claimed', 'times claimed', 1], ...(wh === 'both' ? [['Alex', '', 1], ['Furf', '', 1]] : []), ['Pts won', 'total points from this task', 1], ['Turn', 'average turn claimed', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1], ['WPA', 'win probability added per claim', 1]]);
+}
+
+/* ---- Elo rating over time ---- */
+function eloChart(games) {
+  const gs = [...games].filter(g => PEOPLE.includes(g.winner)).sort((a, b) => a.n - b.n); if (gs.length < 2) return '';
+  let r = 1500; const K = 24, pts = [[0, r]];
+  gs.forEach((g, i) => { const e = 1 / (1 + 10 ** ((3000 - 2 * r) / 400)); r += K * ((g.winner === 'Alex' ? 1 : 0) - e); pts.push([i + 1, r]); });
+  const W = 900, H = 220, pad = 40, mx = gs.length, lo = Math.min(...pts.map(p => Math.min(p[1], 3000 - p[1]))) - 10, hi = Math.max(...pts.map(p => Math.max(p[1], 3000 - p[1]))) + 10;
+  const X = x => pad + (W - pad * 2) * x / mx, Y = y => H - 26 - (H - 46) * (y - lo) / (hi - lo);
+  const path = f => pts.map((q, i) => (i ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(f(q[1])).toFixed(1)).join('');
+  const a = Math.round(r), f = 3000 - a;
+  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Elo rating">
+    ${[lo, 1500, hi].map(t => `<text x="${pad - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="11" fill="#6b6f76">${Math.round(t)}</text><line x1="${pad}" x2="${W - pad}" y1="${Y(t)}" y2="${Y(t)}" stroke="#e3dfd6"/>`).join('')}
+    <path d="${path(v => v)}" fill="none" stroke="var(--alex)" stroke-width="2.2"/><path d="${path(v => 3000 - v)}" fill="none" stroke="var(--furf)" stroke-width="2.2"/>
+    <text x="${X(mx) - 4}" y="${Y(a) + (a >= f ? -6 : 16)}" text-anchor="end" font-size="12" fill="var(--alex)">Alex ${a}</text>
+    <text x="${X(mx) - 4}" y="${Y(f) + (f > a ? -6 : 16)}" text-anchor="end" font-size="12" fill="var(--furf)">Furf ${f}</text>
+    <text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6b6f76">game number</text></svg></div>
+    <p class="small muted">Elo rating (start 1500, K = 24). With two players it's a smoothed, recency-weighted head-to-head: a ${Math.abs(a - f)}-point gap means the leader is expected to win about ${Math.round(100 / (1 + 10 ** (-Math.abs(a - f) / 400)))}% of the next games.</p>`;
 }
 
 function pageGames() {
@@ -313,11 +462,12 @@ function pageGames() {
     <select id="qd">${opt('', 'Any deck', q.deck)}${DECKS.map(d => opt(d, d, q.deck)).join('')}</select>
     <select id="qw">${opt('', 'Any winner', q.winner)}${PEOPLE.map(p => opt(p, p + ' won', q.winner)).join('')}</select>
   </div>
-  <div class="tablewrap"><table><tr><th class="num">#</th><th>Date</th><th>Type</th><th>First</th><th>Alex</th><th>Furf</th><th>Winner</th><th class="num">Score</th><th>Ended</th><th>TE</th><th>Trigger</th></tr>
+  <div class="tablewrap"><table class="sortable"><thead><tr><th class="num">#</th><th>Date</th><th>Type</th><th>First</th><th>Alex</th><th>Furf</th><th>Winner</th><th class="num">Score</th><th>Ended</th><th>TE</th><th>Trigger</th></tr></thead><tbody>
   ${gs.map(g => `<tr class="click" data-n="${g.n}"><td class="num">${g.n}</td><td>${esc(g.date || '')}</td><td><span class="tag">${g.type === 'draft' ? 'Draft' : g.type.toUpperCase()}</span></td><td>${who(g.first)}</td>
     <td>${deckTag(g.decks?.Alex)}</td><td>${deckTag(g.decks?.Furf)}</td><td>${who(g.winner)}</td>
-    <td class="num">${g.scores && g.scores.Alex != null ? `${g.scores.Alex}–${g.scores.Furf}` : ''}</td><td class="small">${g.ended_by === 'concession' ? 'concession' : g.ended_by ? 'points' : ''}</td><td>${esc(g.te || '')}</td><td>${who(g.trigger)}</td></tr>`).join('')}
-  </table></div>`;
+    <td class="num" data-v="${g.scores && g.scores.Alex != null ? g.scores.Alex - g.scores.Furf : -1e9}" title="sorts by Alex's margin">${g.scores && g.scores.Alex != null ? `${g.scores.Alex}–${g.scores.Furf}` : ''}</td><td class="small">${g.ended_by === 'concession' ? 'concession' : g.ended_by ? 'points' : ''}</td><td>${esc(g.te || '')}</td><td>${who(g.trigger)}</td></tr>`).join('')}
+  </tbody></table></div>`;
+  bindSortable();
   const save = () => { store.set('tk-gq', { type: $('#qt').value, deck: $('#qd').value, winner: $('#qw').value }); pageGames(); };
   ['#qt', '#qd', '#qw'].forEach(s => $(s).onchange = save);
   $('#app').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => location.hash = '#/game/' + tr.dataset.n);
@@ -462,7 +612,7 @@ function buildFromBGA(raw) {
     duration_min: raw.info.duration_min ?? null, first: PEOPLE.find(p => +by[p].play_order === 1) || null, decks: { Alex: deck.Alex || null, Furf: deck.Furf || null },
     winner: winner || (+by.Alex.score > +by.Furf.score ? 'Alex' : 'Furf'), scores: { Alex: +by.Alex.score, Furf: +by.Furf.score },
     ended_by: raw.info.endgame_reason === 'normal_concede_end' ? 'concession' : 'points', trigger: trigBy || 'N/A',
-    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns };
+    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, fx: ex.fx };
   return { game, log: { table: String(raw.table), undo_checked: true, lines }, cards: raw.cards || [] };
 }
 function pageImport() {

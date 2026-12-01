@@ -83,3 +83,6 @@ table.sortable th.asc::after{content:' ▲';font-size:10px}
 table.sortable th.desc::after{content:' ▼';font-size:10px}
 td.up{color:var(--win);font-weight:600} td.down{color:var(--loss);font-weight:600}
 h3{margin-top:22px}
+.pm{color:var(--muted);font-weight:400;font-size:11px}
+.tabs.small a{font-size:13px;padding:3px 10px}
+.tabs[data-view]{margin:14px 0 8px}
