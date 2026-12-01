@@ -281,6 +281,7 @@ function adjustedValues(gs, wh) {
   const res = X.length > 20 ? ridgeLogit(X, y, lam) : null;
   const out = {};
   if (res) for (const c of cards) { const j = idx['c:' + c]; out[c] = { v: res.b[j] * 25, ci: 1.96 * res.se[j] * 25 }; }
+  if (res) { const f = j => ({ v: res.b[j] * 25, ci: 1.96 * res.se[j] * 25 }); Object.defineProperty(out, '_controls', { value: { first: f(2), alex: f(1), len: f(3), deck: Object.fromEntries(DECKS.map(d => [d, f(idx['d:' + d])])), opp: Object.fromEntries(DECKS.map(d => [d, f(idx['o:' + d])])) }, enumerable: false }); }
   return (_adjCache[key] = out);
 }
 const adjCell = a => a ? `<td class="num ${a.v - a.ci > 0 ? 'up' : a.v + a.ci < 0 ? 'down' : ''}" data-v="${a.v.toFixed(3)}">${sgn(a.v)} ${pm(a.ci.toFixed(0))}</td>` : '<td class="num" data-v="-1e9">–</td>';
@@ -483,6 +484,165 @@ function taskSection(gs, wh) {
     <div><p class="small muted">Win rate by how many tasks the player claimed:</p>${sortTable(mine, [['Tasks claimed'], ['Games', '', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1]])}</div></div>`;
 }
 
+
+/* ---------------- analysis page ---------------- */
+const wilson = (w, n) => { if (!n) return [0, 0]; const z = 1.96, p = w / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d; return [c - h, c + h]; };
+function svgForest(items, { min = -40, max = 40, unit = '' } = {}) {
+  const W = 900, rowH = 24, top = 26, left = 200, right = 120, H = top + rowH * items.length + 30;
+  const X = v => left + (W - left - right) * (Math.max(min, Math.min(max, v)) - min) / (max - min);
+  const ticks = []; for (let t = min; t <= max; t += 10) ticks.push(t);
+  return `<svg viewBox="0 0 ${W} ${H}" class="viz" role="img">
+    ${ticks.map(t => `<line x1="${X(t)}" x2="${X(t)}" y1="${top - 6}" y2="${H - 26}" stroke="${t === 0 ? '#9a958b' : '#ece8df'}" stroke-width="1"/><text x="${X(t)}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#6b6f76">${t > 0 ? '+' : ''}${t}${unit}</text>`).join('')}
+    ${items.map((it, i) => { const y = top + i * rowH + rowH / 2, clear = it.v - it.ci > 0 || it.v + it.ci < 0;
+      return `<g class="hov"><title>${esc(it.name)} (${esc(it.deck)}): ${sgn(it.v)} ±${it.ci.toFixed(0)} points${it.n ? `, ${it.n} games` : ''}</title>
+      <rect x="0" y="${y - rowH / 2}" width="${W}" height="${rowH}" fill="transparent"/>
+      <text x="${left - 12}" y="${y + 4}" text-anchor="end" font-size="13" fill="#1f2328" ${clear ? 'font-weight="700"' : ''}>${esc(it.name)}</text>
+      <line x1="${X(it.v - it.ci)}" x2="${X(it.v + it.ci)}" y1="${y}" y2="${y}" stroke="#b9b3a7" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="${X(it.v)}" cy="${y}" r="5.5" fill="var(--${it.deck},#888)" stroke="#fff" stroke-width="2"/>
+      <text x="${W - right + 12}" y="${y + 4}" font-size="12" fill="#1f2328">${sgn(it.v)} <tspan fill="#6b6f76">±${it.ci.toFixed(0)}</tspan></text></g>`; }).join('')}
+  </svg>`;
+}
+function svgBars(items, { max = 1, ref = .5, fmt = v => Math.round(v * 100) + '%', W = 900 } = {}) {
+  // horizontal bars with a 95% whisker; items: {label, v, lo, hi, color, tip}
+  const rowH = 30, left = 120, right = 70, top = 10, H = top + rowH * items.length + 26;
+  const X = v => left + (W - left - right) * v / max;
+  return `<svg viewBox="0 0 ${W} ${H}" class="viz" role="img">
+    ${[0, .25, .5, .75, 1].filter(t => t <= max).map(t => `<line x1="${X(t)}" x2="${X(t)}" y1="${top}" y2="${H - 22}" stroke="${t === ref ? '#9a958b' : '#ece8df'}"/><text x="${X(t)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#6b6f76">${fmt(t)}</text>`).join('')}
+    ${items.map((it, i) => { const y = top + i * rowH + 7, h = 16;
+      return `<g class="hov"><title>${esc(it.tip || '')}</title><rect x="0" y="${y - 7}" width="${W}" height="${rowH}" fill="transparent"/>
+      <text x="${left - 12}" y="${y + 12}" text-anchor="end" font-size="13" fill="#1f2328">${esc(it.label)}</text>
+      <path d="M${X(0)} ${y} H${X(it.v) - 4} a4 4 0 0 1 4 4 V${y + h - 4} a4 4 0 0 1 -4 4 H${X(0)} Z" fill="${it.color}"/>
+      ${it.lo != null ? `<line x1="${X(it.lo)}" x2="${X(it.hi)}" y1="${y + h / 2}" y2="${y + h / 2}" stroke="#1f2328" stroke-opacity=".45" stroke-width="1.5"/><line x1="${X(it.lo)}" x2="${X(it.lo)}" y1="${y + 4}" y2="${y + h - 4}" stroke="#1f2328" stroke-opacity=".45"/><line x1="${X(it.hi)}" x2="${X(it.hi)}" y1="${y + 4}" y2="${y + h - 4}" stroke="#1f2328" stroke-opacity=".45"/>` : ''}
+      <text x="${Math.max(X(it.v), it.hi != null ? X(it.hi) : 0) + 8}" y="${y + 12}" font-size="12" fill="#1f2328">${fmt(it.v)}</text></g>`; }).join('')}
+  </svg>`;
+}
+function svgColumns(items, { label = '', fmt = v => Math.round(v * 100) + '%', W = 900 } = {}) {
+  // vertical columns 0..100% with whiskers; items: {x, v, lo, hi, tip}
+  const H = 280, left = 44, right = 16, top = 16, bottom = 40, bw = Math.min(48, (W - left - right) / items.length * .55);
+  const X = i => left + (W - left - right) * (i + .5) / items.length, Y = v => top + (H - top - bottom) * (1 - v);
+  return `<svg viewBox="0 0 ${W} ${H}" class="viz" role="img">
+    ${[0, .25, .5, .75, 1].map(t => `<line x1="${left}" x2="${W - right}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === .5 ? '#9a958b' : '#ece8df'}"/><text x="${left - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="11" fill="#6b6f76">${t * 100}%</text>`).join('')}
+    ${items.map((it, i) => it.n ? `<g class="hov"><title>${esc(it.tip)}</title><rect x="${X(i) - bw / 2 - 6}" y="${top}" width="${bw + 12}" height="${H - top - bottom}" fill="transparent"/>
+      <path d="M${X(i) - bw / 2} ${Y(0)} V${Y(it.v) + 4} a4 4 0 0 1 4 -4 H${X(i) + bw / 2 - 4} a4 4 0 0 1 4 4 V${Y(0)} Z" fill="var(--accent)" fill-opacity="${it.n < 10 ? .35 : .85}"/>
+      <line x1="${X(i)}" x2="${X(i)}" y1="${Y(it.lo)}" y2="${Y(it.hi)}" stroke="#1f2328" stroke-opacity=".45" stroke-width="1.5"/>
+      <text x="${X(i)}" y="${Y(Math.max(it.v, it.hi)) - 6}" text-anchor="middle" font-size="11" fill="#1f2328">${fmt(it.v)}</text></g>` : '').join('')}
+    ${items.map((it, i) => `<text x="${X(i)}" y="${H - bottom + 16}" text-anchor="middle" font-size="12" fill="#1f2328">${esc(it.x)}</text>`).join('')}
+    <text x="${(left + W - right) / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6b6f76">${esc(label)}</text>
+  </svg>`;
+}
+function svgNoise(z) {
+  // histogram of standardized lifts vs the curve pure chance would give
+  const bins = []; for (let a = -3; a < 3; a += .5) bins.push([a, a + .5]);
+  const cnt = bins.map(([a, b]) => z.filter(v => v >= a && (v < b || (b === 3 && v <= 3.5))).length);
+  const phi = x => Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI);
+  const exp = bins.map(([a]) => z.length * .5 * phi(a + .25));
+  const W = 900, H = 240, left = 40, right = 16, top = 14, bottom = 40, mx = Math.max(...cnt, ...exp) * 1.1;
+  const bw = (W - left - right) / bins.length, X = i => left + bw * i, Y = v => top + (H - top - bottom) * (1 - v / mx);
+  return `<svg viewBox="0 0 ${W} ${H}" class="viz" role="img">
+    <line x1="${left}" x2="${W - right}" y1="${Y(0)}" y2="${Y(0)}" stroke="#d8d3c8"/>
+    ${cnt.map((c, i) => `<g class="hov"><title>${c} cards between ${bins[i][0]} and ${bins[i][1]} (pure chance would give about ${exp[i].toFixed(1)})</title><path d="M${X(i) + 1} ${Y(0)} V${Y(c) + (c ? 4 : 0)} ${c ? `a4 4 0 0 1 4 -4 H${X(i) + bw - 5} a4 4 0 0 1 4 4` : `H${X(i) + bw - 1}`} V${Y(0)} Z" fill="var(--accent)" fill-opacity=".8"/></g>`).join('')}
+    <path d="${exp.map((e, i) => (i ? 'L' : 'M') + (X(i) + bw / 2).toFixed(1) + ' ' + Y(e).toFixed(1)).join('')}" fill="none" stroke="#1f2328" stroke-width="2" stroke-dasharray="0" stroke-linejoin="round"/>
+    ${bins.map(([a], i) => i % 2 === 0 ? `<text x="${X(i)}" y="${H - bottom + 16}" text-anchor="middle" font-size="11" fill="#6b6f76">${a > 0 ? '+' : ''}${a}</text>` : '').join('')}<text x="${X(bins.length)}" y="${H - bottom + 16}" text-anchor="middle" font-size="11" fill="#6b6f76">+3</text>
+    <text x="${(left + W - right) / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6b6f76">how far each card's Lift is from zero, measured in "chance-sized" steps</text>
+  </svg>`;
+}
+
+function pageAnalysis() {
+  const allG = S.games.filter(g => PEOPLE.includes(g.winner));
+  const gs = cleanGames(S.games.filter(g => g.type === 'bga' && g.summons && PEOPLE.includes(g.winner)));
+  const pg = playerGames(gs, 'both'), adj = adjustedValues(gs, 'both'), ctl = adj._controls || {}, tc = turnCredit(gs, 'both'), fx = fxTotals(gs, 'both');
+  const L = legendSet(), cards = allCards();
+  const stat = c => { const has = pg.filter(x => (x.g.summons[x.p] || []).includes(c.name) && (c.deck === 'Legends' || x.deck === c.deck)); const r = cardRow(has); const t = tc.card[c.name] || { s: 0, wpa: 0, taskPts: 0 }; const f = fx[c.name] || [0, 0, 0, 0, 0, 0, 0, 0];
+    return { ...c, r, a: adj[c.name], wpa: t.s ? 100 * t.wpa / t.s : null, s: t.s, kv: t.s ? (f[0] + 2 * f[1] + 3 * f[2]) / t.s : null }; };
+  const st = cards.map(stat).filter(c => c.a && c.r.n >= 5);
+  const byAdj = [...st].sort((a, b) => b.a.v - a.a.v);
+  const clear = byAdj.filter(c => c.a.v - c.a.ci > 0 || c.a.v + c.a.ci < 0);
+  const creatures = byAdj.filter(c => c.deck !== 'Legends');
+  const legends = byAdj.filter(c => c.deck === 'Legends');
+  const z = st.filter(c => c.r.n >= 10 && c.r.sd > 0).map(c => (c.r.wr - c.r.ew) / (c.r.sd / c.r.n));
+  const zsd = Math.sqrt(avg(z.map(v => v * v)));
+  const names = a => { const x = a.map(c => cardSpan(c.name)); return x.length < 2 ? x.join('') : x.slice(0, -1).join(', ') + ' and ' + x[x.length - 1]; };
+  const n = allG.length, aw = allG.filter(g => g.winner === 'Alex').length, sdW = Math.sqrt(n) / 2;
+  const fg = allG.filter(g => g.first), fw = fg.filter(g => g.first === g.winner).length, fci = wilson(fw, fg.length);
+  const con = allG.filter(g => g.ended_by === 'concession').length;
+  // decks: win % as deck and against deck
+  const deckW = DECKS.map(d => { const as = [], vs = []; for (const g of allG) if (g.decks) for (const p of PEOPLE) { if (fam(g.decks[p]) === d) as.push(g.winner === p); if (fam(g.decks[other(p)]) === d && fam(g.decks[p]) !== d) vs.push(g.winner === p); } const w = as.filter(Boolean).length, v = vs.filter(Boolean).length; return { d, w, n: as.length, vw: v, vn: vs.length }; });
+  const deckBars = deckW.map(x => { const [lo, hi] = wilson(x.w, x.n); return { label: x.d, v: x.n ? x.w / x.n : 0, lo, hi, color: `var(--${x.d})`, tip: `${x.d}: won ${x.w} of ${x.n} games (95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}%)` }; });
+  const vsBars = deckW.map(x => { const [lo, hi] = wilson(x.vw, x.vn); return { label: 'vs ' + x.d, v: x.vn ? x.vw / x.vn : 0, lo, hi, color: `var(--${x.d})`, tip: `Facing ${x.d}: won ${x.vw} of ${x.vn} (95% range ${Math.round(lo * 100)}–${Math.round(hi * 100)}%)` }; });
+  // legends advantage
+  const lc = (g, p) => (g.summons[p] || []).filter(c => L.has(c)).length;
+  const ld = [-3, -2, -1, 0, 1, 2, 3].map(k => { const sub = pg.filter(x => { const d = lc(x.g, x.p) - lc(x.g, other(x.p)); return k === -3 ? d <= -3 : k === 3 ? d >= 3 : d === k; }); const w = sum(sub.map(x => x.win)); const [lo, hi] = wilson(w, sub.length); return { x: (k > 0 ? '+' : '') + k + (Math.abs(k) === 3 ? (k > 0 ? ' or more' : ' or fewer') : ''), v: sub.length ? w / sub.length : 0, lo, hi, n: sub.length, tip: `${sub.length} player-games, won ${w}` }; });
+  const lcount = [0, 1, 2, 3].map(k => { const sub = pg.filter(x => k === 3 ? lc(x.g, x.p) >= 3 : lc(x.g, x.p) === k); return { k, r: cardRow(sub) }; });
+  // task points lead at the end
+  const tv = taskPts(), tp = (g, p) => sum((g.tasks[p] || []).map(t => tv[t] || 0));
+  const td = [[-99, -5, '−5 or less'], [-4, -2, '−4 to −2'], [-1, 1, '−1 to +1'], [2, 4, '+2 to +4'], [5, 99, '+5 or more']].map(([lo0, hi0, x]) => { const sub = pg.filter(x => { const d = tp(x.g, x.p) - tp(x.g, other(x.p)); return d >= lo0 && d <= hi0; }); const w = sum(sub.map(x => x.win)); const [lo, hi] = wilson(w, sub.length); return { x, v: sub.length ? w / sub.length : 0, lo, hi, n: sub.length, tip: `${sub.length} player-games, won ${w}` }; });
+  // flares
+  const used = x => { const f = x.g.flares && x.g.flares[x.p]; return f ? f.upper + f.lower + f.both : 0; };
+  const fl0 = cardRow(pg.filter(x => used(x) <= 1)), fl3 = cardRow(pg.filter(x => used(x) >= 3));
+  // cards played
+  const playedFrac = avg(pg.map(x => new Set((x.g.summons[x.p] || []).filter(c => !L.has(c))).size));
+  const wpaTop = cards.map(stat).filter(c => c.s >= 15 && c.wpa != null && c.deck !== 'Legends').sort((a, b) => b.wpa - a.wpa);
+  const kvTop = cards.map(stat).filter(c => c.s >= 15 && c.kv != null && c.deck !== 'Legends').sort((a, b) => b.kv - a.kv);
+  const pick = (a, k) => a.slice(0, k);
+  const deckBest = DECKS.map(d => { const c = creatures.filter(x => x.deck === d); return c.length ? `<tr><td>${deckTag(d)}</td><td>${names(pick(c, 3))}</td><td>${names(c.slice(-2).reverse())}</td></tr>` : ''; }).join('');
+  const te = tc.te;
+  const forestItems = [...pick(byAdj, 12), ...byAdj.slice(-8)].map(c => ({ name: c.name, deck: c.deck, v: c.a.v, ci: c.a.ci, n: c.r.n }));
+  $('#app').innerHTML = `<div class="analysis">
+  <h1>Analysis</h1>
+  <p class="lead">A plain-language read of the numbers on the Stats page. It updates itself as games are added. Card-level parts use the ${gs.length} BGA games with undone tries removed; results and decks use all ${n} games.</p>
+
+  <div class="callout"><b>The short version.</b> You two are dead level (${aw}–${n - aw}). Going first doesn't matter. <b>Legends decide a lot</b>: whoever gets more of them out usually wins, and ${names(legends.filter(c => c.a.v - c.a.ci > 0)) || 'the best ones'} ${legends.filter(c => c.a.v - c.a.ci > 0).length === 1 ? 'is' : 'are'} the only card${legends.filter(c => c.a.v - c.a.ci > 0).length === 1 ? '' : 's'} whose effect on winning is clear of luck so far. Among ordinary deck cards, the differences are real-looking but still within what luck alone would produce, so treat any "best card" list as a lean, not a verdict.</div>
+
+  <h2>Best and worst cards</h2>
+  <p>The fairest single number is <b>Adj. value</b>: how much playing a card changes your chance of winning, after accounting for who's playing, both decks, who went first, how long the game ran and every other card played. The dot is the best guess; the grey line is the range the true value probably sits in. Names in bold are the ones whose whole range is on one side of zero.</p>
+  <div class="panel">${svgForest(forestItems)}<p class="small muted">Top 12 and bottom 8 of ${byAdj.length} cards with at least 5 games. Dot colour = deck (orange = legend). Hover a row for the numbers.</p></div>
+  <div class="grid g2">
+    <div><h3>Looks best</h3><p><b>Legends:</b> ${names(pick(legends, 4))}. ${names(pick(legends, 2))} stand out most.</p><p><b>Deck cards:</b> ${names(pick(creatures, 6))}.</p></div>
+    <div><h3>Looks worst</h3><p><b>Legends:</b> ${names(legends.slice(-3).reverse())} are roughly break-even: fine cards, but they don't swing games.</p><p><b>Deck cards:</b> ${names(creatures.slice(-6).reverse())}.</p></div>
+  </div>
+  <h3>Best and worst within each deck</h3>
+  <table><thead><tr><th>Deck</th><th>Strongest so far</th><th>Weakest so far</th></tr></thead><tbody>${deckBest}</tbody></table>
+  <p class="small muted">Within a deck the gaps are a few points against ranges of about ±${Math.round(avg(creatures.map(c => c.a.ci)))}, so these lists can reshuffle as games come in.</p>
+
+  <h2>Cards with the most impact on the board</h2>
+  <p>These don't depend on who won, so they are much more solid (every summon counts, thousands of them).</p>
+  <div class="grid g2">
+    <div class="panel"><h3 style="margin-top:0">Turn swingers (WPA)</h3><p>Cards summoned on turns that move the win chance most, mostly by completing tasks: ${names(pick(wpaTop, 6))}. Right now these are mostly mobile combat cards: several moves in one go let them reach red/green squares and finish destruction tasks the turn they come out. At the bottom: ${names(wpaTop.slice(-4).reverse())}.</p></div>
+    <div class="panel"><h3 style="margin-top:0">Removal (kill value per summon)</h3><p>The heaviest hitters among deck cards: ${names(pick(kvTop, 6))}. Legends hit harder still (${cardSpan('Storm Elemental')}, ${cardSpan('Titan')}, ${cardSpan('Bone Catapult')}). Note that destroying lots of pieces doesn't by itself mean winning: several of these sit mid-table on Adj. value.</p></div>
+  </div>
+  ${te.granted ? `<div class="panel"><h3 style="margin-top:0">${cardSpan('Time Elemental')}: the special case</h3><p>On its own turn it does almost nothing, but the extra turn it grants is worth a lot: on average ${(te.summons / te.granted).toFixed(1)} more summons and ${(te.pts / te.granted).toFixed(1)} task points, and about ${sgn(100 * (te.wpaOwn + te.wpaExtra) / te.granted)} points of win chance in total, several times a normal summon. Used as a last-turn closer after the end is triggered it has won only ${pct(te.closerWins, te.closer)} of ${te.closer} times, probably because it's often a desperate play by the player who is behind.</p></div>` : ''}
+
+  <h2>What actually decides games</h2>
+  <div class="grid g2">
+    <div><h3>Legend advantage</h3>${svgColumns(ld, { label: 'your legends minus your opponent\'s, in a game', W: 470 })}<p class="small">Getting one more legend out than your opponent takes you from about ${pp(ld[3].v)} to ${pp(ld[4].v)}; with no legend at all you win ${pp(lcount[0].r.wr)} of the time. Legends come from a separate shared deck you draw from, so some of this is draw luck, but you still have to build the pattern.</p></div>
+    <div><h3>Task points</h3>${svgColumns(td, { label: 'your task points minus your opponent\'s, at the end', W: 470 })}<p class="small">Points come almost entirely from tasks, so this is close to the final score. It's shown to make one point: a 2–3 point task lead is already very hard to come back from.</p></div>
+  </div>
+  <h3>Decks</h3>
+  <div class="grid g2"><div><p class="small muted">Win % when playing each deck (both of you):</p>${svgBars(deckBars, { W: 470 })}</div><div><p class="small muted">Win % when facing each deck:</p>${svgBars(vsBars, { W: 470 })}</div></div>
+  <p class="small">Deck differences look large in places but almost every range overlaps 50%. After accounting for players and cards, no deck is clearly stronger. ${(() => { const v = deckW.filter(x => x.vn >= 15).map(x => ({ d: x.d, r: x.vw / x.vn })).sort((a, b) => b.r - a.r); return v.length > 1 ? `The clearest pattern is on the facing side: players do best against ${v[0].d} (${pp(v[0].r)}) and worst against ${v[v.length - 1].d} (${pp(v[v.length - 1].r)}).` : ''; })()}</p>
+
+  <h2>How much is luck?</h2>
+  <p>A lot. Some numbers to keep in mind:</p>
+  <ul class="luck">
+    <li><b>The overall record.</b> Over ${n} games, two equally good players would typically end up within about ±${Math.round(sdW)} wins of even just by chance. ${aw}–${n - aw} is well inside that: there's no evidence either of you is the stronger player.</li>
+    <li><b>Going first.</b> The first player won ${fw} of ${fg.length} (${pct(fw, fg.length)}, range ${Math.round(fci[0] * 100)}–${Math.round(fci[1] * 100)}%). No measurable advantage.</li>
+    <li><b>Your draw.</b> You draw 3 cards and replace them as you play, so the order is random. On average a player gets ${playedFrac.toFixed(1)} of their 18 deck cards out; the rest were never drawn. That's why "win % when not played" is meaningless, and why short games (often concessions, ${pct(con, n)} of all games) leave many cards unplayed.</li>
+    <li><b>Legend draw.</b> Which legends show up is random, and legends are the biggest single factor above. Drawing ${names(pick(legends, 3))} rather than ${names(legends.slice(-2))} is a real piece of luck.</li>
+    <li><b>Tasks.</b> Three random tasks are on offer at a time and both of you race for them. Some games offer easy points to whoever has the right pieces; some offer almost none. That's why the site judges tasks per claim rather than by how often they were claimed.</li>
+    <li><b>Flares.</b> Flares only come out when you're behind, so they mark bad games rather than cause them: players using 0–1 flares win ${pp(fl0.wr)}, players needing 3 or more win ${pp(fl3.wr)}.</li>
+    <li><b>Card rankings.</b> The chart below is the honest test. For each card, it measures how far its Lift is from zero in units of "how much chance alone would move it". If every card were equally good, the bars would follow the black curve. (The pile sits a little right of zero because the more cards you get out, the longer and better the game tends to be.) They ${zsd < 1.15 ? 'do, closely' : 'spread a bit wider than the curve'} (spread ${zsd.toFixed(2)} against 1.00 for pure chance), which means ${zsd < 1.15 ? 'most of the difference between cards so far is luck. Real differences surely exist, but there aren\'t enough games yet to tell most of them apart' : 'some real differences are showing through, but many individual rankings are still luck'}.</li>
+  </ul>
+  <div class="panel">${svgNoise(z)}<p class="small muted">${z.length} cards with at least 10 games. Bars = actual cards; black line = what pure chance would produce.</p></div>
+
+  <h2>Which numbers to trust</h2>
+  <table class="trust"><thead><tr><th>Solid</th><th>Fairly reliable</th><th>Unsure, treat as hints</th></tr></thead><tbody><tr>
+    <td><ul><li>Game results, record, who went first</li><li>What a card does per summon: pieces destroyed, kill value, upgrades, moves, actions</li><li>Play rates and summon counts</li><li>Legends per game, task points per game</li></ul></td>
+    <td><ul><li>The legend advantage and task-lead charts</li><li>WPA and task points per summon (lots of data, but only task points count)</li><li>Legend Adj. values (±13 or so)</li><li>The Time Elemental extra-turn numbers</li></ul></td>
+    <td><ul><li>Adj. value and Lift for individual deck cards (±15–18)</li><li>Early lift (only 5–25 games per card)</li><li>Deck strength and the deck matchup grid (many cells have under 15 games)</li><li>Anything greyed out on the Stats page</li></ul></td>
+  </tr></tbody></table>
+  <p class="small muted">Rough guide: a win-rate figure from 100 games is good to about ±10 points; from 25 games, ±20. Every BGA game you import, and the 47 still waiting for undo removal, tightens all of these.</p>
+  </div>`;
+}
 
 function pageGames() {
   const q = store.get('tk-gq', { type: 'all', deck: '', winner: '' });
@@ -733,7 +893,7 @@ function route() {
   document.querySelectorAll('#nav a, #more a').forEach(a => a.classList.toggle('on', a.getAttribute('href').split('/')[1] === page));
   const more = document.getElementById('more'); if (more) { more.open = false; more.classList.toggle('on', ['add', 'import', 'settings'].includes(page)); }
   window.scrollTo(0, 0);
-  ({ stats: pageStats, games: pageGames, game: () => pageGame(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
+  ({ stats: pageStats, analysis: pageAnalysis, games: pageGames, game: () => pageGame(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
 }
 /* ---------- hover cards: any card, legend or task name on the page shows the card ---------- */
 let cardIndex = null, cardRe = null;
