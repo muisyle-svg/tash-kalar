@@ -123,8 +123,9 @@ function pageStats() {
     return `<tr><td>${deckTag(d)}</td>${cells.map(([w, g]) => `<td class="num">${w}–${g - w}</td><td class="num">${pct(w, g)}</td>`).join('')}<td class="num">${tw}–${tg - tw}</td><td><div class="bar"><i style="width:${tg ? 100 * tw / tg : 0}%"></i></div> <span class="small">${pct(tw, tg)}</span></td></tr>`;
   }).join('');
   // matchups
-  const M = {}; for (const g of gs) { if (!g.decks) continue; for (const p of PEOPLE) { const a = fam(g.decks[p]), b = fam(g.decks[other(p)]); if (!a || !b) continue; const k = a + '|' + b; M[k] = M[k] || [0, 0]; M[k][1]++; if (g.winner === p) M[k][0]++; } }
-  const mx = `<table class="matrix"><tr><th>Deck ↓ vs →</th>${DECKS.map(d => `<th>${deckTag(d)}</th>`).join('')}</tr>${DECKS.map(a => `<tr><th>${deckTag(a)}</th>${DECKS.map(b => { const v = M[a + '|' + b]; if (!v) return '<td class="muted">·</td>'; const x = v[0] / v[1]; return `<td style="background:rgba(${x < .5 ? '178,58,58' : '46,125,79'},${Math.abs(x - .5) * 1.4})" title="${v[0]} of ${v[1]}">${pct(v[0], v[1])}<div class="small muted">${v[1]}g</div></td>`; }).join('')}</tr>`).join('')}</table>`;
+  const mxWho = store.get('tk-mx', 'both'); const mxPeople = PEOPLE.includes(mxWho) ? [mxWho] : PEOPLE;
+  const M = {}; for (const g of gs) { if (!g.decks) continue; for (const p of mxPeople) { const a = fam(g.decks[p]), b = fam(g.decks[other(p)]); if (!a || !b) continue; const k = a + '|' + b; M[k] = M[k] || [0, 0]; M[k][1]++; if (g.winner === p) M[k][0]++; } }
+  const mx = `<table class="matrix"><tr><th>Deck ↓ vs →</th>${DECKS.map(d => `<th>${deckTag(d)}</th>`).join('')}</tr>${DECKS.map(a => `<tr><th>${deckTag(a)}</th>${DECKS.map(b => { const v = M[a + '|' + b]; if (!v) return '<td class="muted">·</td>'; const x = v[0] / v[1]; return `<td style="background:rgba(${x < .5 ? '178,58,58' : '46,125,79'},${Math.abs(x - .5) * 1.4})" title="${v[0]} won of ${v[1]} games">${pct(v[0], v[1])}<div class="small muted">${v[0]}–${v[1] - v[0]}</div></td>`; }).join('')}</tr>`).join('')}</table>`;
   $('#app').innerHTML = `
   <div class="controls"><h1 style="margin:0;flex:1">Head-to-head stats</h1>${filterControl()}</div>
   <div class="grid g4">
@@ -145,9 +146,11 @@ function pageStats() {
       <tr><td>Avg score (games to points)</td>${per.map(x => `<td class="num">${x.avg}</td>`).join('')}</tr></table></div>
     <div><h2>By deck</h2><table><tr><th>Deck</th><th class="num">Alex</th><th class="num">%</th><th class="num">Furf</th><th class="num">%</th><th class="num">All</th><th>Win %</th></tr>${deckRows}</table></div>
   </div>
-  <h2>Deck matchups</h2><p class="small muted">Win % of the row deck against the column deck, both players combined. Hover for counts.</p><div class="tablewrap" style="max-height:none">${mx}</div>
+  <div class="controls" style="margin-top:22px"><h2 style="margin:0;flex:1">Deck matchups</h2><select id="mxw">${[['both', 'Both players'], ...PEOPLE.map(p => [p, p + "'s deck (rows)"])].map(([v, l]) => `<option value="${v}" ${v === mxWho ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+  <p class="small muted">Win % and W–L of the row deck against the column deck${PEOPLE.includes(mxWho) ? `, with ${esc(mxWho)} playing the row deck` : ', both players combined'}.</p><div class="tablewrap" style="max-height:none">${mx}</div>
   <h2>Creatures</h2>${creatureTable(gs)}`;
   bindFilter(pageStats);
+  $('#mxw').onchange = e => { store.set('tk-mx', e.target.value); pageStats(); };
 }
 function creatureStats(gs) {
   const st = {};
