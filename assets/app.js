@@ -138,7 +138,6 @@ function pageStats() {
     ${draft.Alex + draft.Furf ? `<div class="kpi"><div class="v">${draft.Alex}–${draft.Furf}</div><div class="l">of which DraftKalar (Alex–Furf)</div></div>` : ''}
   </div>
   <h2>Cumulative wins</h2><div class="panel">${cumulativeChart(gs)}</div>
-  <h2>Rating over time</h2><div class="panel">${eloChart(gs)}</div>
   <div class="grid g2">
     <div><h2>By player</h2><table><tr><th></th>${per.map(x => `<th class="num">${who(x.p)}</th>`).join('')}</tr>
       <tr><td>Wins</td>${per.map(x => `<td class="num">${x.w} (${pct(x.w, n)})</td>`).join('')}</tr>
@@ -434,23 +433,6 @@ function taskSection(gs, wh) {
     sortTable(rows, [['Task'], ['Type'], ['Pts', 'points', 1], ['Claimed', 'times claimed', 1], ...(wh === 'both' ? [['Alex', '', 1], ['Furf', '', 1]] : []), ['Pts won', 'total points from this task', 1], ['Turn', 'average turn claimed', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1], ['WPA', 'win probability added per claim', 1]]);
 }
 
-/* ---- Elo rating over time ---- */
-function eloChart(games) {
-  const gs = [...games].filter(g => PEOPLE.includes(g.winner)).sort((a, b) => a.n - b.n); if (gs.length < 2) return '';
-  let r = 1500; const K = 24, pts = [[0, r]];
-  gs.forEach((g, i) => { const e = 1 / (1 + 10 ** ((3000 - 2 * r) / 400)); r += K * ((g.winner === 'Alex' ? 1 : 0) - e); pts.push([i + 1, r]); });
-  const W = 900, H = 220, pad = 40, mx = gs.length, lo = Math.min(...pts.map(p => Math.min(p[1], 3000 - p[1]))) - 10, hi = Math.max(...pts.map(p => Math.max(p[1], 3000 - p[1]))) + 10;
-  const X = x => pad + (W - pad * 2) * x / mx, Y = y => H - 26 - (H - 46) * (y - lo) / (hi - lo);
-  const path = f => pts.map((q, i) => (i ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(f(q[1])).toFixed(1)).join('');
-  const a = Math.round(r), f = 3000 - a;
-  return `<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Elo rating">
-    ${[lo, 1500, hi].map(t => `<text x="${pad - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="11" fill="#6b6f76">${Math.round(t)}</text><line x1="${pad}" x2="${W - pad}" y1="${Y(t)}" y2="${Y(t)}" stroke="#e3dfd6"/>`).join('')}
-    <path d="${path(v => v)}" fill="none" stroke="var(--alex)" stroke-width="2.2"/><path d="${path(v => 3000 - v)}" fill="none" stroke="var(--furf)" stroke-width="2.2"/>
-    <text x="${X(mx) - 4}" y="${Y(a) + (a >= f ? -6 : 16)}" text-anchor="end" font-size="12" fill="var(--alex)">Alex ${a}</text>
-    <text x="${X(mx) - 4}" y="${Y(f) + (f > a ? -6 : 16)}" text-anchor="end" font-size="12" fill="var(--furf)">Furf ${f}</text>
-    <text x="${W / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6b6f76">game number</text></svg></div>
-    <p class="small muted">Elo rating (start 1500, K = 24). With two players it's a smoothed, recency-weighted head-to-head: a ${Math.abs(a - f)}-point gap means the leader is expected to win about ${Math.round(100 / (1 + 10 ** (-Math.abs(a - f) / 400)))}% of the next games.</p>`;
-}
 
 function pageGames() {
   const q = store.get('tk-gq', { type: 'all', deck: '', winner: '' });
