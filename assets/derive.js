@@ -2,7 +2,8 @@
    lines: [[move, time, player('Alex'|'Furf'|''), action, detail, undone(0|1), text], ...]
    Returns:
      turns         total turns in the game
-     turn_seq      string of 'A'/'F', one letter per turn in order (whose turn it was)
+     turn_seq      string of 'A'/'F', one letter per turn in order (whose turn it was); lower case = an extra turn (Time Elemental)
+     trigger_turn  number of turns completed when the end of the game was triggered (null if never)
      summons       {p: [card, ...]} in order
      summon_turn   {p: [own turn number of each summon]}
      tasks         {p: [task, ...]}, task_turn {p: [own turn number]}
@@ -17,17 +18,18 @@ function deriveExtras(lines, legends, people) {
   const isLegend = new Set(legends || []);
   const kept = lines.filter(l => !l[5]);
   const turnOf = {}; people.forEach(p => turnOf[p] = 0);
-  const out = { turns: 0, turn_seq: '', summons: {}, summon_turn: {}, tasks: {}, task_turn: {}, flares: {}, first_legend: null, fx: {} };
+  const out = { turns: 0, turn_seq: '', trigger_turn: null, summons: {}, summon_turn: {}, tasks: {}, task_turn: {}, flares: {}, first_legend: null, fx: {} };
   people.forEach(p => { out.summons[p] = []; out.summon_turn[p] = []; out.tasks[p] = []; out.task_turn[p] = []; out.flares[p] = { upper: 0, lower: 0, both: 0, discarded: 0 }; out.fx[p] = {}; });
   let cur = null, src = null;
-  const newTurn = p => { cur = p; turnOf[p]++; out.turns++; out.turn_seq += p[0]; src = null; };
+  const newTurn = (p, extra) => { cur = p; turnOf[p]++; out.turns++; out.turn_seq += extra ? p[0].toLowerCase() : p[0]; src = null; };
   const credit = (p, i, n = 1) => { if (!src) return; const a = out.fx[p][src] = out.fx[p][src] || [0, 0, 0, 0, 0, 0, 0, 0]; a[i] += n; };
   const killIdx = t => /legendary/.test(t) ? 2 : /heroic/.test(t) ? 1 : 0;
   for (const l of kept) {
     const p = l[2], a = l[3], t = l[6] || '';
+    if (out.trigger_turn == null && /end of the game has been triggered/i.test(t)) out.trigger_turn = out.turns;
     if (!people.includes(p) || a === 'chose_deck' || a === 'game_end' || a === 'other') continue;
     if (p !== cur) newTurn(p);
-    else if (a === 'takes' && /extra turn/i.test(t)) { newTurn(p); continue; }
+    else if (a === 'takes' && /extra turn/i.test(t)) { newTurn(p, true); continue; }
     if (a === 'summoned' && l[4]) {
       out.summons[p].push(l[4]); out.summon_turn[p].push(turnOf[p]);
       if (!out.first_legend && isLegend.has(l[4])) out.first_legend = p;

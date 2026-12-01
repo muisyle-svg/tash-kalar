@@ -173,6 +173,7 @@ const SHRINK = 4;
 // Card/legend/flare/task stats skip BGA games whose undone tries haven't been removed yet.
 const cleanGames = gs => gs.filter(g => g.undo_checked !== false);
 const FX = ['common', 'heroic', 'legendary', 'upgrades', 'converts', 'downgrades', 'moves', 'actions'];
+const cardSpan = n => `<span class="cn" data-card="${esc(n)}">${esc(n)}</span>`;
 const legendSet = () => new Set(S.cards.legends.map(c => c.name));
 const taskPts = () => Object.fromEntries(S.cards.tasks.map(t => [t.name, t.value]));
 function playerGames(gs, wh) {
@@ -302,18 +303,19 @@ function turnStates(g, tv) {
   const cnt = { Alex: 0, Furf: 0 }, pts = { Alex: 0, Furf: 0 }, out = [];
   const seq = g.turn_seq || '';
   for (let t = 0; t < seq.length; t++) {
-    const p = seq[t] === 'A' ? 'Alex' : 'Furf'; cnt[p]++;
+    const p = seq[t].toUpperCase() === 'A' ? 'Alex' : 'Furf', extra = seq[t] !== seq[t].toUpperCase(); cnt[p]++;
     const before = pts.Alex - pts.Furf;
     const summons = (g.summons[p] || []).filter((_, i) => (g.summon_turn[p] || [])[i] === cnt[p]);
     const tasks = (g.tasks[p] || []).filter((_, i) => (g.task_turn[p] || [])[i] === cnt[p]);
     for (const k of tasks) pts[p] += tv[k] || 0;
-    out.push({ t: t + 1, p, summons, tasks, leadBefore: before, lead: pts.Alex - pts.Furf });
+    out.push({ t: t + 1, p, extra, summons, tasks, leadBefore: before, lead: pts.Alex - pts.Furf, afterTrigger: g.trigger_turn != null && t >= g.trigger_turn });
   }
   return out;
 }
 /* Per-card and per-task turn credit: task assists and win probability added. */
 function turnCredit(gs, wh) {
   const tv = taskPts(), wp = wpModel(gs), card = {}, task = {};
+  const te = { granted: 0, summons: 0, tasks: 0, pts: 0, wpaOwn: 0, wpaExtra: 0, closer: 0, closerWins: 0, games: 0 };
   const C = n => card[n] = card[n] || { s: 0, taskTurns: 0, taskPts: 0, wpa: 0 };
   const T = n => task[n] = task[n] || { n: 0, wpa: 0 };
   for (const g of gs) {
@@ -323,6 +325,10 @@ function turnCredit(gs, wh) {
       const sign = st.p === 'Alex' ? 1 : -1;
       const d = wp(sign * st.lead, st.t) - wp(sign * st.leadBefore, st.t - 1);
       const got = sum(st.tasks.map(k => tv[k] || 0));
+      if (st.extra) { // the Time Elemental's extra turn: all of it is credited to the Time Elemental
+        te.granted++; te.summons += st.summons.length; te.tasks += st.tasks.length; te.pts += got; te.wpaExtra += d; C('Time Elemental').wpa += d;
+      }
+      if (st.summons.includes('Time Elemental')) { te.wpaOwn += d / st.summons.length; if (st.afterTrigger) { te.closer++; if (g.winner === st.p) te.closerWins++; } }
       for (const c of st.summons) { const r = C(c); r.s++; if (st.tasks.length) { r.taskTurns++; r.taskPts += got / st.summons.length; } r.wpa += d / st.summons.length; }
       for (const k of st.tasks) { const r = T(k); r.n++; r.wpa += got ? d * (tv[k] || 0) / got : 0; }
     }
@@ -330,7 +336,7 @@ function turnCredit(gs, wh) {
   // Points are only scored on your own turn, so the raw average is positive; centre card WPA on the average summon.
   const all = Object.values(card), mean = sum(all.map(r => r.wpa)) / Math.max(1, sum(all.map(r => r.s)));
   for (const r of all) r.wpa -= mean * r.s;
-  return { card, task };
+  return { card, task, te, mean };
 }
 function fxTotals(gs, wh) {
   const out = {};
@@ -338,7 +344,7 @@ function fxTotals(gs, wh) {
   return out;
 }
 const WAE_NOTE = `<b>Exp %</b>: how often that player usually wins with that deck (from their other games). <b>Lift</b>: actual win % minus Exp %, in points, with a 95% range. <b>+/− wins</b>: wins above expectation. <b>Early</b>: the card was one of the player's first 3 summons. <b>Adj. value</b>: estimated effect of playing the card on win chance, from a model that also accounts for player, both decks, going first, game length and every other card played; ranges that don't cross 0 are coloured. Greyed values come from fewer than 5 games.`;
-const FX_NOTE = `Per summon. Effects are credited to the card whose summon (or warp / frozen effect) they followed in the same turn; destroyed pieces can be either colour, and placing common pieces isn't counted because it can't be told apart from the normal place action. <b>Kill value</b> counts common 1, heroic 2, legendary 3. <b>Task turn %</b>: summons made on a turn when that player claimed a task; <b>Task pts</b>: task points from those turns, split between the cards summoned that turn. <b>WPA</b>: win probability added: the change in that player's chance of winning over the turn (from the task-point lead and how late it is), split between the cards summoned that turn, in points of %, relative to the average summon (0 = average).`;
+const FX_NOTE = `Per summon. Effects are credited to the card whose summon (or warp / frozen effect) they followed in the same turn; destroyed pieces can be either colour, and placing common pieces isn't counted because it can't be told apart from the normal place action. <b>Kill value</b> counts common 1, heroic 2, legendary 3. <b>Task turn %</b>: summons made on a turn when that player claimed a task; <b>Task pts</b>: task points from those turns, split between the cards summoned that turn. <b>WPA</b>: win probability added: the change in that player's chance of winning over the turn (from the task-point lead and how late it is), split between the cards summoned that turn, in points of %, relative to the average summon (0 = average). The Time Elemental also gets the whole of the extra turn it grants.`;
 
 function earlyOf(x) { const L = legendSet(); return new Set((x.g.summons[x.p] || []).slice(0, 3)); }
 function cardResultRows(names, pg, adj, opts) {
@@ -396,8 +402,18 @@ function legendSection(gs, wh) {
     <div class="kpi"><div class="v">${pct(flW, fl.length)}</div><div class="l">won by ${lead} the first legend (${flW}/${fl.length})</div></div>
     <div class="kpi"><div class="v">${pp(none.wr)}</div><div class="l">win % with no legend (expected ${pp(none.ew)}, ${none.n} games)</div></div></div>`;
   const tabs = viewTabs('leg', [['results', 'Win impact'], ['effects', 'What it does']], view);
-  if (view === 'effects') return head + tabs + `<p class="small muted">${FX_NOTE}</p>` + sortTable(cardEffectRows(names, fxTotals(gs, wh), turnCredit(gs, wh)), EFFECT_COLS(false));
-  return head + tabs + `<p class="small muted">${WAE_NOTE.replace(/<b>Early<\/b>[^.]*\. /, '')}</p>` + sortTable(cardResultRows(names, pg, adjustedValues(gs, wh), { byPlayer: wh === 'both', noEarly: true }), RESULT_COLS(false, wh === 'both', true));
+  const tc0 = turnCredit(all, wh), T = tc0.te;
+  const teP = pg.filter(x => (x.g.summons[x.p] || []).includes('Time Elemental')), teR = cardRow(teP);
+  const teBox = T.granted ? `<div class="panel tebox"><h4 style="margin:0 0 8px">${cardSpan('Time Elemental')}: the extra turn</h4><div class="grid g4">
+    <div class="kpi"><div class="v">${T.granted}</div><div class="l">extra turns taken${wh === 'both' ? '' : ' by ' + wh}</div></div>
+    <div class="kpi"><div class="v">${(T.summons / T.granted).toFixed(2)}</div><div class="l">summons in the extra turn (average)</div></div>
+    <div class="kpi"><div class="v">${(T.pts / T.granted).toFixed(2)}</div><div class="l">task points scored in the extra turn (average; a task claimed in ${pct(T.tasks, T.granted)} of extra turns)</div></div>
+    <div class="kpi"><div class="v">${sgn(100 * (T.wpaOwn + T.wpaExtra) / T.granted)}</div><div class="l">win % added per Time Elemental (its own turn ${sgn(100 * T.wpaOwn / T.granted)} + extra turn ${sgn(100 * T.wpaExtra / T.granted)}; typical summon ${sgn(100 * tc0.mean)})</div></div>
+    <div class="kpi"><div class="v">${pp(teR.wr)}</div><div class="l">win % when summoning it (expected ${pp(teR.ew)}, ${teR.n} games)</div></div>
+    <div class="kpi"><div class="v">${T.closer}</div><div class="l">summoned after the end was triggered, as a last-turn closer: won ${pct(T.closerWins, T.closer)}</div></div>
+    </div><p class="small muted">The Time Elemental grants an immediate extra turn, even after the end of the game has been triggered. Its WPA in the table below includes the whole extra turn; cards summoned during the extra turn still get their own share as well.</p></div>` : '';
+  if (view === 'effects') return head + teBox + tabs + `<p class="small muted">${FX_NOTE}</p>` + sortTable(cardEffectRows(names, fxTotals(gs, wh), turnCredit(gs, wh)), EFFECT_COLS(false));
+  return head + teBox + tabs + `<p class="small muted">${WAE_NOTE.replace(/<b>Early<\/b>[^.]*\. /, '')}</p>` + sortTable(cardResultRows(names, pg, adjustedValues(gs, wh), { byPlayer: wh === 'both', noEarly: true }), RESULT_COLS(false, wh === 'both', true));
 }
 function flareSection(gs, wh) {
   const all = gs.filter(g => g.flares);
@@ -615,7 +631,7 @@ function buildFromBGA(raw) {
     duration_min: raw.info.duration_min ?? null, first: PEOPLE.find(p => +by[p].play_order === 1) || null, decks: { Alex: deck.Alex || null, Furf: deck.Furf || null },
     winner: winner || (+by.Alex.score > +by.Furf.score ? 'Alex' : 'Furf'), scores: { Alex: +by.Alex.score, Furf: +by.Furf.score },
     ended_by: raw.info.endgame_reason === 'normal_concede_end' ? 'concession' : 'points', trigger: trigBy || 'N/A',
-    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, fx: ex.fx, ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
+    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, trigger_turn: ex.trigger_turn, fx: ex.fx, ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
   return { game, log: { table: String(raw.table), undo_checked: true, lines }, cards: raw.cards || [] };
 }
 function pageImport() {
