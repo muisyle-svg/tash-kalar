@@ -1248,6 +1248,7 @@ async function pageGame(n) {
   const g = S.games.find(x => x.n === +n); if (!g) { $('#app').innerHTML = '<p>Game not found.</p>'; return; }
   const showUndone = store.get('tk-undone', false);
   const head = `<p><a href="#/games">← All games</a></p><h1>Game ${g.n} ${g.type === 'bga' ? `<span class="muted small">BGA table ${g.table} · <a href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a></span>` : ''}</h1>
+  ${g.exact ? `<p><a class="tag" style="font-size:14px;padding:5px 12px" href="#/replay/${g.n}">▶ Watch the replay</a></p>` : g.type === 'bga' ? '<p class="small muted">No replay yet: this game needs re-importing with the current import tool.</p>' : ''}
   <div class="panel">${g.variant ? `<p><b>${esc(g.variant)}</b></p>` : ''}
     <p><b>Winner:</b> ${who(g.winner)} ${g.scores && g.scores.Alex != null ? `(${g.scores.Alex}–${g.scores.Furf}, Alex–Furf)` : ''} ${g.ended_by === 'concession' ? '· by concession' : ''}</p>
     ${g.decks ? `<p><b>Decks:</b> ${who('Alex')} ${deckTag(g.decks.Alex)} vs ${who('Furf')} ${deckTag(g.decks.Furf)} · <b>First:</b> ${who(g.first)}</p>` : ''}
@@ -1499,7 +1500,7 @@ function route() {
   document.querySelectorAll('#nav a, #more a').forEach(a => a.classList.toggle('on', a.getAttribute('href').split('/')[1] === page));
   const more = document.getElementById('more'); if (more) { more.open = false; more.classList.toggle('on', ['add', 'import', 'settings'].includes(page)); }
   window.scrollTo(0, 0);
-  ({ stats: pageStats, analysis: pageAnalysis, games: pageGames, game: () => pageGame(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
+  ({ stats: pageStats, analysis: pageAnalysis, games: pageGames, game: () => pageGame(arg), replay: () => pageReplay(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
 }
 /* ---------- hover cards: any card, legend or task name on the page shows the card ---------- */
 let cardIndex = null, cardRe = null;

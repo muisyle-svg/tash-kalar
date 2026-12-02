@@ -1,0 +1,124 @@
+/* Replay viewer: rebuilds the board, hands, tasks and score after every logged action, from BGA's full data
+   (data/raw/<table>.json, saved by imports since 1 Dec 2026). Board squares: column = x, row = 10 − y (BGA counts y upwards). */
+const RP_RED = ['4,2', '5,5', '8,6', '3,8'], RP_GREEN = ['3,3', '7,3', '9,4', '1,5', '6,8'];
+const RP_ON = (c, r) => !((r === 1 || r === 9) && (c < 3 || c > 7)) && !((r === 2 || r === 8) && (c < 2 || c > 8));
+
+function buildReplay(g, raw, log) {
+  const ids = raw.players, people = PEOPLE, L = new Set(S.cards.legends.map(c => c.name));
+  const pidOf = v => ids[String(v)] || null;
+  const board = new Map(); // "c,r" -> { p, rank, being }
+  const hand = { Alex: [], Furf: [] }, deckLeft = { Alex: null, Furf: null }, score = { Alex: 0, Furf: 0 };
+  let tasks = [], nextTask = null, gateway = null;
+  const lineByMove = new Map(); for (const l of log.lines) if (!l[5]) { const a = lineByMove.get(l[0]) || []; a.push(l); lineByMove.set(l[0], a); }
+  const sq = a => { if (a.x == null) return null; const c = +a.x, r = 10 - +a.y; return c >= 1 && c <= 9 && r >= 1 && r <= 9 ? `${c},${r}` : null; };
+  const cardName = {}, TYPEIDX = { Northern: 0, Southern: 1, Highland: 2, Sylvan: 3, Everfrost: 4, Nethervoid: 5, Etherweave: 6, Legends: 7 };
+  const steps = []; let turn = 0, cur = null, turnOf = { Alex: 0, Furf: 0 };
+  const snap = (move, lines, marks) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: { ...score }, tasks: [...tasks], nextTask, gateway });
+  const moves = raw.moves.filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
+  for (const [mid, , , ns] of moves) {
+    const marks = [];
+    for (const [type, , a] of ns) {
+      if (!a) continue;
+      const p = pidOf(a.player_id), at = sq(a);
+      switch (type) {
+        case 'piecePlayed': if (at) { board.set(at, { p: pidOf(a.player || a.player_id), rank: +a.rank || 0 }); marks.push(['place', at]); } break;
+        case 'cardPlayed': if (at) { board.set(at, { p, rank: +a.rank || 0, being: a.being }); marks.push(['summon', at, a.being]); } if (L.has(a.being)) score[p] = (score[p] || 0) + 1; break;
+        case 'pieceMoved': {
+          const from = sq({ x: a.from_x, y: a.from_y }); if (!from || !at) break;
+          const pc = board.get(from); board.delete(from);
+          if (a.swap && board.has(at)) board.set(from, board.get(at));
+          if (pc) board.set(at, pc); marks.push(['move', from, at]); break;
+        }
+        case 'pieceDestroyed': if (at) { board.delete(at); marks.push(['kill', at]); } break;
+        case 'pieceUpgraded': case 'pieceDowngraded': if (at && board.has(at)) { board.get(at).rank = +a.rank; marks.push([type === 'pieceUpgraded' ? 'up' : 'down', at]); } break;
+        case 'pieceConverted': if (at) { const old = board.get(at) || {}; board.set(at, { p, rank: +a.newrank || 0, being: old.being }); marks.push(['convert', at]); } break;
+        case 'gatewayChanged': gateway = at; break;
+        case 'retrieveCards': for (const c of a.retrieve || []) { const pl = pidOf(c.location_arg); if (!pl) continue; if (TYPEIDX[c.type] != null) cardName[`${TYPEIDX[c.type]}_${c.type_arg}`] = c.name; hand[pl].push(c.type === 'Flare' ? `Flare #${+c.type_arg + 1}` : c.name); } break;
+        case 'discardCard': {
+          if (String(a.card_id || '').startsWith('flare_')) { const n = `Flare #${+String(a.card_id).slice(6) + 1}`; for (const q of people) { const i = hand[q].indexOf(n); if (i >= 0) { hand[q].splice(i, 1); break; } } break; }
+          const nm = a.card ? a.card.name : cardName[a.card_id]; const pl = a.card ? pidOf(a.card.location_arg) : cur;
+          if (nm && pl) { const i = hand[pl].indexOf(nm); if (i >= 0) hand[pl].splice(i, 1); } break;
+        }
+        case 'piecesDiff': for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) deckLeft[pidOf(m[1])] = +v; } break;
+        case 'retrieveTasks': if (a.current) tasks = Object.values(a.current).map(t => t.name).filter(Boolean); if (a.next && a.next.name) nextTask = a.next.name; break;
+        case 'taskClaimed': tasks = tasks.filter(t => t !== a.task_name); if (nextTask) tasks.push(nextTask); nextTask = a.new_task && a.new_task.name || null; if (p) score[p] = (score[p] || 0) + (+a.points || 0); break;
+        case 'updateScore': if (p) score[p] = (score[p] || 0) + (+a.diff || 0); break;
+        case 'legendSummoned': if (p) score[p] = (score[p] || 0) + 1; break;
+      }
+    }
+    const lines = lineByMove.get(mid);
+    if (lines) {
+      for (const l of lines) { const pl = l[2]; if (people.includes(pl) && l[3] !== 'chose_deck' && (pl !== cur || (l[3] === 'takes' && /extra turn/.test(l[6])))) { cur = pl; turn++; turnOf[pl]++; } }
+      snap(mid, lines, marks);
+    } else if (marks.length && steps.length) { // board change with no text: fold into the previous step
+      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.marks.push(...marks);
+    }
+  }
+  return steps;
+}
+
+function replayBoardSVG(st, size = 468) {
+  const cell = size / 9, R = new Set(RP_RED), Gr = new Set(RP_GREEN);
+  const mk = new Map(); for (const m of st.marks) for (const k of m.slice(1, m[0] === 'move' ? 3 : 2)) mk.set(k, m[0]);
+  let out = `<svg viewBox="0 0 ${size} ${size}" class="rpboard" role="img" aria-label="Board">`;
+  for (let r = 1; r <= 9; r++) for (let c = 1; c <= 9; c++) {
+    if (!RP_ON(c, r)) continue;
+    const k = `${c},${r}`, x = (c - 1) * cell, y = (r - 1) * cell;
+    const fill = R.has(k) ? '#e3a596' : Gr.has(k) ? '#b9d6a3' : ((c + r) % 2 ? '#efe3cf' : '#e8dac2');
+    out += `<rect x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="4" fill="${fill}"/>`;
+    if (st.gateway === k) out += `<rect x="${x + 3}" y="${y + 3}" width="${cell - 6}" height="${cell - 6}" rx="4" fill="none" stroke="#6b3fa0" stroke-width="3" stroke-dasharray="4 3"/>`;
+    if (mk.has(k)) out += `<rect x="${x + 2}" y="${y + 2}" width="${cell - 4}" height="${cell - 4}" rx="4" fill="none" stroke="${mk.get(k) === 'kill' ? '#b23a3a' : '#1f2328'}" stroke-width="2.5"/>`;
+    const pc = st.board.get(k);
+    if (pc) {
+      const cx = x + cell / 2, cy = y + cell / 2, rad = cell * .34, col = pc.p === 'Alex' ? 'var(--alex)' : 'var(--furf)';
+      out += `<g${pc.being ? ` class="cn" data-card="${esc(pc.being)}"` : ''}><title>${esc(pc.p || '')} ${['common', 'heroic', 'legendary'][pc.rank] || ''}${pc.being ? ' · ' + esc(pc.being) : ''}</title>`;
+      if (pc.rank === 2) out += `<circle cx="${cx}" cy="${cy}" r="${rad + 5}" fill="#d9a520" stroke="#fff" stroke-width="2"/>`;
+      out += `<circle cx="${cx}" cy="${cy}" r="${rad}" fill="${col}" stroke="#fff" stroke-width="2"/>`;
+      if (pc.rank === 1) out += `<circle cx="${cx}" cy="${cy}" r="${rad * .45}" fill="none" stroke="#fff" stroke-width="2.5"/>`;
+      if (pc.rank === 2) out += `<text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">L</text>`;
+      out += `</g>`;
+    }
+  }
+  return out + `</svg>`;
+}
+
+async function pageReplay(n) {
+  const g = S.games.find(x => x.n === +n);
+  if (!g || !g.table) { $('#app').innerHTML = '<p>Game not found.</p>'; return; }
+  $('#app').innerHTML = `<p><a href="#/game/${g.n}">← Game ${g.n}</a></p><p class="muted">Loading replay…</p>`;
+  const [raw, log] = await Promise.all([fetch(`data/raw/${g.table}.json?t=${Date.now()}`).then(r => r.ok ? r.json() : null).catch(() => null), loadLog(g.table)]);
+  if (!raw || !log) { $('#app').innerHTML = `<p><a href="#/game/${g.n}">← Game ${g.n}</a></p><p class="muted">No replay for this game yet: it needs to be imported again with the current import tool (Import page → "their table numbers").</p>`; return; }
+  const steps = buildReplay(g, raw, log); if (!steps.length) { $('#app').innerHTML = '<p class="muted">Nothing to replay.</p>'; return; }
+  const turnStarts = steps.map((s, i) => i === 0 || s.turn !== steps[i - 1].turn ? i : -1).filter(i => i >= 0);
+  let i = Math.min(steps.length - 1, +(sessionStorage.getItem('rp-' + g.n) || 0)), timer = null;
+  $('#app').innerHTML = `<p><a href="#/game/${g.n}">← Game ${g.n}</a></p>
+    <h1>Replay: game ${g.n} <span class="small muted">${who('Alex')} ${g.decks ? deckTag(g.decks.Alex) : ''} vs ${who('Furf')} ${g.decks ? deckTag(g.decks.Furf) : ''} · ${who(g.winner)} won${g.scores && g.scores.Alex != null ? ` ${g.scores.Alex}–${g.scores.Furf}` : ''}</span></h1>
+    <div class="rpctl panel"><div class="rpbtns"><button class="ghost" id="rpT0" title="previous turn (Shift+←)">⏮</button><button class="ghost" id="rpS0" title="previous action (←)">◀</button><button id="rpPlay" title="play / pause (space)">▶</button><button class="ghost" id="rpS1" title="next action (→)">▶</button><button class="ghost" id="rpT1" title="next turn (Shift+→)">⏭</button></div>
+      <div class="rpslider"><input type="range" id="rpR" min="0" max="${steps.length - 1}" value="${i}"><div class="rpticks">${turnStarts.map(t => `<i style="left:${100 * t / Math.max(1, steps.length - 1)}%"></i>`).join('')}</div></div><span id="rpPos" class="small muted"></span></div>
+    <div class="rpgrid"><div class="panel rpbd" id="rpBoard"></div><div id="rpSide"></div></div>
+    <p class="small muted">Rebuilt from BGA's full data for this game, without undone tries. Blue = Alex, orange = Furf; a white ring marks a heroic piece, gold with an L a legend. Outlined squares changed in this action (red = something was destroyed); the purple dashed square is the Nethervoid Gateway. Hover a summoned piece or any card name to see the card. Keys: ← → step, Shift+← → turn, space play.</p>`;
+  const draw = () => {
+    const s = steps[i]; sessionStorage.setItem('rp-' + g.n, i);
+    $('#rpR').value = i; $('#rpPos').textContent = `Turn ${s.turn} · action ${i + 1} of ${steps.length}`;
+    $('#rpBoard').innerHTML = replayBoardSVG(s);
+    const tl = steps.filter(x => x.turn === s.turn);
+    const handHTML = p => `<div class="rphand"><b class="p-${p}">${p}</b> <span class="small muted">${s.deckLeft[p] != null ? s.deckLeft[p] + ' in deck' : ''}</span><div>${s.hand[p].map(c => /^Flare/.test(c) ? `<span class="tag">${esc(c)}</span>` : `<span class="tag ${S.cards.legends.some(l => l.name === c) ? 'leg' : ''}">${cardSpan(c)}</span>`).join(' ') || '<span class="small muted">empty</span>'}</div></div>`;
+    $('#rpSide').innerHTML = `<div class="panel"><div class="rpscore">${PEOPLE.map(p => `<div><span class="p-${p}">${p}</span><b>${s.score[p] || 0}</b></div>`).join('')}</div>
+      <p class="small" style="margin:6px 0 0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p></div>
+      <div class="panel"><h4 style="margin:0 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.lines.map(l => `<li class="${x === s ? 'on' : ''}">${esc(l[6])}</li>`).join('')).join('')}</ol></div>
+      <div class="panel"><h4 style="margin:0 0 6px">Tasks on offer</h4>${s.tasks.map(t => `<span class="tag">${cardSpan(t)}</span>`).join(' ')}${s.nextTask ? `<div class="small muted" style="margin-top:4px">Next: ${cardSpan(s.nextTask)}</div>` : ''}</div>
+      <div class="panel"><h4 style="margin:0 0 6px">Hands</h4>${PEOPLE.map(handHTML).join('')}</div>`;
+    const on = document.querySelector('.rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
+  };
+  const go = k => { i = Math.max(0, Math.min(steps.length - 1, k)); draw(); };
+  $('#rpR').oninput = e => go(+e.target.value);
+  $('#rpS0').onclick = () => go(i - 1); $('#rpS1').onclick = () => go(i + 1);
+  $('#rpT0').onclick = () => { const t0 = steps.findIndex(x => x.turn === steps[i].turn); go(i > t0 ? t0 : steps.findIndex(x => x.turn === steps[i].turn - 1)); };
+  $('#rpT1').onclick = () => { const k = steps.findIndex(x => x.turn === steps[i].turn + 1); go(k >= 0 ? k : steps.length - 1); };
+  const stop = () => { clearInterval(timer); timer = null; const b = $('#rpPlay'); if (b) b.textContent = '▶'; };
+  $('#rpPlay').onclick = () => { if (timer) return stop(); $('#rpPlay').textContent = '⏸'; timer = setInterval(() => { if (!$('#rpBoard') || i >= steps.length - 1) return stop(); go(i + 1); }, 700); };
+  const key = e => { if (!$('#rpBoard')) { document.removeEventListener('keydown', key); return; } if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.id !== 'rpR') return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); e.shiftKey ? $('#rpT1').click() : go(i + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); e.shiftKey ? $('#rpT0').click() : go(i - 1); } else if (e.key === ' ') { e.preventDefault(); $('#rpPlay').click(); } };
+  document.addEventListener('keydown', key);
+  draw();
+}
