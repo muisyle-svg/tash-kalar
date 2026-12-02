@@ -1,6 +1,7 @@
 /* Column help: shown when hovering a table header. Keyed by the header label.
    Each entry: what it is, then how to read it (with an example). The table's own one-line note is shown above it. */
 const HELP = {
+  'Undos/turn': ['Single-step undos per turn of your own while playing this deck (from BGA\'s take-back records).', 'Decks with long, tangled effects (moves, choices of targets) tend to get more undos; 1.5 means one and a half undos in an average turn.'],
   'Card': ['The card. Hover any card name to see the card itself.'],
   'Legend': ['The legend. Hover the name to see the card.'],
   'Deck': ['Which deck the card belongs to. Northern and Southern on BGA are both the Imperial deck.'],

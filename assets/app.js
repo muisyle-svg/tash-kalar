@@ -117,6 +117,49 @@ function cumulativeChart(games) {
 }
 
 /* ---------------- pages ---------------- */
+/* Undo stats for the Stats page (BGA games imported with full data: g.undos / g.undo_seq, one entry per turn in turn_seq). */
+function undoStats(gs) {
+  const G = gs.filter(g => g.undos && g.undo_seq && g.turn_seq); if (!G.length) return '';
+  const tv = taskPts(), med = a => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : 0; };
+  const f1 = (a, b) => b ? (a / b).toFixed(1) : '–';
+  const P = {}; for (const p of PEOPLE) P[p] = { u: [], turns: 0, any: 0, total: 0, stage: [[0, 0], [0, 0], [0, 0]], st: { ahead: [0, 0], level: [0, 0], behind: [0, 0] }, max: null, rows: [] };
+  for (const g of G) {
+    const S2 = turnStates(g, tv), n = S2.length;
+    S2.forEach((s, i) => {
+      const u = g.undo_seq[i] || 0, x = P[s.p]; x.turns++; if (u) x.any++;
+      const ph = Math.min(2, Math.floor(3 * i / Math.max(1, n))); x.stage[ph][0] += u; x.stage[ph][1]++;
+      const lead = (s.p === 'Alex' ? 1 : -1) * s.leadBefore, k = lead > 0 ? 'ahead' : lead < 0 ? 'behind' : 'level'; x.st[k][0] += u; x.st[k][1]++;
+    });
+    for (const p of PEOPLE) { const x = P[p], u = g.undos[p] || 0; x.u.push(u); x.total += u; x.rows.push([g, u]); if (!x.max || u > x.max[1]) x.max = [g, u]; }
+  }
+  // Win % in each player's lighter-undo half of games against their heavier half (split at their own median, per turn).
+  const own = (g, p) => Math.max(1, [...g.turn_seq].filter(c => c.toUpperCase() === p[0]).length);
+  const halves = p => { const r = P[p].rows.filter(([g]) => PEOPLE.includes(g.winner)).map(([g, u]) => [g, u / own(g, p)]), m = med(r.map(x => x[1])); const lo = r.filter(x => x[1] <= m), hi = r.filter(x => x[1] > m); const w = a => a.filter(([g]) => g.winner === p).length; return [[w(lo), lo.length], [w(hi), hi.length]]; };
+  const H = Object.fromEntries(PEOPLE.map(p => [p, halves(p)]));
+  const all = P.Alex.total + P.Furf.total;
+  const row = (label, f, tip) => `<tr><td${tip ? ` title="${esc(tip)}"` : ''}>${label}</td>${PEOPLE.map(p => `<td class="num">${f(P[p], p)}</td>`).join('')}</tr>`;
+  const playerTable = `<table><tr><th></th>${PEOPLE.map(p => `<th class="num">${who(p)}</th>`).join('')}</tr>
+    ${row('Undos per game', x => `${f1(x.total, x.u.length)} <span class="pm">median ${med(x.u)}</span>`)}
+    ${row('Undos per own turn', x => f1(x.total, x.turns))}
+    ${row('Turns with an undo', x => pct(x.any, x.turns), 'share of your own turns in which you undid at least once')}
+    ${row('Most in one game', x => x.max ? `${x.max[1]} <a class="pm" href="#/game/${x.max[0].n}">game ${x.max[0].n}</a>` : '–')}
+    ${row('Share of all undos', x => pct(x.total, all))}
+    ${row('Per turn: early / middle / late game', x => x.stage.map(a => f1(a[0], a[1])).join(' / '), 'each game split into thirds by turn')}
+    ${row('Per turn: ahead / level / behind', x => ['ahead', 'level', 'behind'].map(k => f1(x.st[k][0], x.st[k][1])).join(' / '), 'standing on points at the start of the turn')}
+    ${row('Win %: lighter-undo / heavier-undo games', (x, p) => H[p].map(([w, n]) => `${pct(w, n)} <span class="pm">${w}–${n - w}</span>`).join(' / '), "each player's own games split at their median undos per turn")}
+  </table>`;
+  // by deck played
+  const D = {}; for (const g of G) for (const p of PEOPLE) { const d = g.decks && fam(g.decks[p]); if (!d) continue; const k = D[d] = D[d] || { Alex: [0, 0, 0], Furf: [0, 0, 0] }; k[p][0] += g.undos[p] || 0; k[p][1] += own(g, p); k[p][2]++; }
+  const deckTable = `<table class="sortable"><thead><tr><th data-help="Deck">Deck</th><th class="num" data-help="Undos/turn" data-tip="Alex's undos per own turn with this deck">Alex</th><th class="num" data-help="Undos/turn" data-tip="Furf's undos per own turn with this deck">Furf</th><th class="num" data-help="Undos/turn" data-tip="both players">All</th><th class="num" data-help="Games" data-tip="player-games with this deck">Games</th></tr></thead><tbody>
+    ${DECKS.filter(d => D[d]).map(d => { const k = D[d], a = k.Alex, f = k.Furf, t = [a[0] + f[0], a[1] + f[1]]; const c = v => `<td class="num" data-v="${v[1] ? v[0] / v[1] : -1}">${f1(v[0], v[1])}</td>`; return `<tr><td data-v="${d}">${deckTag(d)}</td>${c(a)}${c(f)}${c(t)}<td class="num">${a[2] + f[2]}</td></tr>`; }).join('')}</tbody></table>`;
+  // heaviest games
+  const top = [...G].sort((a, b) => (b.undos.Alex + b.undos.Furf) - (a.undos.Alex + a.undos.Furf)).slice(0, 10);
+  const topTable = `<table class="sortable"><thead><tr><th class="num">#</th><th>Date</th><th class="num" data-tip="Alex's undos">Alex</th><th class="num" data-tip="Furf's undos">Furf</th><th class="num" data-tip="both players">Total</th><th class="num" data-tip="turns in the game">Turns</th><th>Winner</th></tr></thead><tbody>
+    ${top.map(g => `<tr class="click" data-n="${g.n}"><td class="num">${g.n}</td><td>${esc(g.date || '')}</td><td class="num">${g.undos.Alex}</td><td class="num">${g.undos.Furf}</td><td class="num">${g.undos.Alex + g.undos.Furf}</td><td class="num">${g.turn_seq.length}</td><td>${who(g.winner)}</td></tr>`).join('')}</tbody></table>`;
+  return `<h2 style="margin-top:26px">Undos</h2>
+  <p class="small muted">Every single-step undo from BGA's take-back records, in the ${G.length} games imported with full data, credited to whoever's turn it was. <a href="#/analysis">Analysis</a> has a read of what they mean.</p>
+  <div class="grid g2"><div><h3>By player</h3>${playerTable}<h3>By deck played</h3>${deckTable}</div><div><h3>Most undos in a game</h3><div class="tablewrap" style="max-height:none">${topTable}</div></div></div>`;
+}
 function pageStats() {
   const cWho = store.get('tk-cw', 'both');
   const gs = filtered(); const r = record(gs); const n = gs.length;
@@ -161,11 +204,12 @@ function pageStats() {
       <tr><td>Going second</td>${per.map(x => `<td class="num">${x.f2w}–${x.f2 - x.f2w} (${pct(x.f2w, x.f2)})</td>`).join('')}</tr>
       <tr><td>Triggered the end</td>${per.map(x => `<td class="num">${x.trig}</td>`).join('')}</tr>
       <tr><td>Avg score (games to points)</td>${per.map(x => `<td class="num">${x.avg}</td>`).join('')}</tr>
-      ${(() => { const u = gs.filter(g => g.undos && g.turn_seq); if (!u.length) return ''; return `<tr><td title="single-step undos, from the ${u.length} games imported with BGA's full data">Undos per game</td>${per.map(x => { const own = u.map(g => [...g.turn_seq].filter(c => c.toUpperCase() === x.p[0]).length); return `<td class="num">${avg(u.map(g => g.undos[x.p])).toFixed(1)} <span class="pm">${(sum(u.map(g => g.undos[x.p])) / Math.max(1, sum(own))).toFixed(1)}/turn</span></td>`; }).join('')}</tr>`; })()}</table></div>
-    <div><h2>By deck</h2><table class="sortable"><thead><tr><th data-help="Deck">Deck</th><th class="num" data-help="Alex" data-tip="Alex's win–loss with this deck">Alex</th><th class="num" data-help="%">%</th><th class="num" data-help="Furf" data-tip="Furf's win–loss with this deck">Furf</th><th class="num" data-help="%">%</th><th class="num" data-help="All">All</th><th data-help="Win %" data-tip="win % of whoever played this deck">Win %</th></tr></thead><tbody>${deckRows.join('')}</tbody></table></div>
+</table></div>
+    <div><h2>By deck</h2><div class="tablewrap" style="max-height:none"><table class="sortable"><thead><tr><th data-help="Deck">Deck</th><th class="num" data-help="Alex" data-tip="Alex's win–loss with this deck">Alex</th><th class="num" data-help="%">%</th><th class="num" data-help="Furf" data-tip="Furf's win–loss with this deck">Furf</th><th class="num" data-help="%">%</th><th class="num" data-help="All">All</th><th data-help="Win %" data-tip="win % of whoever played this deck">Win %</th></tr></thead><tbody>${deckRows.join('')}</tbody></table></div></div>
   </div>
   <div class="controls" style="margin-top:22px"><h2 style="margin:0;flex:1">Deck matchups</h2><select id="mxw">${[['both', 'Both players'], ...PEOPLE.map(p => [p, p + "'s deck (rows)"])].map(([v, l]) => `<option value="${v}" ${v === mxWho ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
   <p class="small muted">Win % and W–L of the row deck against the column deck${PEOPLE.includes(mxWho) ? `, with ${esc(mxWho)} playing the row deck` : ', both players combined'}.</p><div class="tablewrap" style="max-height:none">${mx}</div>
+  ${undoStats(gs)}
   <div class="controls" style="margin-top:26px"><h2 style="margin:0;flex:1">Cards, legends, flares and tasks</h2>${whoSelect('cw', cWho)}</div>
   <p class="small muted">Card stats use BGA logs only.${(() => { const k = gs.filter(g => g.undo_checked === false).length; return k ? ` ${k} BGA game${k === 1 ? '' : 's'} still waiting for undo removal ${k === 1 ? 'is' : 'are'} left out of this section until re-imported (Import page).` : ''; })()}</p>
   <h3>Creatures</h3>${creatureTable(cleanGames(gs), cWho)}
@@ -173,6 +217,7 @@ function pageStats() {
   <h3>Flares</h3>${flareSection(cleanGames(gs), cWho)}
   <h3>Tasks</h3>${taskSection(cleanGames(gs), cWho)}`;
   bindSortable(); bindViewTabs(pageStats);
+  $('#app').querySelectorAll('tr.click[data-n]').forEach(tr => tr.onclick = () => location.hash = '#/game/' + tr.dataset.n);
   [['#crd', 'tk-cdeck'], ['#crk', 'tk-crank']].forEach(([id, k]) => { const el = $(id); if (el) el.onchange = () => { store.set(k, el.value); pageStats(); }; });
   $('#cw').onchange = e => { store.set('tk-cw', e.target.value); pageStats(); };
   bindFilter(pageStats);
@@ -1233,10 +1278,10 @@ function pageGames() {
     <select id="qd">${opt('', 'Any deck', q.deck)}${DECKS.map(d => opt(d, d, q.deck)).join('')}</select>
     <select id="qw">${opt('', 'Any winner', q.winner)}${PEOPLE.map(p => opt(p, p + ' won', q.winner)).join('')}</select>
   </div>
-  <div class="tablewrap"><table class="sortable"><thead><tr><th class="num" data-help="#">#</th><th>Date</th><th data-tip="BGA, live, or DraftKalar">Type</th><th data-help="First">First</th><th data-tip="Alex's deck">Alex</th><th data-tip="Furf's deck">Furf</th><th data-help="Winner">Winner</th><th class="num" data-help="Score">Score</th><th data-help="Ended">Ended</th><th data-help="TE">TE</th><th data-help="Trigger">Trigger</th></tr></thead><tbody>
+  <div class="tablewrap"><table class="sortable"><thead><tr><th class="num" data-help="#">#</th><th>Date</th><th data-tip="BGA, live, or DraftKalar">Type</th><th data-help="First">First</th><th data-tip="Alex's deck">Alex</th><th data-tip="Furf's deck">Furf</th><th data-help="Winner">Winner</th><th class="num" data-help="Score">Score</th><th data-help="Ended">Ended</th><th class="num" data-tip="undos, Alex–Furf (BGA games with full data)">Undos</th><th data-help="TE">TE</th><th data-help="Trigger">Trigger</th></tr></thead><tbody>
   ${gs.map(g => `<tr class="click" data-n="${g.n}"><td class="num">${g.n}</td><td>${esc(g.date || '')}</td><td><span class="tag">${g.type === 'draft' ? 'Draft' : g.type.toUpperCase()}</span></td><td>${who(g.first)}</td>
     <td>${deckTag(g.decks?.Alex)}</td><td>${deckTag(g.decks?.Furf)}</td><td>${who(g.winner)}</td>
-    <td class="num" data-v="${g.scores && g.scores.Alex != null ? g.scores.Alex - g.scores.Furf : -1e9}" title="sorts by Alex's margin">${g.scores && g.scores.Alex != null ? `${g.scores.Alex}–${g.scores.Furf}` : ''}</td><td class="small">${g.ended_by === 'concession' ? 'concession' : g.ended_by ? 'points' : ''}</td><td>${esc(g.te || '')}</td><td>${who(g.trigger)}</td></tr>`).join('')}
+    <td class="num" data-v="${g.scores && g.scores.Alex != null ? g.scores.Alex - g.scores.Furf : -1e9}" title="sorts by Alex's margin">${g.scores && g.scores.Alex != null ? `${g.scores.Alex}–${g.scores.Furf}` : ''}</td><td class="small">${g.ended_by === 'concession' ? 'concession' : g.ended_by ? 'points' : ''}</td><td class="num" data-v="${g.undos ? g.undos.Alex + g.undos.Furf : -1}">${g.undos ? `${g.undos.Alex}–${g.undos.Furf}` : ''}</td><td>${esc(g.te || '')}</td><td>${who(g.trigger)}</td></tr>`).join('')}
   </tbody></table></div>`;
   bindSortable();
   const save = () => { store.set('tk-gq', { type: $('#qt').value, deck: $('#qd').value, winner: $('#qw').value }); pageGames(); };
@@ -1251,7 +1296,7 @@ async function pageGame(n) {
   <div class="panel">${g.variant ? `<p><b>${esc(g.variant)}</b></p>` : ''}
     <p><b>Winner:</b> ${who(g.winner)} ${g.scores && g.scores.Alex != null ? `(${g.scores.Alex}–${g.scores.Furf}, Alex–Furf)` : ''} ${g.ended_by === 'concession' ? '· by concession' : ''}</p>
     ${g.decks ? `<p><b>Decks:</b> ${who('Alex')} ${deckTag(g.decks.Alex)} vs ${who('Furf')} ${deckTag(g.decks.Furf)} · <b>First:</b> ${who(g.first)}</p>` : ''}
-    <p class="small muted">${[g.date && 'Date: ' + g.date, g.start && `Played ${g.start} – ${g.end}`, g.duration_min && g.duration_min + ' min', g.trigger && 'End triggered by: ' + g.trigger, g.te && 'TE: ' + g.te, g.notes].filter(Boolean).map(esc).join(' · ')}</p></div>`;
+    <p class="small muted">${[g.date && 'Date: ' + g.date, g.start && `Played ${g.start} – ${g.end}`, g.duration_min && g.duration_min + ' min', g.trigger && 'End triggered by: ' + g.trigger, g.te && 'TE: ' + g.te, g.undos && `Undos: Alex ${g.undos.Alex}, Furf ${g.undos.Furf}`, g.notes].filter(Boolean).map(esc).join(' · ')}</p></div>`;
   if (!g.table) { $('#app').innerHTML = head + '<p class="muted">Live game: no move log.</p>'; return; }
   $('#app').innerHTML = head + '<p class="muted">Loading…</p>';
   const log = await loadLog(g.table);
