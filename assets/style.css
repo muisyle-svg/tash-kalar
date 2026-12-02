@@ -105,3 +105,7 @@ svg.viz{width:100%;height:auto;display:block} svg.viz .hov:hover rect{fill:#f6f2
 ul.luck li{margin-bottom:8px;max-width:80ch}
 table.trust td{width:33%} table.trust ul{margin:0;padding-left:18px}
 .analysis td.num{white-space:nowrap}
+.kdeck .krow{display:grid;grid-template-columns:1fr 220px;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+.kdeck .krow:first-of-type{border-top:0}
+.kbars{display:grid;gap:3px}.kbar{display:grid;grid-template-columns:64px 1fr;align-items:center;gap:6px}.kbar .bar{width:100%}
+@media(max-width:700px){.kdeck .krow{grid-template-columns:1fr}}

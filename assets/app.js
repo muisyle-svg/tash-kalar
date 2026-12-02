@@ -872,6 +872,65 @@ function legendKillerSection(gs) {
   <p class="small muted">Legend kills come from the log ("destroyed a legendary piece") credited to the card whose effect it followed; whose legend it was isn't logged, so a few may be your own. Every figure here comes from a handful of kills per card: treat them as a first look.</p>`;
 }
 
+/* ---- key cards by deck: a combined score built from the qualities that make a card "key" ---- */
+const YOUR_KEY = ['Summoner', 'Ritual Master', 'Forest Ancient', 'Everfrost Sentinel', 'Demon of Greed', 'Possessed Summoner', 'Translocationist', 'Time Elemental'];
+function keyCardScores(gs) {
+  const pgs = playerGames(gs, 'both'), adj = adjustedValues(gs, 'both'), tc = turnCredit(gs, 'both'), fx = fxTotals(gs, 'both');
+  const rows = [];
+  for (const d of S.cards.decks) {
+    const pool = pgs.filter(x => x.deck === d.name); if (!pool.length) continue;
+    for (const c of d.cards) {
+      const has = pool.filter(x => (x.g.summons[x.p] || []).includes(c.name)), t = tc.card[c.name] || { s: 0 }, f = fx[c.name] || new Array(9).fill(0), n = t.s || 1, w = withoutIt(c.name, pool);
+      rows.push({ name: c.name, deck: d.name, pieces: (c.pattern || []).join('').replace(/[^12X]/g, '').length, play: has.length / pool.length, early: pool.filter(x => earlyOf(x).has(c.name)).length / Math.max(1, has.length), s: t.s,
+        kv: (f[0] + 2 * f[1] + 3 * f[2]) / n, act: f[7] / n, placed: f[8] / n, upg: f[3] / n, conv: f[4] / n, taskTurn: t.s ? t.taskTurns / n : 0, wpa2: t.s ? 100 * t.wpa2 / n : 0, opp: t.oppD || 0, own: t.ownD || 0,
+        adj: adj[c.name] ? adj[c.name].v : 0, without: w.d == null ? 0 : 100 * w.d, wn: w.nNot });
+    }
+  }
+  const z = (k, sign = 1) => { const v = rows.map(r => r[k] || 0), m = avg(v), sd = Math.sqrt(avg(v.map(x => (x - m) ** 2))) || 1; rows.forEach(r => r['z_' + k] = sign * ((r[k] || 0) - m) / sd); };
+  [['play', 1], ['early', 1], ['pieces', -1], ['kv', 1], ['act', 1], ['placed', 1], ['upg', 1], ['conv', 1], ['taskTurn', 1], ['wpa2', 1], ['opp', -1], ['own', 1], ['adj', 1], ['without', -1]].forEach(([k, s]) => z(k, s));
+  for (const r of rows) {
+    r.ease = (r.z_play + r.z_early + r.z_pieces) / 3;
+    r.adds = Math.max(r.z_act, r.z_placed, r.z_upg, r.z_conv);
+    r.disrupt = (r.z_kv + r.z_opp) / 2;
+    r.payoff = (r.z_wpa2 + r.z_taskTurn + r.z_own) / 3;
+    r.wins = (r.z_adj + r.z_without) / 2;
+    r.key = .15 * r.ease + .2 * Math.max(r.adds, r.disrupt) + .35 * r.payoff + .3 * r.wins;
+  }
+  return rows;
+}
+function keyReasons(r) {
+  const out = [];
+  if (r.pieces <= 2) out.push(`${r.pieces}-piece pattern`);
+  if (r.early >= .33) out.push(`an early summon ${pp(r.early)} of the time`);
+  if (r.act >= .7) out.push(`${r.act.toFixed(1)} extra actions`);
+  if (r.placed >= .8) out.push(`places ${r.placed.toFixed(1)} pieces`);
+  if (r.upg >= .8) out.push(`${r.upg.toFixed(1)} upgrades`);
+  if (r.conv >= .5) out.push(`converts ${r.conv.toFixed(1)}`);
+  if (r.kv >= 2.5) out.push(`kill value ${r.kv.toFixed(1)}`);
+  if (r.taskTurn >= .45) out.push(`task claimed on ${pp(r.taskTurn)} of its turns`);
+  if (r.wpa2 >= 2) out.push(`${sgn(r.wpa2)} win chance over two turns`);
+  if (r.opp <= -.25) out.push(`opponent's reply ${sgn(r.opp, 2)} pts`);
+  if (r.own >= .3) out.push(`sets up your next turn (${sgn(r.own, 2)} pts)`);
+  if (r.adj >= 5) out.push(`card value ${sgn(r.adj)}`);
+  if (r.without <= -15 && r.wn >= 5) out.push(`${sgn(r.without, 0)} without it`);
+  return out;
+}
+function keyCardsByDeckSection(gs) {
+  const rows = keyCardScores(gs); if (!rows.length) return '';
+  const bar = (v, lab) => { const w = Math.max(0, Math.min(100, 50 + v * 25)); return `<div class="kbar" title="${lab}: ${v >= 0 ? '+' : ''}${v.toFixed(2)} (0 = average card)"><span class="small muted">${lab}</span><div class="bar"><i style="width:${w}%"></i></div></div>`; };
+  const decks = S.cards.decks.map(d => d.name).filter(d => rows.some(r => r.deck === d));
+  const blocks = decks.map(d => {
+    const rs = rows.filter(r => r.deck === d).sort((a, b) => b.key - a.key), top = rs.slice(0, 3), last = rs[rs.length - 1];
+    return `<div class="panel kdeck"><h3 style="margin-top:0">${deckTag(d)}</h3>${top.map((r, i) => `<div class="krow"><div><b>${i + 1}. ${cardSpan(r.name)}</b>${YOUR_KEY.includes(r.name) ? ' <span class="tag" title="on your own key-card list">your pick</span>' : ''}<div class="small">${keyReasons(r).join(' · ') || 'solid all round'}</div></div>
+      <div class="kbars">${bar(r.ease, 'easy')}${bar(Math.max(r.adds, r.disrupt), r.adds >= r.disrupt ? 'adds' : 'disrupts')}${bar(r.payoff, 'pays off')}${bar(r.wins, 'wins')}</div></div>`).join('')}
+      <p class="small muted" style="margin:6px 0 0">${rs.filter(r => YOUR_KEY.includes(r.name) && !top.includes(r)).map(r => `${cardSpan(r.name)} (your pick) is ${rs.indexOf(r) + 1}th of ${rs.length}.`).join(' ')} Lowest: ${cardSpan(last.name)}.</p></div>`;
+  }).join('');
+  return `<h2>Key cards by deck</h2>
+  <p>A combined score for every deck card, built from the same things that make a card feel key: it's <b>easy</b> to get out (small pattern, played often and early), it <b>adds</b> resources (actions, placed pieces, upgrades, conversions) or <b>disrupts</b> (removal, holding back the opponent's next turn), it <b>pays off</b> (two-turn win chance, task turns, setting up your next turn), and it <b>wins</b> (card value, and how much worse you do without it). Payoff and winning count most. The bars show each part against the average card; hover a bar for the number.</p>
+  <div class="grid g2">${blocks}</div>
+  <p class="small muted">The score ranks cards within the evidence we have: every part has wide ranges at this sample size, so the order of cards close together can change as games are added. Cards marked "your pick" are the ones you named as key.</p>`;
+}
+
 function pageAnalysis() {
   const allG = S.games.filter(g => PEOPLE.includes(g.winner));
   const gs = cleanGames(S.games.filter(g => g.type === 'bga' && g.summons && PEOPLE.includes(g.winner)));
@@ -969,6 +1028,8 @@ function pageAnalysis() {
   ${te.granted ? `<div class="panel"><h3 style="margin-top:0">${cardSpan('Time Elemental')}: the special case</h3><p>On its own turn it does almost nothing, but the extra turn it grants is worth a lot: on average ${(te.summons / te.granted).toFixed(1)} more summons and ${(te.pts / te.granted).toFixed(1)} task points, and about ${sgn(100 * (te.wpaOwn + te.wpaExtra) / te.granted)} points of win chance in total, several times a normal summon. Used as a last-turn closer after the end is triggered it has won only ${pct(te.closerWins, te.closer)} of ${te.closer} times, probably because it's often a desperate play by the player who is behind.</p></div>` : ''}
 
   ${perPlayerHTML}
+
+  ${keyCardsByDeckSection(gs)}
 
   ${keyCardsSection(gs)}
 
