@@ -312,7 +312,8 @@ function turnStates(g, tv) {
     const summons = (g.summons[p] || []).filter((_, i) => (g.summon_turn[p] || [])[i] === cnt[p]);
     const tasks = (g.tasks[p] || []).filter((_, i) => (g.task_turn[p] || [])[i] === cnt[p]);
     for (const k of tasks) task[p] += tv[k] || 0;
-    const lg = legs(t), score = { Alex: task.Alex + lg.Alex, Furf: task.Furf + lg.Furf };
+    const lg = legs(t), ex = g.score_seq && g.score_seq[t];
+    const score = ex ? { Alex: ex[0], Furf: ex[1] } : { Alex: task.Alex + lg.Alex, Furf: task.Furf + lg.Furf }; // exact BGA score when the import saved it
     out.push({ t: t + 1, p, extra, summons, tasks, leadBefore: prevLead, lead: score.Alex - score.Furf, score, task: { ...task }, legs: lg, afterTrigger: g.trigger_turn != null && t >= g.trigger_turn });
     prevLead = score.Alex - score.Furf;
   }
@@ -701,7 +702,7 @@ function endgameData(gs) {
     const st = turnStates(g, tv), O = other(T); if (!st[tt - 1]) continue;
     const at = st[tt - 1].score, fin = st[st.length - 1].score, seq = g.turn_seq;
     const normal = p => [...seq].filter(c => c === p[0]).length;
-    out.push({ g, T, O, reason: at[T] >= 9 ? 'points' : 'deck', lead: at[T] - at[O], at, fin, won: g.winner === T, played: g.ended_by === 'points', extra: g.ended_by === 'points' ? normal(T) > normal(O) : null });
+    out.push({ g, T, O, reason: g.trigger_reason || (at[T] >= 9 ? 'points' : 'deck'), lead: at[T] - at[O], at, fin, won: g.winner === T, played: g.ended_by === 'points', extra: g.ended_by === 'points' ? normal(T) > normal(O) : null });
   }
   return out;
 }
@@ -719,7 +720,7 @@ function endgameSection(gs) {
   const P = p => E.filter(x => x.T === p);
   const prow = (label, f) => `<tr><td>${label}</td>${PEOPLE.map(p => `<td class="num">${f(P(p), p)}</td>`).join('')}</tr>`;
   return `<h2>The endgame trigger</h2>
-  <p>The end comes when someone reaches 9 points or draws the last card of their deck. Then each player gets one more turn, with the triggering player going last, so if the first player triggers, they get one more turn than their opponent. ${E.length} cleaned BGA games had a trigger. The reason isn't in the log, so it's inferred: if the triggering player had 9+ points at that moment (tasks plus legends on the board) it was points, otherwise their deck ran out.</p>
+  <p>The end comes when someone reaches 9 points or draws the last card of their deck. Then each player gets one more turn, with the triggering player going last, so if the first player triggers, they get one more turn than their opponent. ${E.length} cleaned BGA games had a trigger. For games imported with BGA's full data (${E.filter(x => x.g.trigger_reason).length} so far) the reason is exact: whether the triggering player's deck was empty. For the rest it's inferred: if the triggering player had 9+ points at that moment (tasks plus legends on the board) it was points, otherwise their deck ran out.</p>
   <div class="grid g4">
     <div class="kpi"><div class="v">${pct(byDeck.length, E.length)}</div><div class="l">of endings come from a deck running out (${byDeck.length}); ${byPts.length} from reaching 9 points</div></div>
     <div class="kpi"><div class="v">${pct(all.w, all.n)}</div><div class="l">won by the player who triggers the end (${all.w}/${all.n})</div></div>
@@ -1223,7 +1224,8 @@ function buildFromBGA(raw) {
   const lines = raw.lines.map(l => [l[0], l[1], map(l[2]) || l[2] || '', l[3], l[4], l[5] ? 1 : 0, l[6]]);
   const kept = lines.filter(l => !l[5]);
   const deck = {}; for (const l of kept) if (l[3] === 'chose_deck' && PEOPLE.includes(l[2]) && !deck[l[2]]) deck[l[2]] = l[4];
-  const ex = deriveExtras(lines, { legends: S.cards.legends.map(c => c.name), people: PEOPLE, names: S.players, places: Object.fromEntries(allCards().filter(c => c.places).map(c => [c.name, c.places])) }); const summons = ex.summons;
+  const rawIds = Object.fromEntries((raw.info.players || []).filter(p => p.id).map(p => [p.id, S.players[p.name] || S.players[String(p.name).toLowerCase()] || p.name]));
+  const ex = deriveExtras(lines, { legends: S.cards.legends.map(c => c.name), people: PEOPLE, names: S.players, places: Object.fromEntries(allCards().filter(c => c.places).map(c => [c.name, c.places])), raw: raw.raw, ids: rawIds }); const summons = ex.summons;
   const te = kept.find(l => l[3] === 'summoned' && l[4] === 'Time Elemental');
   const trig = kept.find(l => /end of the game has been triggered/i.test(l[6]));
   const trigBy = trig ? (Object.entries(S.players).find(([k]) => trig[6].includes(k + ' will')) || [])[1] : null;
@@ -1233,8 +1235,8 @@ function buildFromBGA(raw) {
     duration_min: raw.info.duration_min ?? null, first: PEOPLE.find(p => +by[p].play_order === 1) || null, decks: { Alex: deck.Alex || null, Furf: deck.Furf || null },
     winner: winner || (+by.Alex.score > +by.Furf.score ? 'Alex' : 'Furf'), scores: { Alex: +by.Alex.score, Furf: +by.Furf.score },
     ended_by: raw.info.endgame_reason === 'normal_concede_end' ? 'concession' : 'points', trigger: trigBy || 'N/A',
-    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, trigger_turn: ex.trigger_turn, leg_seq: ex.leg_seq, fx: ex.fx, summon_fx: ex.summon_fx, ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
-  return { game, log: { table: String(raw.table), undo_checked: true, lines }, cards: raw.cards || [] };
+    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, trigger_turn: ex.trigger_turn, leg_seq: ex.leg_seq, fx: ex.fx, summon_fx: ex.summon_fx, ...(ex.exact ? { score_seq: ex.score_seq, deck_seq: ex.deck_seq, trigger_reason: ex.trigger_reason, exact: ex.exact } : {}), ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
+  return { game, log: { table: String(raw.table), undo_checked: true, lines }, cards: raw.cards || [], raw: raw.raw && raw.raw.length ? { table: String(raw.table), players: Object.fromEntries((raw.info.players || []).filter(p => p.id).map(p => [p.id, S.players[p.name] || S.players[String(p.name).toLowerCase()] || p.name])), moves: raw.raw } : null };
 }
 function pageImport() {
   const pending = S.games.filter(g => g.type === 'bga' && g.undo_checked === false).map(g => g.table);
@@ -1244,11 +1246,12 @@ function pageImport() {
   $('#app').innerHTML = `<h1>Import BGA games</h1>
   <div class="panel"><h3>1. One-time setup</h3>
     <p>Drag this to your bookmarks bar: <a class="tag" id="bmlink" href="${esc(bm)}" style="font-size:14px;padding:4px 10px">TK import</a> <span class="small muted" id="bmstat">preparing…</span></p>
-    <p class="small muted">If you added the bookmark before 1 December 2026, delete it and drag this one again: the old one tried to load the tool from this site, which BGA blocks. Re-drag it whenever the import tool is updated.</p>
+    <p class="small muted"><b>Last updated 1 December 2026, 9 pm</b> (now saves BGA's full data). If your bookmark is older than that, delete it and drag this one again. Re-drag it whenever the import tool is updated.</p>
     <p class="small muted">If dragging doesn't work: copy <button class="ghost" id="cbm" style="padding:2px 8px">this bookmark code</button>, make a new bookmark, and paste it as the URL.</p>
     <h3>2. After each game</h3>
     <p>Open the finished game on boardgamearena.com (the game review or table page, while logged in) and click <b>TK import</b>. It reads the full log, removes undone tries, and sends the game here. Then press <b>Save</b> below.</p>
     <p class="small muted">Click it on any other BGA page to import several games by table number. If nothing happens, BGA may be blocking bookmarklets: open the console there (F12), paste <button class="ghost" id="ccs" style="padding:2px 8px">the import script</button>, and press Enter.</p>
+    ${(() => { const missing = S.games.filter(g => g.type === 'bga' && g.undo_checked !== false && !g.exact).length; return missing ? `<p class="small"><b>${missing} games</b> were imported before the tool saved BGA's full data (exact scores, cards left in each deck, whose piece was destroyed, which tasks were on offer). Re-importing them fills that in: copy <button class="ghost" id="cfull" style="padding:2px 8px">their table numbers</button> and paste them into the import tool's box, after the games below.</p>` : ''; })()}
     ${pending.length ? `<p class="small"><b>${pending.length} older games</b> still need their undo check. Paste <button class="ghost" id="cpend" style="padding:2px 8px">their table numbers</button> into the import tool's box on BGA when the replay limit allows.</p>` : ''}
   </div>
   <div class="panel"><h3>Or paste an import</h3><textarea id="paste" rows="3" style="width:100%" placeholder="Paste the text the import tool copied, if it couldn't open this page"></textarea><button class="ghost" id="pp">Load pasted import</button></div>
@@ -1262,6 +1265,7 @@ function pageImport() {
   $('#cbm').onclick = () => copy(bm);
   $('#ccs').onclick = async () => copy(await fetch('bga-import.js?t=' + Date.now()).then(r => r.text()));
   const cp = $('#cpend'); if (cp) cp.onclick = () => copy(pending.join('\n'));
+  const cf = $('#cfull'); if (cf) cf.onclick = () => copy(S.games.filter(g => g.type === 'bga' && g.undo_checked !== false && !g.exact).sort((a, b) => b.n - a.n).map(g => g.table).join('\n'));
   $('#pp').onclick = () => { try { receiveImport(JSON.parse($('#paste').value)); } catch (e) { toast('That text is not a valid import.'); } };
   if (pendingImport) showImportPreview();
 }
@@ -1291,6 +1295,7 @@ function showImportPreview() {
         const i = data.games.findIndex(g => g.table === b.game.table);
         if (i >= 0) data.games[i] = { ...data.games[i], ...b.game, n: data.games[i].n }; else { data.games.push({ n: next++, ...b.game }); added.push(next - 1); }
         files[`data/logs/${b.game.table}.json`] = JSON.stringify(b.log);
+        if (b.raw) files[`data/raw/${b.game.table}.json`] = JSON.stringify(b.raw);
       }
       // fill in card effects we don't have yet, from BGA's own card text
       let filled = 0; const byName = new Map(); for (const d of cards.decks) for (const c of d.cards) byName.set(c.name, c); for (const c of cards.legends) byName.set(c.name, c);

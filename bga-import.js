@@ -43,7 +43,7 @@
     const formOpt = Object.values(d.options || {}).find(o => /form/i.test(o.name || ''));
     const form = formOpt && formOpt.values && formOpt.values[formOpt.value] ? formOpt.values[formOpt.value].name : null;
     return { form, endgame_reason: res.endgame_reason || '', duration_min: res.time_duration ? Math.round(res.time_duration / 60) : null,
-      players: list.map(p => ({ name: p.name, rank: +p.gamerank, score: +p.score, tiebreak: +p.score_aux, play_order: +p.playorder })) };
+      players: list.map(p => ({ id: String(p.player_id || p.id || ''), name: p.name, rank: +p.gamerank, score: +p.score, tiebreak: +p.score_aux, play_order: +p.playorder })) };
   }
   async function getLogs(id) {
     let j = await ajax(`/archive/archive/logs.html?table=${id}&translated=true`);
@@ -77,18 +77,31 @@
     if (o.task_name) set.add(strip(String(o.task_name)));
     for (const v of Array.isArray(o) ? o : Object.values(o)) if (v && typeof v === 'object') collectTasks(v, set, depth + 1);
   }
+  // Everything BGA logged, minus display-only noise, so later analysis can use data that has no log text
+  // (exact scores, piece counts and deck sizes, piece positions, whose piece was destroyed, cards in hand).
+  const SKIP_RAW = new Set(['updateReflexionTime', 'nextChunk', 'piecesDiffSpectator', 'simpleNode', 'simpleNote', 'resend']);
+  const DROP_KEYS = new Set(['i18n', 'orig', 'icon', 'chunk', 'used', 'player_name', 'clickable', 'log', 'preserve']);
+  function compact(o, depth = 0) {
+    if (o == null || typeof o !== 'object') return typeof o === 'string' && /</.test(o) ? strip(o) : o;
+    if (depth > 6) return null;
+    if (Array.isArray(o)) return o.map(v => compact(v, depth + 1));
+    const r = {}; for (const [k, v] of Object.entries(o)) { if (DROP_KEYS.has(k) || v === '' || v == null) continue; const c = compact(v, depth + 1); if (c !== null && !(typeof c === 'object' && !Array.isArray(c) && !Object.keys(c).length)) r[k] = c; }
+    return r;
+  }
   function analyse(packets, names) {
+    const rawSeen = new Set();
     const moves = new Map(), seen = new Set(), cards = new Map(); let line = 0, active = null;
     const addCard = c => { if (c && c.name && c.text && c.type && c.type !== 'Flare' && !cards.has(c.name)) cards.set(c.name, { name: c.name, deck: c.type, text: strip(c.text) }); };
     for (const p of packets) {
       const mid = +p.move_id;
-      if (!moves.has(mid)) moves.set(mid, { mid, lines: [], undo: 0, redo: 0, activeBefore: active, activeAfter: null, tasks: new Set(), undone: 0 });
+      if (!moves.has(mid)) moves.set(mid, { mid, time: +p.time || 0, lines: [], raw: [], undo: 0, redo: 0, activeBefore: active, activeAfter: null, tasks: new Set(), undone: 0 });
       const m = moves.get(mid);
       for (const n of p.data || []) {
         const a = n.args || {};
         if (n.type === 'takeBack') { if (a.type === 'undo') m.undo++; else if (a.type === 'redo') m.redo++; }
         if (n.type === 'gameStateChange' && a.active_player != null) active = String(a.active_player);
         collectTasks(a, m.tasks);
+        if (!(n.uid && rawSeen.has(n.uid)) && !SKIP_RAW.has(n.type)) { if (n.uid) rawSeen.add(n.uid); m.raw.push([n.type, /^\/player/.test(n.channel || p.channel || '') ? 'p' : 't', compact(n.type === 'gameStateChange' ? { name: a.name, active_player: a.active_player } : a)]); }
         if (a.card) addCard(a.card); if (Array.isArray(a.retrieve)) a.retrieve.forEach(addCard); if (Array.isArray(a.hand)) a.hand.forEach(addCard);
         if (n.log && !(n.uid && seen.has(n.uid))) {
           if (n.uid) seen.add(n.uid);
@@ -112,7 +125,8 @@
     const sorted = [...names].sort((a, b) => b.length - a.length);
     const lines = all.map(l => { const r = parseAction(l.text, sorted); return [l.mid, l.time, r.player, r.action, r.detail, l.undone ? 1 : 0, l.text]; });
     const tasksSeen = [...new Set([...moves.values()].filter(m => !m.undone).flatMap(m => [...m.tasks]))];
-    return { lines, cards: [...cards.values()], stats, tasksSeen };
+    const raw = [...moves.values()].sort((a, b) => a.mid - b.mid).filter(m => m.raw.length).map(m => [m.mid, m.time, m.undone ? 1 : 0, m.raw]);
+    return { lines, cards: [...cards.values()], stats, tasksSeen, raw };
   }
 
   // ---------- run ----------
@@ -123,7 +137,7 @@
       const info = await getInfo(id);
       const packets = await getLogs(id);
       const r = analyse(packets, info.players.map(p => p.name));
-      games.push({ table: id, info, lines: r.lines, cards: r.cards, tasks_seen: r.tasksSeen });
+      games.push({ table: id, info, lines: r.lines, cards: r.cards, tasks_seen: r.tasksSeen, raw: r.raw });
       say(`[${i + 1}/${ids.length}] ${id}: ${info.players.map(p => `${p.name} ${p.score}`).join(' vs ')}, ${r.lines.length} lines, ${r.stats.undos} undos`);
     } catch (e) {
       say(`[${i + 1}/${ids.length}] ${id}: ${e.message}`);

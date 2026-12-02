@@ -12,6 +12,7 @@ Live site: https://muisyle-svg.github.io/tash-kalar/
 | `data/games.json` | Every game: BGA, live and DraftKalar. `players` maps BGA usernames to names. |
 | `data/logs/<table>.json` | Full BGA move log per game. Each line is `[move, time, player, action, detail, undone, text]`; `undone = 1` marks tries that were taken back with BGA's undo button. |
 | `data/cards.json` | Decks, Legends, Flares and Tasks. Card effects missing here are filled in automatically from BGA's card text when a game using that card is imported. Add `"image": "<url>"` to a card to show your own picture. |
+| `data/raw/<table>.json` | Everything else BGA logged for that game (exact scores, piece counts and deck sizes, positions, whose piece was destroyed, tasks on offer), from imports since 1 Dec 2026 |
 | `bga-import.js` | The import tool that runs on boardgamearena.com |
 
 ## Adding games

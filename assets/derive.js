@@ -15,6 +15,11 @@
      first_legend  who summoned the first legend
      fx            {p: {card: [...FX_KEYS counts]}}: effects credited to the card whose summon (or warp / frozen effect) they
                    followed in the same turn. fx[p]._extra holds everything done during Time Elemental extra turns.
+   With opts.raw (BGA's full notification data, saved by imports from 1 Dec 2026) and opts.ids (BGA player id -> player):
+     score_seq     [[Alex, Furf] exact score after each turn], from BGA's score updates
+     deck_seq      [[Alex, Furf] cards left in each deck after each turn]
+     trigger_reason 'points' | 'deck' (deck if the triggering player's deck was empty when the end was triggered)
+     exact         which of these came from the raw data; legendary kills are then credited to the real owner
    Placed common pieces: the log can't tell an effect's placement from the normal "place a piece" action, so they are
    worked out from the turn's action budget (2 actions, 1 on the game's first turn, plus actions gained, minus actions
    lost to Everfrost Sentinel). Placements beyond what the remaining actions allow come from effects, and are credited to
@@ -22,6 +27,7 @@
 const FX_KEYS = ['common', 'heroic', 'legendary', 'upgrades', 'converts', 'downgrades', 'moves', 'actions', 'placed'];
 const FXN = FX_KEYS.length;
 function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
+  const optsIn = legendsOrOpts;
   const opts = Array.isArray(legendsOrOpts) ? { legends: legendsOrOpts, people: peopleArg, names: namesArg } : (legendsOrOpts || {});
   const people = opts.people || ['Alex', 'Furf'], names = opts.names || {}, places = opts.places || {};
   const isLegend = new Set(opts.legends || []);
@@ -30,6 +36,28 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
   const out = { turns: 0, turn_seq: '', trigger_turn: null, leg_seq: [], summons: {}, summon_turn: {}, summon_fx: {}, tasks: {}, task_turn: {}, flares: {}, first_legend: null, fx: {} };
   people.forEach(p => { out.summons[p] = []; out.summon_turn[p] = []; out.summon_fx[p] = []; out.tasks[p] = []; out.task_turn[p] = []; out.flares[p] = { upper: 0, lower: 0, both: 0, discarded: 0 }; out.fx[p] = {}; });
   const zero = () => new Array(FXN).fill(0);
+  // ---- raw notifications, by move ----
+  const ids = opts.ids || {}, rawMoves = (opts.raw || []).filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
+  let rawI = 0; const deckLeft = {}, score = {}; let sawScore = false, sawDeck = false, sawOwner = false;
+  const pendingLegKills = []; // owners of legendary pieces destroyed in the current move, from raw data
+  const pidOf = v => ids[String(v)] || null;
+  const scanRaw = (o, fn, d = 0) => { if (!o || typeof o !== 'object' || d > 4) return; fn(o); for (const v of Object.values(o)) if (v && typeof v === 'object') scanRaw(v, fn, d + 1); };
+  const takeRaw = mid => {
+    pendingLegKills.length = 0;
+    while (rawI < rawMoves.length && rawMoves[rawI][0] <= mid) {
+      const isCur = rawMoves[rawI][0] === mid;
+      for (const [type, , a] of rawMoves[rawI][3]) {
+        if (type === 'piecesDiff' && a) for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) { deckLeft[pidOf(m[1])] = +v; sawDeck = true; } }
+        if (/score/i.test(type) && a) {
+          const pl = pidOf(a.player_id); const sc = a.score ?? a.new_score ?? a.player_score;
+          if (pl && sc != null && !isNaN(+sc)) { score[pl] = +sc; sawScore = true; }
+          if (a.scores && typeof a.scores === 'object') for (const [k, v] of Object.entries(a.scores)) if (pidOf(k)) { score[pidOf(k)] = +(v && typeof v === 'object' ? v.score : v); sawScore = true; }
+        }
+        if (isCur) scanRaw(a, o => { if (o.color_destroyed != null && String(o.rank_destroyed) === '2' && pidOf(o.color_destroyed)) { pendingLegKills.push(pidOf(o.color_destroyed)); sawOwner = true; } });
+      }
+      rawI++;
+    }
+  };
   const onBoard = {}; people.forEach(p => onBoard[p] = 0);
   const lost = {}; people.forEach(p => lost[p] = 0); // actions lost on the player's next turn
   const oppOf = p => people.find(q => q !== p);
@@ -46,6 +74,8 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
   const endTurn = () => {
     if (!out.turns) return;
     out.leg_seq[out.turns - 1] = people.map(p => onBoard[p]);
+    if (sawScore) (out.score_seq = out.score_seq || [])[out.turns - 1] = people.map(p => score[p] ?? 0);
+    if (sawDeck) (out.deck_seq = out.deck_seq || [])[out.turns - 1] = people.map(p => deckLeft[p] ?? null);
     if (!T) return;
     // resolve common-piece placements for the turn that just ended
     const budget = Math.max(0, (out.turns === 1 ? 1 : 2) + T.gained - T.lostBudget);
@@ -67,14 +97,18 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
   };
   for (const l of kept) {
     const p = l[2], a = l[3], t = l[6] || '';
-    if (out.trigger_turn == null && /end of the game has been triggered/i.test(t)) out.trigger_turn = out.turns;
+    if (rawMoves.length && l[0] != null && (!takeRaw.last || l[0] !== takeRaw.last)) { takeRaw(+l[0]); takeRaw.last = l[0]; }
+    if (out.trigger_turn == null && /end of the game has been triggered/i.test(t)) {
+      out.trigger_turn = out.turns;
+      if (sawDeck && cur) out.trigger_reason = deckLeft[cur] === 0 ? 'deck' : 'points';
+    }
     { const m = t.match(/^(\S+)'s last upgrade counts as summoning a legend/); if (m && who(m[1])) onBoard[who(m[1])]++; }
     { const m = t.match(/put (\S+)'s legendary piece in stasis/); if (m && who(m[1])) onBoard[who(m[1])]--; }
     { const m = t.match(/released (\S+)'s legendary piece/); if (m && who(m[1])) onBoard[who(m[1])]++; }
     { const m = t.match(/players but (\S+) have 1 less action on their next turn/); if (m && who(m[1])) people.filter(q => q !== who(m[1])).forEach(q => lost[q]++); }
     if (people.includes(p)) {
       if (a === 'summoned' && isLegend.has(l[4])) onBoard[p]++;
-      if (/destroyed a legendary piece/.test(t)) { if (lastSummon === 'Storm Elemental') onBoard[p]--; else onBoard[oppOf(p)]--; }
+      if (/destroyed a legendary piece/.test(t)) { const owner = pendingLegKills.length ? pendingLegKills.shift() : null; if (owner) onBoard[owner]--; else if (lastSummon === 'Storm Elemental') onBoard[p]--; else onBoard[oppOf(p)]--; }
       if (a === 'summoned') lastSummon = l[4];
     }
     if (!people.includes(p) || a === 'chose_deck' || a === 'game_end' || a === 'other') continue;
@@ -107,6 +141,7 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
     else if (a === 'gained' && /action/.test(t)) { credit(p, 7); T.gained++; }
   }
   endTurn();
+  if (rawMoves.length) out.exact = { score: sawScore, deck: sawDeck, legend_owner: sawOwner };
   return out;
 }
 if (typeof module !== 'undefined') module.exports = { deriveExtras, FX_KEYS };
