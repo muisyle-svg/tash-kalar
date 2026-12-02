@@ -820,6 +820,58 @@ function keyCardsSection(gs) {
   <p class="small muted">The ranges on all of these are wide (each card has 25–75 summons). "Lift" here is per summon: win % minus expected for the games it was summoned in. These measures only see points scored within two turns; long-term positional value, like a broken formation that never recovers, still isn't captured.</p>`;
 }
 
+/* ---- cards that can destroy legends ---- */
+const LEGEND_KILLERS = ['Assassin', 'Champion', 'Time Mage', 'Legend Slayer', 'Kiskin Leafsplitter', 'Deathbringer', 'Glacier Giant', 'Hell Hound', 'Iris of Eternity', 'Gate of Oblivion'];
+function legendKillerSection(gs) {
+  const recs = summonRecords(gs); if (!recs.length) return '';
+  const L = legendSet(), adj = adjustedValues(gs, 'both'), pgs = playerGames(gs, 'both'), all = allCards();
+  const oppLegBefore = r => { const ls = r.g.leg_seq; if (!ls) return 0; const i = r.turn - 2; if (i < 0) return 0; return ls[i][r.p === 'Alex' ? 1 : 0]; };
+  const mean2 = avg(recs.map(r => r.wpa2));
+  const agg = a => ({ n: a.length, w2: a.length ? 100 * (avg(a.map(r => r.wpa2)) - mean2) : null, lift: a.length ? avg(a.map(r => r.win - r.exp)) : null });
+  // who kills legends overall
+  let byLegend = 0, byKiller = 0, byOther = 0;
+  for (const r of recs) { const k = r.fx ? r.fx[2] : 0; if (!k) continue; if (L.has(r.card)) byLegend += k; else if (LEGEND_KILLERS.includes(r.card)) byKiller += k; else byOther += k; }
+  const totalKills = byLegend + byKiller + byOther;
+  const legSummons = recs.filter(r => L.has(r.card)).length;
+  const stats = [];
+  const rows = LEGEND_KILLERS.filter(n => all.some(c => c.name === n)).map(name => {
+    const c = all.find(x => x.name === name), rs = recs.filter(r => r.card === name); if (!rs.length) return '';
+    const opp = rs.filter(r => oppLegBefore(r) > 0), kill = rs.filter(r => r.fx && r.fx[2] > 0), killT = opp.filter(r => r.fx && r.fx[2] > 0), missed = opp.filter(r => !(r.fx && r.fx[2] > 0));
+    const kills = sum(rs.map(r => r.fx ? r.fx[2] : 0)), K = agg(kill), M = agg(missed);
+    stats.push({ name, n: rs.length, opp: opp.length, rate: opp.length ? killT.length / opp.length : null, kills, K });
+    const pool = pgs.filter(x => x.deck === c.deck), w = withoutIt(name, pool);
+    return `<tr><td>${cardSpan(name)}</td><td>${deckTag(c.deck)}</td><td class="num">${rs.length}</td><td class="num">${opp.length} <span class="pm">${pct(opp.length, rs.length)}</span></td>
+      <td class="num">${kills}</td>${numCell(opp.length ? killT.length / opp.length : null, opp.length ? pct(killT.length, opp.length) : '–', opp.length < 5 ? 'muted' : '')}
+      ${numCell(K.w2, K.n ? sgn(K.w2) : '–', K.n < 5 ? 'muted' : K.w2 >= 3 ? 'up' : K.w2 <= -3 ? 'down' : '')}${numCell(K.lift, K.n ? sgn(100 * K.lift, 0) : '–', K.n < 5 ? 'muted' : '')}
+      ${numCell(M.lift, M.n ? sgn(100 * M.lift, 0) : '–', M.n < 5 ? 'muted' : '')}${adjCell(adj[name])}${withoutCell(w)}</tr>`;
+  }).join('');
+  // being on the receiving end
+  const lost = pgs.filter(x => x.g.leg_seq && x.g.leg_seq.some((v, i) => i > 0 && v[x.p === 'Alex' ? 0 : 1] < x.g.leg_seq[i - 1][x.p === 'Alex' ? 0 : 1]));
+  const hadLeg = pgs.filter(x => (x.g.summons[x.p] || []).some(c => L.has(c)));
+  const lostR = cardRow(lost.filter(x => hadLeg.includes(x))), keptR = cardRow(hadLeg.filter(x => !lost.includes(x)));
+  return `<h2>Legend killers</h2>
+  <p>Deck cards whose effect can destroy a legendary piece. A legend is worth a point while it stands and is often the piece a task or formation depends on, so taking one out is a swing. "Had a target" means the opponent had at least one legend on the board when the card was summoned; the kill rate is measured against those chances.</p>
+  <div class="grid g4">
+    <div class="kpi"><div class="v">${totalKills}</div><div class="l">legendary pieces destroyed in ${gs.length} games (${(totalKills / gs.length).toFixed(2)} a game)</div></div>
+    <div class="kpi"><div class="v">${pct(byKiller, totalKills)}</div><div class="l">of them by these deck cards; ${pct(byLegend, totalKills)} by other legends, ${pct(byOther, totalKills)} by combat moves and other effects</div></div>
+    <div class="kpi"><div class="v">${pp(lostR.wr)}</div><div class="l">win % when one of your legends was destroyed (expected ${pp(lostR.ew)}, ${lostR.n} games)</div></div>
+    <div class="kpi"><div class="v">${pp(keptR.wr)}</div><div class="l">win % when all your legends survived (expected ${pp(keptR.ew)}, ${keptR.n} games)</div></div>
+  </div>
+  <div class="tablewrap" style="margin-top:12px"><table class="sortable"><thead><tr><th data-help="Card">Card</th><th data-help="Deck">Deck</th><th class="num" data-help="Summons">Summons</th><th class="num" data-tip="summons when the opponent had a legend on the board">Had a target</th><th class="num" data-tip="legendary pieces this card destroyed">Legends killed</th><th class="num" data-tip="share of the summons with a target that killed a legend">Kill rate</th><th class="num" data-help="WPA 2 turns" data-tip="on the summons that killed a legend">WPA 2 turns (kill)</th><th class="num" data-help="Lift" data-tip="win % minus expected, games where it killed a legend">Lift (kill)</th><th class="num" data-help="Lift" data-tip="win % minus expected, when it had a target but didn't kill">Lift (had target, no kill)</th><th class="num" data-help="Adj. value">Adj. value</th><th class="num" data-help="Without it">Without it</th></tr></thead><tbody>${rows}</tbody></table></div>
+  ${(() => {
+    const ok = stats.filter(x => x.K.n >= 3), bySwing = [...ok].sort((a, b) => b.K.w2 - a.K.w2), reliable = stats.filter(x => x.opp >= 6 && x.rate != null).sort((a, b) => b.rate - a.rate);
+    const flaky = reliable.filter(x => x.rate < .5);
+    const kill2 = avg(ok.map(x => x.K.w2)) || 0;
+    return `<h3>What stands out</h3><ul class="luck">
+    <li><b>Most legends die to other legends.</b> Deck cards account for ${pct(byKiller, totalKills)} of legend kills; the rest mostly come from legends, led by ${(() => { const c = {}; for (const r of recs) if (L.has(r.card) && r.fx && r.fx[2]) c[r.card] = (c[r.card] || 0) + r.fx[2]; return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${cardSpan(k)} (${v})`).join(', '); })()}.</li>
+    <li><b>The reliable killers</b> almost always land the kill when a target is there: ${reliable.filter(x => x.rate >= .7).map(x => `${cardSpan(x.name)} (${pct(Math.round(x.rate * x.opp), x.opp)})`).join(', ')}. ${flaky.length ? `${flaky.map(x => cardSpan(x.name)).join(', ').replace(/, ([^,]*)$/, ' and $1')} ${flaky.length === 1 ? 'needs' : 'need'} the legend in a specific spot, so ${flaky.length === 1 ? 'it lands' : 'they land'} far less often.` : ''}</li>
+    <li><b>A kill swings the game, measured in-game:</b> summons that killed a legend average ${sgn(kill2)} in two-turn win chance against the average summon. The biggest swings come from ${bySwing.slice(0, 3).map(x => `${cardSpan(x.name)} (${sgn(x.K.w2)})`).join(', ')}.</li>
+    <li><b>But "Lift" looks bad, and that's expected.</b> You can only kill a legend when your opponent has one out, which usually means they're ahead, so games with a kill start from a worse position than the expected win % assumes. The two-turn figure, which starts from the position at the time, is the fairer read here.</li>
+    <li><b>Losing a legend isn't fatal:</b> players who lost one still won ${pp(lostR.wr)} (expected ${pp(lostR.ew)}), about the same as players whose legends all survived. Getting a legend out matters far more than keeping it.</li>
+    </ul>`; })()}
+  <p class="small muted">Legend kills come from the log ("destroyed a legendary piece") credited to the card whose effect it followed; whose legend it was isn't logged, so a few may be your own. Every figure here comes from a handful of kills per card: treat them as a first look.</p>`;
+}
+
 function pageAnalysis() {
   const allG = S.games.filter(g => PEOPLE.includes(g.winner));
   const gs = cleanGames(S.games.filter(g => g.type === 'bga' && g.summons && PEOPLE.includes(g.winner)));
@@ -919,6 +971,8 @@ function pageAnalysis() {
   ${perPlayerHTML}
 
   ${keyCardsSection(gs)}
+
+  ${legendKillerSection(gs)}
 
   ${flowSection(gs)}
 
