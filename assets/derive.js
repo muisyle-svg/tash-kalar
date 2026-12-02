@@ -17,8 +17,8 @@
      fx            {p: {card: [...FX_KEYS counts]}}: effects credited to the card whose summon (or warp / frozen effect) they
                    followed in the same turn. fx[p]._extra holds everything done during Time Elemental extra turns.
    With opts.raw (BGA's full notification data, saved by imports from 1 Dec 2026) and opts.ids (BGA player id -> player):
-     score_seq     [[Alex, Furf] exact score after each turn]: task points + legendary pieces on the rebuilt board (the rulebook's
-                   High Form score; matches BGA's own score in every undo snapshot)
+     score_seq     [[Alex, Furf] exact score after each turn]: task points + legendary pieces on the rebuilt board − 2 for an
+                   Etherweave pending being (the rulebook's High Form score; matches every BGA final score)
      deck_seq      [[Alex, Furf] cards left in each deck after each turn]
      trigger_reason 'points' | 'deck' (deck if the triggering player's deck was empty when the end was triggered)
      exact         which of these came from the raw data; legendary kills are then credited to the real owner
@@ -46,7 +46,18 @@ function rawBoardApply(board, type, a, pidOf) {
     case 'pieceFreed': if (at) board.set(at, { p: pidOf(a.player_freed) || pidOf(a.player_id), rank: +a.rank_freed || 0 }); break;
   }
 }
-/* High Form score (rulebook): points of claimed tasks + 1 per legendary piece the player has on the board. */
+/* Etherweave pending being (rulebook): a warp effect played from hand (not a copy) makes that card the player's pending
+   being until it is summoned, returned to hand (pendingMoved) or discarded. While pending it costs 2 points. BGA's running
+   score leaves the penalty out, but the final score and the end-of-turn trigger check include it. */
+function rawPendingApply(pend, type, a, pidOf) {
+  if (!a) return;
+  const p = pidOf(a.player_id);
+  if (type === 'warpPlayed' && p && !a.copy) pend[p] = a.being;
+  else if (type === 'cardPlayed' && p && pend[p] === a.being) pend[p] = null;
+  else if (type === 'pendingMoved' && p) pend[p] = null;
+  else if (type === 'discardCard' && a.card && typeof a.card === 'object' && a.card.name) { const q = pidOf(a.card.location_arg); if (q && pend[q] === a.card.name) pend[q] = null; }
+}
+/* High Form score (rulebook): points of claimed tasks + 1 per legendary piece the player has on the board, − 2 for a pending being. */
 function rawLegends(board, people) { const c = {}; for (const p of people) c[p] = 0; for (const pc of board.values()) if (pc.rank === 2 && c[pc.p] != null) c[pc.p]++; return c; }
 
 const FX_KEYS = ['common', 'heroic', 'legendary', 'upgrades', 'converts', 'downgrades', 'moves', 'actions', 'placed'];
@@ -63,7 +74,7 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
   const zero = () => new Array(FXN).fill(0);
   // ---- raw notifications, by move ----
   const ids = opts.ids || {}, rawMoves = (opts.raw || []).filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
-  let rawI = 0; const deckLeft = {}, taskPts = {}, board = new Map(); let sawScore = false, sawDeck = false, sawOwner = false;
+  let rawI = 0; const deckLeft = {}, taskPts = {}, board = new Map(), pending = {}; let sawScore = false, sawDeck = false, sawOwner = false;
   const pendingLegKills = [];
   const TYPEIDX = { Northern: 0, Southern: 1, Highland: 2, Sylvan: 3, Everfrost: 4, Nethervoid: 5, Etherweave: 6, Legends: 7 };
   const cardName = {}; // BGA card_id ("deck_typearg") -> name
@@ -80,7 +91,7 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
       for (const [type, , a] of rawMoves[rawI][3]) {
         if (type === 'piecesDiff' && a) for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) { deckLeft[pidOf(m[1])] = +v; sawDeck = true; } }
         // score = task points + 1 per legendary piece on the board (rebuilt board; matches BGA's own score in every undo snapshot)
-        rawBoardApply(board, type, a, pidOf);
+        rawBoardApply(board, type, a, pidOf); rawPendingApply(pending, type, a, pidOf);
         if (a && type === 'taskClaimed' && pidOf(a.player_id)) taskPts[pidOf(a.player_id)] = (taskPts[pidOf(a.player_id)] || 0) + (+a.points || 0);
         if (a && (type === 'cardPlayed' || type === 'piecePlayed')) sawScore = true;
         // ---- cards in hand ----
@@ -121,7 +132,7 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
     // With raw data the board is exact; otherwise legends are counted from the log text (approximate).
     const legs = sawScore ? rawLegends(board, people) : null;
     out.leg_seq[out.turns - 1] = people.map(p => legs ? legs[p] : onBoard[p]);
-    if (sawScore) (out.score_seq = out.score_seq || [])[out.turns - 1] = people.map(p => (taskPts[p] || 0) + legs[p]);
+    if (sawScore) (out.score_seq = out.score_seq || [])[out.turns - 1] = people.map(p => (taskPts[p] || 0) + legs[p] - (pending[p] ? 2 : 0));
     if (sawDeck) (out.deck_seq = out.deck_seq || [])[out.turns - 1] = people.map(p => deckLeft[p] ?? null);
     if (!T) return;
     // resolve common-piece placements for the turn that just ended

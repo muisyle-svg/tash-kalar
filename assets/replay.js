@@ -30,8 +30,8 @@ function rpFlare(name, holder, c) {
   return { upper: c[opp].up - c[holder].up >= f.heroic, lower: c[opp].n - c[holder].n >= f.total, f };
 }
 
-/* Score (rulebook, High Form): claimed task points + 1 per legendary piece on the board. */
-function rpScore(taskPts, board) { const s = {}; for (const p of PEOPLE) s[p] = taskPts[p] || 0; for (const pc of board.values()) if (pc.rank === 2 && s[pc.p] != null) s[pc.p]++; return s; }
+/* Score (rulebook, High Form): claimed task points + 1 per legendary piece on the board − 2 for an Etherweave pending being. */
+function rpScore(taskPts, board, pend) { const s = {}; for (const p of PEOPLE) s[p] = (taskPts[p] || 0) - (pend && pend[p] ? 2 : 0); for (const pc of board.values()) if (pc.rank === 2 && s[pc.p] != null) s[pc.p]++; return s; }
 
 function buildReplay(g, raw, log) {
   const ids = raw.players, people = PEOPLE, L = new Set(S.cards.legends.map(c => c.name));
@@ -49,10 +49,10 @@ function buildReplay(g, raw, log) {
   const colorP = {}, tally = { ok: 0, bad: 0, first: [] };
   /* What the actions in this turn belong to: null = the player's own actions (placement), or the summon / flare / warp / frozen effect being resolved.
      ctx.place says whether that effect can place pieces; ctx.done is set when its card is discarded (BGA discards it as the effect finishes). */
-  let ctx = null, ctxPlayer = null, possessed = null;
+  let ctx = null, ctxPlayer = null, possessed = null; const pending = {};
   const whose = (owner, actor, own = 'their') => !owner ? 'a' : owner === actor ? own : `${owner}'s`;
   const via = () => { if (!ctx) return ''; ctx.used = true; return ctx.label; };
-  const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: rpScore(score, board), tasks: [...tasks], nextTask, gateway });
+  const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: rpScore(score, board, pending), pending: { ...pending }, tasks: [...tasks], nextTask, gateway });
   const moves = raw.moves.filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
   for (const [mid, time, , ns] of moves) {
     const marks = [], desc = [], seen = {}; let endCtx = false, lastFlare = null;
@@ -60,6 +60,7 @@ function buildReplay(g, raw, log) {
       if (!a) continue;
       const p = pidOf(a.player_id), at = sq(a);
       if (p && p !== ctxPlayer) { ctx = null; possessed = null; ctxPlayer = p; }
+      const wasPending = p && pending[p]; rawPendingApply(pending, type, a, pidOf);
       const killed = (owner, rank, pc) => ` and destroyed ${whose(owner, p, 'their own')} ${pc && pc.being ? rpPiece(pc) : (RP_RANK[+rank] || '') + ' piece'}`.replace('  ', ' ');
       switch (type) {
         case 'piecePlayed': if (at) {
@@ -71,7 +72,7 @@ function buildReplay(g, raw, log) {
         case 'cardPlayed': {
           const before = at && board.get(at);
           const legend = L.has(a.being) || a.deck_id === '7';
-          let t = `summoned ${legend ? 'the legend ' : ''}${a.being} on ${rpSq(at)}`;
+          let t = `summoned ${wasPending === a.being ? 'their pending being ' : legend ? 'the legend ' : ''}${a.being} on ${rpSq(at)}`;
           if (a.color_destroyed || (before && before.p)) t += killed(pidOf(a.color_destroyed) || (before && before.p), before ? before.rank : a.rank_destroyed, before);
           if (possessed) { t += ` using ${possessed}'s pieces`; possessed = null; }
           desc.push([p, t, '']);
@@ -131,7 +132,7 @@ function buildReplay(g, raw, log) {
           break;
         }
         case 'warpPlayed':
-          desc.push([p, `${a.copy ? 'copied' : 'played'} ${a.being}'s warp effect: ${a.warptext || ''}`, a.copy && ctx ? ctx.label : '']);
+          desc.push([p, `${a.copy ? 'copied' : 'played'} ${a.being}'s warp effect: ${a.warptext || ''}${a.copy ? '' : ` (${a.being} is now pending: −2 points until summoned)`}`, a.copy && ctx ? ctx.label : '']);
           ctx = { kind: 'warp', label: `${a.being}'s warp`, place: /\bplace/i.test(a.warptext || ''), parent: ctx && ctx.kind === 'summon' ? ctx : null };
           break;
         case 'frozenPlayed':
@@ -173,7 +174,7 @@ function buildReplay(g, raw, log) {
       for (const l of lines) { const pl = l[2]; if (people.includes(pl) && l[3] !== 'chose_deck' && (pl !== cur || (l[3] === 'takes' && /extra turn/.test(l[6])))) { cur = pl; turn++; turnOf[pl]++; } }
       snap(mid, lines, marks, items);
     } else if ((marks.length || items.length) && steps.length) { // board change with no text: fold into the previous step
-      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board); s.marks.push(...marks); s.desc = s.desc.concat(items);
+      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board, pending); s.pending = { ...pending }; s.marks.push(...marks); s.desc = s.desc.concat(items);
     }
   }
   steps.descByMove = descByMove; steps.tally = tally;
@@ -229,6 +230,7 @@ function mountReplay(el, g, steps) {
     const cnt = rpCount(s.board), flareTag = (c, p) => { const e = rpFlare(c, p, cnt); if (!e) return `<span class="tag">${esc(c)}</span>`; const on = [e.upper && 'upper', e.lower && 'lower'].filter(Boolean); return `<span class="tag ${on.length ? 'leg' : ''}" title="Upper (${esc(e.f.heroic_effect)}) needs the opponent ${e.f.heroic}+ upgraded pieces ahead; lower (${esc(e.f.total_effect)}) needs them ${e.f.total}+ pieces ahead.">${esc(c)}${on.length ? ' · ' + on.join(' + ') + ' ready' : ''}</span>`; };
     const handHTML = p => `<div class="rphand"><b class="p-${p}">${p}</b> <span class="small muted">${s.deckLeft[p] != null ? s.deckLeft[p] + ' in deck' : ''}</span><div>${s.hand[p].map(c => /^Flare/.test(c) ? flareTag(c, p) : `<span class="tag ${S.cards.legends.some(l => l.name === c) ? 'leg' : ''}">${cardSpan(c)}</span>`).join(' ') || '<span class="small muted">empty</span>'}</div></div>`;
     $('#rpSide').innerHTML = `<div class="panel"><div class="rpscore">${PEOPLE.map(p => `<div><span class="p-${p}">${p}</span><b>${s.score[p] || 0}</b></div>`).join('')}</div>
+      ${PEOPLE.some(p => s.pending && s.pending[p]) ? `<p class="small muted" style="margin:6px 0 0">${PEOPLE.filter(p => s.pending[p]).map(p => `<span class="p-${p}">${p}</span>'s pending being ${cardSpan(s.pending[p])} costs 2 points`).join(' · ')}</p>` : ''}
       <p class="small muted" style="margin:6px 0 0">On the board: ${PEOPLE.map(p => `<span class="p-${p}">${p}</span> ${cnt[p].n} pieces (${cnt[p].up} upgraded)`).join(' · ')}</p>
       <p class="small" style="margin:6px 0 0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p></div>
       <div class="panel"><h4 style="margin:0 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.desc.map(it => `<li class="${x === s ? 'on' : ''}">${rpItemHTML(it)}</li>`).join('')).join('')}</ol></div>

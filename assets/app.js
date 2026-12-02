@@ -319,7 +319,7 @@ function wpModel(gs) {
 }
 // Walk a game turn by turn: who played, what they summoned and claimed, Alex's lead before/after.
 function turnStates(g, tv) {
-  // Score after each turn = task points (never lost) + 1 per legend on the board (lost if it leaves the board).
+  // Score after each turn = task points (never lost) + 1 per legendary piece on the board − 2 for an Etherweave pending being.
   const cnt = { Alex: 0, Furf: 0 }, task = { Alex: 0, Furf: 0 }, out = [];
   const seq = g.turn_seq || '', L = g.leg_seq || [];
   const legs = t => L[t] ? { Alex: L[t][0], Furf: L[t][1] } : { Alex: 0, Furf: 0 };
@@ -803,7 +803,7 @@ function endgameSection(gs) {
   <ul class="luck">
     <li><b>The final round.</b> After the trigger, the triggering player gains ${finT.toFixed(2)} points on average in the final round and the other player ${finO.toFixed(2)}: the player who didn't trigger gets slightly more out of the last round, probably because they know it's their final chance. The final round overturned the trigger-time leader in ${flipped} of ${played.length} played-out games.</li>
     <li><b>Triggering from behind.</b> In played-out games, the triggering player was behind at the moment of triggering ${trigBehind} times and still won ${trigBehindWon}: going last means a task claimed in your final turn can't be answered.</li>
-    <li><b>How the score is rebuilt.</b> Points are task points (never lost) plus 1 for each legendary piece on the board, as the rulebook defines the High Form score (a legendary piece made by an upgrade counts too, and one that is destroyed, downgraded or put into stasis stops counting; losing points can't undo a trigger, which is only checked at the end of a turn). For games with BGA's full data the board is rebuilt exactly, and this matches BGA's own score every time it can be checked; for older games the log doesn't say whose legendary piece was destroyed, so the site assumes the opponent's. Checked against final scores, the rebuilt score is exact for ${pct(E.filter(x => x.played).reduce((s, x) => s + PEOPLE.filter(p => x.g.scores && x.fin[p] === x.g.scores[p]).length, 0), 2 * E.filter(x => x.played).length)} of player-games and almost always within a point.</li>
+    <li><b>How the score is rebuilt.</b> Points are task points (never lost) plus 1 for each legendary piece on the board, minus 2 while an Etherweave player has a pending being (a warp effect played but its being not yet summoned), as the rulebooks define the High Form score (a legendary piece made by an upgrade counts too, and one that is destroyed, downgraded or put into stasis stops counting; losing points can't undo a trigger, which is only checked at the end of a turn). For games with BGA's full data the board is rebuilt exactly, and this matches every BGA final score; for older games the log doesn't say whose legendary piece was destroyed, so the site assumes the opponent's. Checked against final scores, the rebuilt score is exact for ${pct(E.filter(x => x.played).reduce((s, x) => s + PEOPLE.filter(p => x.g.scores && x.fin[p] === x.g.scores[p]).length, 0), 2 * E.filter(x => x.played).length)} of player-games and almost always within a point.</li>
   </ul>
   <table class="ptend"><thead><tr><th></th>${PEOPLE.map(p => `<th class="num p-${p}">${p}</th>`).join('')}</tr></thead><tbody>
     ${prow('Triggered the end', a => a.length)}
