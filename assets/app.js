@@ -358,7 +358,7 @@ const WAE_NOTE = `<b>Exp %</b>: how often that player usually wins with that dec
 const FX_NOTE = `Per summon. Effects are credited to the card whose summon (or warp / frozen effect) they followed in the same turn; destroyed pieces can be either colour, and placing common pieces isn't counted because it can't be told apart from the normal place action. <b>Kill value</b> counts common 1, heroic 2, legendary 3. <b>Task turn %</b>: summons made on a turn when that player claimed a task; <b>Task pts</b>: task points from those turns, split between the cards summoned that turn. <b>WPA</b>: win probability added: the change in that player's chance of winning over the turn (from the task-point lead and how late it is), split between the cards summoned that turn, in points of %, relative to the average summon (0 = average). <b>Time Elemental+</b> (legends) counts everything done in the extra turn it grants (pieces destroyed, upgrades, tasks, win probability) as if the Time Elemental had done it itself.`;
 
 function earlyOf(x) { const L = legendSet(); return new Set((x.g.summons[x.p] || []).slice(0, 3)); }
-/* "Without it": how much worse the player did in games with the same deck where the card was NOT summoned,
+/* "Without it": how the player did in games with the same deck where the card was NOT summoned,
    comparing only games of similar length (how many of their deck's other cards they got out) and measured
    against each game's expected win %, so deck strength, player and game length are all held level. */
 function withoutIt(name, pool) {
@@ -371,7 +371,7 @@ function withoutIt(name, pool) {
   let num = 0, den = 0, v = 0, nNot = 0;
   for (const [a, h] of Object.values(strata)) {
     nNot += a.length; if (!a.length || !h.length) continue;
-    const w = a.length * h.length / (a.length + h.length), d = avg(h) - avg(a);
+    const w = a.length * h.length / (a.length + h.length), d = avg(a) - avg(h); // negative = worse without it
     num += w * d; den += w; v += w * w * (.25 / a.length + .25 / h.length);
   }
   return den ? { d: num / den, ci: 1.96 * Math.sqrt(v) / den, nNot } : { d: null, ci: null, nNot };
@@ -402,7 +402,7 @@ function cardEffectRows(names, fx, tc, opts) {
       ${numCell(per(c.wpa), n ? sgn(100 * c.wpa / n) : '–', n >= 5 ? (c.wpa / n >= .02 ? 'up' : c.wpa / n <= -.02 ? 'down' : '') : 'muted')}</tr>`;
   });
 }
-const RESULT_COLS = (deckCols, byPlayer, noEarly) => [['Card'], ...(deckCols ? [['Deck'], ['Rank']] : []), ['Games', 'games it was summoned in', 1], ...(byPlayer ? PEOPLE.map(p => [p, `games ${p} summoned it in`, 1]) : []), ['Play rate', deckCols ? 'games summoned / games with this deck' : 'games summoned / all player-games', 1], ['Win %', 'win % in games where it was summoned', 1], ['Exp %', 'expected win %', 1], ['Lift', 'win % minus expected, points, ±95%', 1], ['+/− wins', 'wins above expectation', 1], ...(noEarly ? [] : [['Early', 'games where it was one of the first 3 summons', 1], ['Early lift', 'lift in those games', 1]]), ...(deckCols ? [['Without it', 'how much better the player did with the card than in similar-length games with the same deck without it; game count = games without it', 1]] : []), ['Adj. value', 'model-estimated effect on win %, points, ±95%', 1]];
+const RESULT_COLS = (deckCols, byPlayer, noEarly) => [['Card'], ...(deckCols ? [['Deck'], ['Rank']] : []), ['Games', 'games it was summoned in', 1], ...(byPlayer ? PEOPLE.map(p => [p, `games ${p} summoned it in`, 1]) : []), ['Play rate', deckCols ? 'games summoned / games with this deck' : 'games summoned / all player-games', 1], ['Win %', 'win % in games where it was summoned', 1], ['Exp %', 'expected win %', 1], ['Lift', 'win % minus expected, points, ±95%', 1], ['+/− wins', 'wins above expectation', 1], ...(noEarly ? [] : [['Early', 'games where it was one of the first 3 summons', 1], ['Early lift', 'lift in those games', 1]]), ...(deckCols ? [['Without it', 'change in win % in similar-length games with the same deck when the card was not summoned (negative = worse without it); game count = games without it', 1]] : []), ['Adj. value', 'model-estimated effect on win %, points, ±95%', 1]];
 const EFFECT_COLS = deckCols => [['Card'], ...(deckCols ? [['Deck'], ['Rank']] : []), ['Summons', '', 1], ['Destroyed', 'pieces destroyed per summon (hover for breakdown)', 1], ['Kill value', 'common 1, heroic 2, legendary 3, per summon', 1], ['Upgrades', 'per summon', 1], ['Moves', 'per summon', 1], ['Converts', 'per summon', 1], ['Downgrades', 'per summon', 1], ['+Actions', 'actions gained per summon', 1], ['Task turn %', 'summons on a turn the player claimed a task', 1], ['Task pts', 'task points per summon', 1], ['WPA', 'win probability added per summon, points', 1]];
 
 function creatureTable(gs, wh) {
