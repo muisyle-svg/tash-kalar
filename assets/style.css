@@ -156,3 +156,12 @@ main:has(.rpgrid){max-width:1700px}
 .artgrid.tasks{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
 .card .art{width:100%;margin:6px 0}
 .rpph svg{flex:none}
+.rptasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+/* Section navigation on the Stats and Analysis pages */
+nav.chapters{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 6px;position:sticky;top:54px;z-index:4;background:var(--bg,#f5f2ec);padding:8px 0;border-bottom:1px solid var(--line)}
+nav.chapters a{padding:6px 12px;border-radius:999px;background:#eee7da;color:var(--ink);text-decoration:none;font-size:14px}
+nav.chapters a.on{background:var(--ink,#1f2328);color:#fff}
+.chblurb{margin:4px 0 14px}
+.chnext{margin:28px 0 8px;text-align:right;font-size:15px}
+.chnext a{text-decoration:none;font-weight:600}
+@media(max-width:700px){nav.chapters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}nav.chapters a{flex:none}}

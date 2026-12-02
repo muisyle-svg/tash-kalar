@@ -272,6 +272,10 @@ function mountReplay(el, g, steps) {
       if (frozenOnly) return `<div class="rpcard" style="--c:var(--${fam(k.deck)},#999)"><h5>${esc(c)}<span>Frozen</span></h5><p>❄ ${esc((k.effect || '').split(/❄\s*Frozen:\s*/)[1] || k.effect || '')}</p></div>`;
       return `<div class="rpcard ${leg ? 'leg' : ''}" style="--c:var(--${fam(k.deck)},#999)"><h5>${esc(c)}<span>${leg ? 'Legend' : LEVEL[k.level] || ''}</span></h5>${patternHTML(k.pattern, 12)}<p>${esc(k.effect || '')}</p></div>`;
     };
+    // Tasks on offer: the task card itself (artwork), or its name, points and requirement.
+    const taskBox = t => { const k = S.cards.tasks.find(x => x.name === t);
+      if (artOn() && artTile(t)) return `<div class="cn rptask-art" data-card="${esc(t)}">${artHTML(t)}</div>`;
+      return `<div class="rpcard"><h5>${esc(t)}<span>${k ? `${k.value} pt${k.value === 1 ? '' : 's'}` : ''}</span></h5>${k ? `<p>${esc(k.task)}</p>` : ''}</div>`; };
     // Hands are shown beings first, then legends, then the flare.
     const handOrder = c => /^Flare/.test(c) ? 2 : S.cards.legends.some(l => l.name === c) ? 1 : 0;
     // One panel per player (Alex left, Furf right on wide screens): score, pieces, deck, pending being and hand.
@@ -284,7 +288,7 @@ function mountReplay(el, g, steps) {
     for (const p of PEOPLE) $('#rpP-' + p).innerHTML = playerHTML(p);
     $('#rpSide').innerHTML = `<div class="panel"><p class="small" style="margin:0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p>
       <h4 style="margin:8px 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.desc.map(it => `<li class="${x === s ? 'on' : ''}">${rpItemHTML(it)}</li>`).join('')).join('')}</ol></div>
-      <div class="panel"><h4 style="margin:0 0 6px">Tasks on offer</h4>${s.tasks.map(t => `<span class="tag">${cardSpan(t)}</span>`).join(' ')}${s.nextTask ? `<div class="small muted" style="margin-top:4px">Next: ${cardSpan(s.nextTask)}</div>` : ''}</div>`;
+      <div class="panel"><h4 style="margin:0 0 6px">Tasks on offer</h4><div class="rptasks" data-nocard>${s.tasks.map(t => taskBox(t)).join('')}</div>${s.nextTask ? `<div class="small muted" style="margin-top:6px">Next up: ${cardSpan(s.nextTask)}</div>` : ''}</div>`;
     const on = document.querySelector('.rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
   };
   const go = k => { i = Math.max(0, Math.min(steps.length - 1, k)); draw(); };

@@ -186,9 +186,13 @@ function pageStats() {
   const mxWho = store.get('tk-mx', 'both'); const mxPeople = PEOPLE.includes(mxWho) ? [mxWho] : PEOPLE;
   const M = {}; for (const g of gs) { if (!g.decks) continue; for (const p of mxPeople) { const a = fam(g.decks[p]), b = fam(g.decks[other(p)]); if (!a || !b) continue; const k = a + '|' + b; M[k] = M[k] || [0, 0]; M[k][1]++; if (g.winner === p) M[k][0]++; } }
   const mx = `<table class="matrix"><tr><th>Deck ↓ vs →</th>${DECKS.map(d => `<th>${deckTag(d)}</th>`).join('')}</tr>${DECKS.map(a => `<tr><th>${deckTag(a)}</th>${DECKS.map(b => { const v = M[a + '|' + b]; if (!v) return '<td class="muted">·</td>'; const x = v[0] / v[1]; return `<td style="background:rgba(${x < .5 ? '178,58,58' : '46,125,79'},${Math.abs(x - .5) * 1.4})" title="${v[0]} won of ${v[1]} games">${pct(v[0], v[1])}<div class="small muted">${v[0]}–${v[1] - v[0]}</div></td>`; }).join('')}</tr>`).join('')}</table>`;
-  $('#app').innerHTML = `
-  <div class="controls"><h1 style="margin:0;flex:1">Head-to-head stats</h1>${filterControl()}</div>
-  <div class="grid g4">
+  // Sections: one shown at a time (#/stats/<id>); the game filter at the top applies to all of them.
+  const sec = ['overview', 'creatures', 'legends', 'flares', 'tasks', 'undos'].includes(location.hash.split('/')[2]) ? location.hash.split('/')[2] : 'overview';
+  const SECS = [['overview', 'Overview'], ['creatures', 'Creatures'], ['legends', 'Legends'], ['flares', 'Flares'], ['tasks', 'Tasks'], ['undos', 'Undos']];
+  const cardHead = (title, more) => `<div class="controls" style="margin-top:6px"><h2 style="margin:0;flex:1">${title}</h2>${whoSelect('cw', cWho)}</div>
+  <p class="small muted">Card stats use BGA logs only.${(() => { const k = gs.filter(g => g.undo_checked === false).length; return k ? ` ${k} BGA game${k === 1 ? '' : 's'} still waiting for undo removal ${k === 1 ? 'is' : 'are'} left out of this section until re-imported (Import page).` : ''; })()}</p>${more ? `<p class="small muted">${more}</p>` : ''}`;
+  const body = {
+    overview: () => `  <div class="grid g4">
     <div class="kpi"><div class="v"><span class="p-Alex">${r.Alex}</span> – <span class="p-Furf">${r.Furf}</span></div><div class="l">Alex – Furf, ${n} games</div></div>
     <div class="kpi"><div class="v">${pct(firstWins, firstGames.length)}</div><div class="l">first player wins (${firstWins}/${firstGames.length})</div></div>
     <div class="kpi"><div class="v">${pct(trW, trG.length)}</div><div class="l">end-game triggerer wins (${trW}/${trG.length})</div></div>
@@ -209,19 +213,23 @@ function pageStats() {
   </div>
   <div class="controls" style="margin-top:22px"><h2 style="margin:0;flex:1">Deck matchups</h2><select id="mxw">${[['both', 'Both players'], ...PEOPLE.map(p => [p, p + "'s deck (rows)"])].map(([v, l]) => `<option value="${v}" ${v === mxWho ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
   <p class="small muted">Win % and W–L of the row deck against the column deck${PEOPLE.includes(mxWho) ? `, with ${esc(mxWho)} playing the row deck` : ', both players combined'}.</p><div class="tablewrap" style="max-height:none">${mx}</div>
-  ${undoStats(gs)}
-  <div class="controls" style="margin-top:26px"><h2 style="margin:0;flex:1">Cards, legends, flares and tasks</h2>${whoSelect('cw', cWho)}</div>
-  <p class="small muted">Card stats use BGA logs only.${(() => { const k = gs.filter(g => g.undo_checked === false).length; return k ? ` ${k} BGA game${k === 1 ? '' : 's'} still waiting for undo removal ${k === 1 ? 'is' : 'are'} left out of this section until re-imported (Import page).` : ''; })()}</p>
-  <h3>Creatures</h3>${creatureTable(cleanGames(gs), cWho)}
-  <h3>Legends</h3>${legendSection(cleanGames(gs), cWho)}
-  <h3>Flares</h3>${flareSection(cleanGames(gs), cWho)}
-  <h3>Tasks</h3>${taskSection(cleanGames(gs), cWho)}`;
+`,
+    creatures: () => cardHead('Creatures', 'See also <a href="#/analysis/cards">Analysis: card rankings</a> and <a href="#/analysis/key">key cards</a>.') + creatureTable(cleanGames(gs), cWho),
+    legends: () => cardHead('Legends', 'See also <a href="#/analysis/key">Analysis: key cards and legend killers</a>.') + legendSection(cleanGames(gs), cWho),
+    flares: () => cardHead('Flares') + flareSection(cleanGames(gs), cWho),
+    tasks: () => cardHead('Tasks') + taskSection(cleanGames(gs), cWho),
+    undos: () => undoStats(gs).replace('<h2 style="margin-top:26px">Undos</h2>', '<h2>Undos</h2>'),
+  }[sec];
+  $('#app').innerHTML = `
+  <div class="controls"><h1 style="margin:0;flex:1">Head-to-head stats</h1>${filterControl()}</div>
+  <nav class="chapters">${SECS.map(([id, t]) => `<a href="#/stats/${id}" class="${id === sec ? 'on' : ''}">${t}</a>`).join('')}</nav>
+  ${body()}`;
   bindSortable(); bindViewTabs(pageStats);
   $('#app').querySelectorAll('tr.click[data-n]').forEach(tr => tr.onclick = () => location.hash = '#/game/' + tr.dataset.n);
   [['#crd', 'tk-cdeck'], ['#crk', 'tk-crank']].forEach(([id, k]) => { const el = $(id); if (el) el.onchange = () => { store.set(k, el.value); pageStats(); }; });
-  $('#cw').onchange = e => { store.set('tk-cw', e.target.value); pageStats(); };
+  if ($('#cw')) $('#cw').onchange = e => { store.set('tk-cw', e.target.value); pageStats(); };
   bindFilter(pageStats);
-  $('#mxw').onchange = e => { store.set('tk-mx', e.target.value); pageStats(); };
+  if ($('#mxw')) $('#mxw').onchange = e => { store.set('tk-mx', e.target.value); pageStats(); };
 }
 function creatureStats(gs) {
   const st = {};
@@ -529,10 +537,12 @@ function flareIdTable(gs, wh) {
   const rows = F.map((f, i) => {
     const used = pg.filter(x => (x.g.flare_ids[x.p] || []).includes(i)), r = cardRow(used), n = sum(used.map(x => x.g.flare_ids[x.p].filter(v => v === i).length));
     const by = PEOPLE.map(p => sum(used.filter(x => x.p === p).map(x => x.g.flare_ids[p].filter(v => v === i).length)));
-    return `<tr><td data-v="${i}">#${i + 1}</td><td class="small" data-nocard>${f.heroic}: ${esc(f.heroic_effect)}</td><td class="small" data-nocard>${f.total}: ${esc(f.total_effect)}</td>${numCell(n)}${wh === 'both' ? by.map(v => numCell(v)).join('') : ''}${numCell(r.wr, pp(r.wr), r.n < 5 ? 'muted' : '')}${numCell(r.ew, pp(r.ew))}${liftCell(r)}</tr>`;
+    // which half was played each time (flare_parts lines up with flare_ids)
+    const half = { u: 0, l: 0, b: 0 }; for (const x of used) { const ids = x.g.flare_ids[x.p], pt = (x.g.flare_parts && x.g.flare_parts[x.p]) || []; ids.forEach((v, k) => { if (v === i && half[pt[k]] != null) half[pt[k]]++; }); }
+    return `<tr><td data-v="${i}" style="white-space:nowrap">Flare #${i + 1}</td><td class="small" data-nocard>${f.heroic}: ${esc(f.heroic_effect)}</td><td class="small" data-nocard>${f.total}: ${esc(f.total_effect)}</td>${numCell(n)}${numCell(half.u)}${numCell(half.l)}${numCell(half.b)}${wh === 'both' ? by.map(v => numCell(v)).join('') : ''}${numCell(r.wr, pp(r.wr), r.n < 5 ? 'muted' : '')}${numCell(r.ew, pp(r.ew))}${liftCell(r)}</tr>`;
   });
-  return `<p class="small muted" style="margin-top:14px">Which flare: from the ${pg.length / (wh === 'both' ? 2 : 1)} games imported with BGA's full data, which name each flare used. The number before each effect is how far behind you must be (upgraded pieces / all pieces).</p>` +
-    sortTable(rows, [['Flare'], ['Upper half'], ['Lower half'], ['Used', 'times used', 1], ...(wh === 'both' ? [['Alex', '', 1], ['Furf', '', 1]] : []), ['Win %', 'win % in games where it was used', 1], ['Exp %', '', 1], ['Lift', '', 1]]);
+  return `<h4 style="margin:18px 0 4px">Each flare</h4><p class="small muted">From the ${pg.length / (wh === 'both' ? 2 : 1)} games with BGA's full data. The number before each effect is how far ahead the opponent must be to use that half (upgraded pieces for the upper half, all pieces for the lower half). Hover a flare to see the card.</p>` +
+    sortTable(rows, [['Flare'], ['Upper half'], ['Lower half'], ['Used', 'times played', 1], ['Upper', 'played for the upper half only', 1], ['Lower', 'played for the lower half only', 1], ['Both', 'played for both halves', 1], ...(wh === 'both' ? [['Alex', 'times Alex played it', 1], ['Furf', 'times Furf played it', 1]] : []), ['Win %', 'win % in games where it was played', 1], ['Exp %', '', 1], ['Lift', '', 1]]);
 }
 
 function creatureTable(gs, wh) {
@@ -596,7 +606,7 @@ function flareSection(gs, wh) {
   });
   const buckets = [[0, '0'], [1, '1'], [2, '2'], [3, '3–4'], [5, '5+']];
   const brow = buckets.map(([lo, lab], i) => { const hi = i + 1 < buckets.length ? buckets[i + 1][0] : 1e9; const r = cardRow(pg.filter(x => used(x) >= lo && used(x) < hi)); return `<tr><td data-v="${lo}">${lab}</td>${numCell(r.n)}${numCell(r.wr, pp(r.wr))}${numCell(r.ew, pp(r.ew))}${liftCell(r)}${waeCell(r)}</tr>`; });
-  return `<p class="small muted">Flares are only playable when you're behind, so compare win % with Exp %. Older imports only record which half was used; games imported with BGA's full data also say which flare (table at the end).</p>
+  return `<p class="small muted">Flares can only be played from behind, so compare win % with Exp %. Every game records which half of the flare was played; games with BGA's full data also record which flare it was (see Each flare below).</p>
     ${sortTable(rows, [['Player'], ['Flares used', 'flare invocations', 1], ['Per game', '', 1], ['Upper', 'upper (upgraded-pieces) half only', 1], ['Lower', 'lower (all-pieces) half only', 1], ['Both', 'both halves', 1], ['Discarded', '', 1], ['Games used', 'share of games with at least one flare', 1], ['Win %', 'win % in games where they used a flare', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1]])}
     <p class="small muted" style="margin-top:12px">Win rate by how many flares the player used in the game:</p>
     <div style="max-width:680px">${sortTable(brow, [['Flares in game'], ['Games', '', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1]])}</div>${flareIdTable(gs, wh)}`;
@@ -633,8 +643,8 @@ function taskSection(gs, wh) {
   return `<div class="grid g4">${kp}
     <div class="kpi"><div class="v">${pct(moreW, more.length)}</div><div class="l">won by ${lead} claimed more task points (${moreW}/${more.length})</div></div>
     <div class="kpi"><div class="v">${pct(fcw, fc.length)}</div><div class="l">won by ${lead} claimed the first task (${fcw}/${fc.length})</div></div></div>
-    <p class="small muted">Three tasks are on offer at a time, drawn at random, and both players race for the same ones, so how often a task gets claimed mostly reflects how often it happened to come up. Read the per-claim columns instead: <b>Split A–F</b> (how the claims of that task divide between Alex and Furf, in %), win % / Lift when claimed, and <b>WPA</b> (average win probability added by the claim, in points of %). ${seenGames.length ? `<b>Came up</b> and <b>Taken when up</b> only cover the ${seenGames.length} games imported since the tool started recording which tasks were on offer, so they're a separate, smaller sample from the Claimed column (which covers all ${all.length} games).` : 'Which tasks were on offer isn\'t in the older logs; games imported from now on record it, and an "On offer" column will appear.'}</p>` +
-    sortTable(rows, [['Task'], ['Type'], ['Pts', 'points', 1], ['Claimed', 'times claimed', 1], ...(wh === 'both' ? [['Alex', '', 1], ['Furf', '', 1], ['Split A–F', 'share of the claims of this task taken by Alex – Furf, in %', 1]] : []), ...(seenGames.length ? [['Came up', `games it came up in, out of the ${seenGames.length} games where we know which tasks were on offer`, 1], ['Taken when up', 'of those games, how many it was claimed in', 1]] : []), ['Win %', 'win % of the claimer', 1], ['Exp %', '', 1], ['Lift', '', 1], ['WPA', 'win probability added per claim', 1]]) +
+    <p class="small muted">Three tasks are on offer at a time, drawn at random, and both players race for the same ones, so how often a task gets claimed mostly reflects how often it happened to come up. Read the per-claim columns instead: <b>Split A–F</b> (how the claims of that task divide between Alex and Furf, in %), win % / Lift when claimed, and <b>WPA</b> (average win probability added by the claim, in points of %). ${seenGames.length ? `<b>Came up</b> and <b>Taken when up</b> only cover the ${seenGames.length} games whose import recorded which tasks were on offer, a smaller sample than the Claimed column (all ${all.length} games).` : 'Which tasks were on offer isn\'t in the older logs.'}</p>` +
+    sortTable(rows, [['Task'], ['Type'], ['Pts', 'points', 1], ['Claimed', 'times claimed', 1], ...(wh === 'both' ? [['Alex', '', 1], ['Furf', '', 1], ['Split A–F', 'share of the claims of this task taken by Alex – Furf, in %', 1]] : []), ...(seenGames.length ? [['Came up', `games it came up in, out of the ${seenGames.length} games where the tasks on offer are known`, 1], ['Taken when up', 'of those games, how many it was claimed in', 1]] : []), ['Win %', 'win % of the claimer', 1], ['Exp %', '', 1], ['Lift', '', 1], ['WPA', 'win probability added per claim', 1]]) +
     `<div class="grid g2" style="margin-top:14px"><div><p class="small muted">Tasks claimed in a game (both players together):</p>${sortTable(dist, [['Tasks in game'], ['Games', '', 1], ['Share', '', 1], ['Ended on points', 'the rest were concessions', 1], ['Avg turns', '', 1]])}</div>
     <div><p class="small muted">Win rate by how many tasks the player claimed:</p>${sortTable(mine, [['Tasks claimed'], ['Games', '', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1]])}</div></div>`;
 }
@@ -773,7 +783,7 @@ function flowSection(gs) {
     <div class="kpi"><div class="v">${pct(R.comeback3, R.n)}</div><div class="l">of games won from 3 or more points down (${R.comeback5} from 5 or more)</div></div>
   </div>
   <div style="margin-top:14px">
-    <div><h3>The winner's lead, on average</h3><div class="panel">${svgFlow(deciles)}</div><p class="small">In games each of you won, how far ahead you were (in points) at each stage. A line that climbs early means wins built from the front; a late rise means wins that came together at the end.</p></div>
+    <div><h3>The winner's lead, on average</h3><div class="panel">${svgFlow(deciles)}</div><p class="small">In games each player won, how far ahead they were (in points) at each stage. A line that climbs early means wins built from the front; a late rise means wins that came together at the end.</p></div>
     <div><h3>How safe is a lead?</h3><div class="panel">${svgColumns(lw, { label: 'how far through the game' })}</div><p class="small">How often whoever is ahead at that point goes on to win (ties left out). Leads matter from early on and harden steadily; a lead of 4+ at halfway held ${R.bigHalfW} of ${R.bigHalfN} times.</p></div>
   </div>
   <ul class="luck">
@@ -795,7 +805,7 @@ function flowSection(gs) {
     ${row('Average deficit when conceding', (x, p) => concAvg(p) + ' <span class="pm">pts</span>')}
     ${row('Came back from 3+ down at the two-thirds mark (played-out games)', x => `${x.behindW} <span class="pm">of ${x.behindN}</span>`)}
   </tbody></table>
-  <p class="small muted">The overall patterns (first task, halfway leader, big leads) rest on 100+ games and are solid. The player-vs-player rows are each 10–40 games, so a handful of games either way would change them: read them as tendencies.</p>`;
+  <p class="small muted">The overall patterns (first task, halfway leader, big leads) rest on 100+ games. The player-vs-player rows rest on 10–40 games each, so a handful of games either way would change them.</p>`;
 }
 
 /* ---- the endgame trigger ----
@@ -827,7 +837,7 @@ function endgameSection(gs) {
   const P = p => E.filter(x => x.T === p);
   const prow = (label, f) => `<tr><td>${label}</td>${PEOPLE.map(p => `<td class="num">${f(P(p), p)}</td>`).join('')}</tr>`;
   return `<h2>The endgame trigger</h2>
-  <p>The end comes when someone reaches 9 points or draws the last card of their deck. Then each player gets one more turn, with the triggering player going last, so if the first player triggers, they get one more turn than their opponent. ${E.length} cleaned BGA games had a trigger. For games imported with BGA's full data (${E.filter(x => x.g.trigger_reason).length} so far) the reason is exact: whether the triggering player's deck was empty. For the rest it's inferred: if the triggering player had 9+ points at that moment (tasks plus legends on the board) it was points, otherwise their deck ran out.</p>
+  <p>The end comes when someone reaches 9 points or draws the last card of their deck. Then each player gets one more turn, with the triggering player going last, so if the first player triggers, they get one more turn than their opponent. ${E.length} cleaned BGA games had a trigger. For games imported with BGA's full data (${E.filter(x => x.g.trigger_reason).length} games) the reason is exact: whether the triggering player's deck was empty. For the rest it's inferred: if the triggering player had 9+ points at that moment (tasks plus legends on the board) it was points, otherwise their deck ran out.</p>
   <div class="grid g4">
     <div class="kpi"><div class="v">${pct(byDeck.length, E.length)}</div><div class="l">of endings come from a deck running out (${byDeck.length}); ${byPts.length} from reaching 9 points</div></div>
     <div class="kpi"><div class="v">${pct(all.w, all.n)}</div><div class="l">won by the player who triggers the end (${all.w}/${all.n})</div></div>
@@ -843,12 +853,12 @@ function endgameSection(gs) {
     <div><h3>Does the extra turn matter?</h3>${svgBars([
       bar('Extra turn', ex, 'var(--accent)', 'First player triggered, so got one more turn'),
       bar('Equal turns', noex, '#b9b3a7', 'Second player triggered, so turns were equal')], { W: 470 })}
-      <p class="small">Games played to the end only (${played.length}). When the first player triggers they get one more turn than their opponent; when the second player triggers, turns come out equal. ${Math.abs(rate(ex).w / Math.max(1, ex.length) - rate(noex).w / Math.max(1, noex.length)) < .08 ? 'So far the extra turn makes no clear difference: the triggering player wins about as often either way.' : rate(ex).w / Math.max(1, ex.length) > rate(noex).w / Math.max(1, noex.length) ? 'The extra turn looks like it helps.' : 'Oddly, the triggering player does a little worse with the extra turn, probably luck at this sample size.'}</p></div>
+      <p class="small">Games played to the end only (${played.length}). When the first player triggers they get one more turn than their opponent; when the second player triggers, turns come out equal. ${Math.abs(rate(ex).w / Math.max(1, ex.length) - rate(noex).w / Math.max(1, noex.length)) < .08 ? 'The extra turn makes no clear difference: the triggering player wins about as often either way.' : rate(ex).w / Math.max(1, ex.length) > rate(noex).w / Math.max(1, noex.length) ? 'The extra turn looks like it helps.' : 'The triggering player does a little worse with the extra turn, which is likely chance at this sample size.'}</p></div>
   </div>
   <ul class="luck">
     <li><b>The final round.</b> After the trigger, the triggering player gains ${finT.toFixed(2)} points on average in the final round and the other player ${finO.toFixed(2)}: the player who didn't trigger gets slightly more out of the last round, probably because they know it's their final chance. The final round overturned the trigger-time leader in ${flipped} of ${played.length} played-out games.</li>
     <li><b>Triggering from behind.</b> In played-out games, the triggering player was behind at the moment of triggering ${trigBehind} times and still won ${trigBehindWon}: going last means a task claimed in your final turn can't be answered.</li>
-    <li><b>How the score is rebuilt.</b> Points are task points (never lost) plus 1 for each legendary piece on the board, minus 2 while an Etherweave player has a pending being (a warp effect played but its being not yet summoned), as the rulebooks define the High Form score (a legendary piece made by an upgrade counts too, and one that is destroyed, downgraded or put into stasis stops counting; losing points can't undo a trigger, which is only checked at the end of a turn). For games with BGA's full data the board is rebuilt exactly, and this matches every BGA final score; for older games the log doesn't say whose legendary piece was destroyed, so the site assumes the opponent's. Checked against final scores, the rebuilt score is exact for ${pct(E.filter(x => x.played).reduce((s, x) => s + PEOPLE.filter(p => x.g.scores && x.fin[p] === x.g.scores[p]).length, 0), 2 * E.filter(x => x.played).length)} of player-games and almost always within a point.</li>
+    <li><b>How the score is rebuilt.</b> Points are task points (never lost) plus 1 for each legendary piece on the board, minus 2 while an Etherweave player has a pending being (a warp effect played but its being not yet summoned), as the rulebooks define the High Form score (a legendary piece made by an upgrade counts too, and one that is destroyed, downgraded or put into stasis stops counting; losing points can't undo a trigger, which is only checked at the end of a turn). For games with BGA's full data the board is rebuilt exactly, and this matches every BGA final score; for older games the log doesn't say whose legendary piece was destroyed, so it is assumed to be the opponent's. Checked against final scores, the rebuilt score is exact for ${pct(E.filter(x => x.played).reduce((s, x) => s + PEOPLE.filter(p => x.g.scores && x.fin[p] === x.g.scores[p]).length, 0), 2 * E.filter(x => x.played).length)} of player-games and almost always within a point.</li>
   </ul>
   <table class="ptend"><thead><tr><th></th>${PEOPLE.map(p => `<th class="num p-${p}">${p}</th>`).join('')}</tr></thead><tbody>
     ${prow('Triggered the end', a => a.length)}
@@ -909,15 +919,15 @@ function keyCardsSection(gs) {
   const oppTop = Object.entries(tc.card).filter(([k, r]) => k !== 'Time Elemental+' && r.oppN >= 15).sort((a, b) => a[1].oppD - b[1].oppD);
   const nm = list => list.map(([k]) => cardSpan(k)).join(', ');
   return `<h2>Key cards, measured by what they actually do</h2>
-  <p>Some cards feel decisive but don't stand out in the win-rate columns: they set things up for a later turn, put extra pieces on the board, or cripple the opponent's reply. Three newer measures try to catch that. <b>Placed</b> counts the pieces an effect puts down (worked out from each turn's action budget, since the log doesn't label them). <b>WPA 2 turns</b> follows the win chance from just before the card's turn to the end of the player's next turn, so the opponent's reply and the follow-up count. <b>Opp. next</b> is how many points the opponent scored on their reply compared with usual (negative = held back). Hover any header for more.</p>
+  <p>Some cards feel decisive but don't stand out in the win-rate columns: they set things up for a later turn, put extra pieces on the board, or cripple the opponent's reply. Three measures try to catch that. <b>Placed</b> counts the pieces an effect puts down (worked out from each turn's action budget, since the log doesn't label them). <b>WPA 2 turns</b> follows the win chance from just before the card's turn to the end of the player's next turn, so the opponent's reply and the follow-up count. <b>Opp. next</b> is how many points the opponent scored on their reply compared with usual (negative = held back). Hover any header for more.</p>
   <div class="tablewrap"><table class="sortable"><thead><tr><th data-help="Card">Card</th><th data-help="Deck">Deck</th><th>Per summon</th><th class="num" data-help="Adj. value">Adj. value</th><th class="num" data-tip="rank by Adj. value within its deck">Rank</th><th class="num" data-help="Without it">Without it</th><th class="num" data-help="WPA 2 turns">WPA 2 turns</th><th class="num" data-tip="rank by WPA 2 turns within its deck">Rank</th><th class="num" data-help="Opp. next">Opp. next</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
   <h3>What stands out</h3>
   <ul class="luck">
-    <li><b>${cardSpan('Everfrost Sentinel')} is the clearest case of hidden value.</b> On its own turn it looks below average (WPA ${sgn(100 * es2.wpa / es2.s)}), but over two turns it's ${sgn(100 * es2.wpa2 / es2.s)}, and the opponent's reply scores ${Math.abs(es2.oppD).toFixed(2)} points less than usual and brings out ${Math.abs(es2.oppSD).toFixed(2)} fewer beings: the biggest suppression of any card. Your "back breaker" description is borne out${esE && esL ? `, and timing matters: played later in the game it's worth ${sgn(esL.w2)} over two turns, against ${sgn(esE.w2)} early` : ''}.</li>
+    <li><b>${cardSpan('Everfrost Sentinel')} has the most hidden value.</b> On its own turn it looks below average (WPA ${sgn(100 * es2.wpa / es2.s)}), but over two turns it's ${sgn(100 * es2.wpa2 / es2.s)}, and the opponent's reply scores ${Math.abs(es2.oppD).toFixed(2)} points less than usual and brings out ${Math.abs(es2.oppSD).toFixed(2)} fewer beings: the biggest suppression of any card. It holds the opponent back more than any other card${esE && esL ? `, and timing matters: played later in the game it's worth ${sgn(esL.w2)} over two turns, against ${sgn(esE.w2)} early` : ''}.</li>
     <li><b>${cardSpan('Time Elemental')} stays the strongest card in the game</b> on every measure (${sgn(100 * te2.wpa2 / te2.s)} over two turns), even though opponents score more than usual on the turn after it, probably because it's often played in the scramble at the end.</li>
-    <li><b>${cardSpan('Summoner')} really does put pieces down</b> (${(fx['Summoner'][8] / sm0.s).toFixed(1)} per summon), but so far that doesn't turn into points within two turns (${sgn(100 * sm0.wpa2 / sm0.s)}). ${smE && smL ? `An early Summoner (one of the first 3 summons) actually looks ${smE.w2 < smL.w2 ? 'weaker' : 'stronger'} than a later one (${sgn(smE.w2)} against ${sgn(smL.w2)}), the opposite of how it feels, though with ${smE.n} early summons that's within luck.` : ''} ${sm2 && sm1 ? `Games where it placed both pieces went ${sm2.lift >= sm1.lift ? 'better' : 'worse'} than ones where it placed fewer (lift ${sgn(100 * sm2.lift, 0)} against ${sgn(100 * sm1.lift, 0)}).` : ''}</li>
+    <li><b>${cardSpan('Summoner')} really does put pieces down</b> (${(fx['Summoner'][8] / sm0.s).toFixed(1)} per summon), but that doesn't turn into points within two turns (${sgn(100 * sm0.wpa2 / sm0.s)}). ${smE && smL ? `An early Summoner (one of the first 3 summons) actually looks ${smE.w2 < smL.w2 ? 'weaker' : 'stronger'} than a later one (${sgn(smE.w2)} against ${sgn(smL.w2)}), though with ${smE.n} early summons that's within luck.` : ''} ${sm2 && sm1 ? `Games where it placed both pieces went ${sm2.lift >= sm1.lift ? 'better' : 'worse'} than ones where it placed fewer (lift ${sgn(100 * sm2.lift, 0)} against ${sgn(100 * sm1.lift, 0)}).` : ''}</li>
     <li><b>${cardSpan('Ritual Master')}</b> gets its 2 actions ${rmA ? pct(rmA.n, rm.length) : '–'} of the time. Those turns come out about average on their own, but over two turns it ranks near the top of Highland, so the extra actions do seem to feed the following turn. ${rmM && rmM.n >= 3 ? `The ${rmM.n} times it was used for the combat move instead are too few to read.` : ''}</li>
-    <li><b>${cardSpan('Forest Ancient')}</b> does exactly what you describe on the board (about ${((fx['Forest Ancient'][0] + fx['Forest Ancient'][1]) / fa.s).toFixed(1)} enemy pieces destroyed and ${(fx['Forest Ancient'][8] / fa.s).toFixed(1)} placed per summon) but its two-turn figure is below average (${sgn(100 * fa.wpa2 / fa.s)}). The value you feel (breaking up formations, staying flare-neutral) may simply not show up as points within two turns.</li>
+    <li><b>${cardSpan('Forest Ancient')}</b> does a lot on the board (about ${((fx['Forest Ancient'][0] + fx['Forest Ancient'][1]) / fa.s).toFixed(1)} enemy pieces destroyed and ${(fx['Forest Ancient'][8] / fa.s).toFixed(1)} placed per summon) but its two-turn figure is below average (${sgn(100 * fa.wpa2 / fa.s)}). Its value (breaking up formations, not handing the opponent a flare) may not show up as points within two turns.</li>
     <li><b>${cardSpan('Translocationist')} and ${cardSpan('Possessed Summoner')}</b> are mildly positive over two turns and set up your next turn better than most; ${cardSpan('Demon of Greed')} is not, despite its actions.</li>
     <li><b>Across all cards</b>, the best two-turn swings come from ${nm(top2.slice(0, 6))}: mostly legends and big removal. The cards that most suppress the opponent's reply are ${nm(oppTop.slice(0, 5))}.</li>
   </ul>
@@ -974,10 +984,10 @@ function legendKillerSection(gs) {
     <li><b>Most legends die to other legends.</b> Deck cards account for ${pct(byKiller, totalKills)} of legend kills; the rest mostly come from legends, led by ${(() => { const c = {}; for (const r of recs) if (L.has(r.card) && r.fx && r.fx[2]) c[r.card] = (c[r.card] || 0) + r.fx[2]; return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${cardSpan(k)} (${v})`).join(', '); })()}.</li>
     <li><b>The reliable killers</b> almost always land the kill when a target is there: ${reliable.filter(x => x.rate >= .7).map(x => `${cardSpan(x.name)} (${pct(Math.round(x.rate * x.opp), x.opp)})`).join(', ')}. ${flaky.length ? `${flaky.map(x => cardSpan(x.name)).join(', ').replace(/, ([^,]*)$/, ' and $1')} ${flaky.length === 1 ? 'needs' : 'need'} the legend in a specific spot, so ${flaky.length === 1 ? 'it lands' : 'they land'} far less often.` : ''}</li>
     <li><b>A kill swings the game, measured in-game:</b> summons that killed a legend average ${sgn(kill2)} in two-turn win chance against the average summon. The biggest swings come from ${bySwing.slice(0, 3).map(x => `${cardSpan(x.name)} (${sgn(x.K.w2)})`).join(', ')}.</li>
-    <li><b>But "Lift" looks bad, and that's expected.</b> You can only kill a legend when your opponent has one out, which usually means they're ahead, so games with a kill start from a worse position than the expected win % assumes. The two-turn figure, which starts from the position at the time, is the fairer read here.</li>
+    <li><b>Lift looks bad here, as expected.</b> You can only kill a legend when your opponent has one out, which usually means they're ahead, so games with a kill start from a worse position than the expected win % assumes. The two-turn figure, which starts from the position at the time, is the fairer read here.</li>
     <li><b>Losing a legend isn't fatal:</b> players who lost one still won ${pp(lostR.wr)} (expected ${pp(lostR.ew)}), about the same as players whose legends all survived. Getting a legend out matters far more than keeping it.</li>
     </ul>`; })()}
-  <p class="small muted">Legend kills come from the log ("destroyed a legendary piece") credited to the card whose effect it followed; whose legend it was isn't logged, so a few may be your own. Every figure here comes from a handful of kills per card: treat them as a first look.</p>`;
+  <p class="small muted">Legend kills come from the log ("destroyed a legendary piece") credited to the card whose effect it followed; whose legend it was isn't logged, so a few may be your own. Each figure rests on a handful of kills per card.</p>`;
 }
 
 /* ---- key cards by deck: a combined score built from the qualities that make a card "key" ---- */
@@ -1029,14 +1039,14 @@ function keyCardsByDeckSection(gs) {
   const decks = S.cards.decks.map(d => d.name).filter(d => rows.some(r => r.deck === d));
   const blocks = decks.map(d => {
     const rs = rows.filter(r => r.deck === d).sort((a, b) => b.key - a.key), top = rs.slice(0, 3), last = rs[rs.length - 1];
-    return `<div class="panel kdeck"><h3 style="margin-top:0">${deckTag(d)}</h3>${top.map((r, i) => `<div class="krow"><div><b>${i + 1}. ${cardSpan(r.name)}</b>${YOUR_KEY.includes(r.name) ? ' <span class="tag" title="on your own key-card list">your pick</span>' : ''}<div class="small">${keyReasons(r).join(' · ') || 'solid all round'}</div></div>
+    return `<div class="panel kdeck"><h3 style="margin-top:0">${deckTag(d)}</h3>${top.map((r, i) => `<div class="krow"><div><b>${i + 1}. ${cardSpan(r.name)}</b>${YOUR_KEY.includes(r.name) ? ' <span class="tag" title="one of the cards Alex and Furf consider key">key card</span>' : ''}<div class="small">${keyReasons(r).join(' · ') || 'solid all round'}</div></div>
       <div class="kbars">${bar(r.ease, 'easy')}${bar(Math.max(r.adds, r.disrupt), r.adds >= r.disrupt ? 'adds' : 'disrupts')}${bar(r.payoff, 'pays off')}${bar(r.wins, 'wins')}</div></div>`).join('')}
-      <p class="small muted" style="margin:6px 0 0">${rs.filter(r => YOUR_KEY.includes(r.name) && !top.includes(r)).map(r => `${cardSpan(r.name)} (your pick) is ${rs.indexOf(r) + 1}th of ${rs.length}.`).join(' ')} Lowest: ${cardSpan(last.name)}.</p></div>`;
+      <p class="small muted" style="margin:6px 0 0">${rs.filter(r => YOUR_KEY.includes(r.name) && !top.includes(r)).map(r => `${cardSpan(r.name)} (key card) ranks ${rs.indexOf(r) + 1} of ${rs.length}.`).join(' ')} Lowest: ${cardSpan(last.name)}.</p></div>`;
   }).join('');
   return `<h2>Key cards by deck</h2>
-  <p>A combined score for every deck card, built from the same things that make a card feel key: it's <b>easy</b> to get out (small pattern, played often and early), it <b>adds</b> resources (actions, placed pieces, upgrades, conversions) or <b>disrupts</b> (removal, holding back the opponent's next turn), it <b>pays off</b> (two-turn win chance, task turns, setting up your next turn), and it <b>wins</b> (card value, and how much worse you do without it). Payoff and winning count most. The bars show each part against the average card; hover a bar for the number.</p>
+  <p>A combined score for every deck card, built from what makes a card key: it's <b>easy</b> to get out (small pattern, played often and early), it <b>adds</b> resources (actions, placed pieces, upgrades, conversions) or <b>disrupts</b> (removal, holding back the opponent's next turn), it <b>pays off</b> (two-turn win chance, task turns, setting up your next turn), and it <b>wins</b> (card value, and how much worse you do without it). Payoff and winning count most. The bars show each part against the average card; hover a bar for the number.</p>
   <div class="grid g2">${blocks}</div>
-  <p class="small muted">The score ranks cards within the evidence we have: every part has wide ranges at this sample size, so the order of cards close together can change as games are added. Cards marked "your pick" are the ones you named as key.</p>`;
+  <p class="small muted">Every part of the score has wide ranges at this sample size, so cards close together can swap places as games are added. Cards tagged "key card" are the ones Alex and Furf consider key.</p>`;
 }
 
 function handSection(gs) {
@@ -1065,7 +1075,7 @@ function handSection(gs) {
     const nd = stratDiff(pool, x => inst(x).length > 0), sd = stratDiff(drawn, x => inst(x).some(h => h[3] === 'p')), op = stratDiff(pool, x => inst(x).some(h => h[1] === 0));
     return `<tr><td>${cardSpan(n)}</td><td>${deckTag(c.deck)}</td>${diffCell(nd, 'nF', 'g', true)}${numCell(drawn.length ? drawn.filter(x => !inst(x).some(h => h[3] === 'p')).length / drawn.length : null, drawn.length ? pct(drawn.filter(x => !inst(x).some(h => h[3] === 'p')).length, drawn.length) : '–')}${diffCell(sd, 'nF', 'g', true)}${diffCell(op, 'nT')}</tr>`; }).join('');
   return `<h2>Draws and hands</h2>
-  <p>Games imported with BGA's full data (${G.length} so far) record every card each player drew, when, and what happened to it, so the site can now separate <i>never drawing</i> a card (pure luck) from <i>drawing it and not getting it out</i>.</p>
+  <p>Games imported with BGA's full data (${G.length} so far) record every card each player drew, when, and what happened to it, which separates <i>never drawing</i> a card (pure luck) from <i>drawing it and not getting it out</i>.</p>
   <div class="grid g4">
     <div class="kpi"><div class="v">${dDrawn.toFixed(1)}</div><div class="l">of your 18 deck cards drawn in a typical game; ${dPlayed.toFixed(1)} played, ${dStuck.toFixed(1)} still in hand at the end</div></div>
     <div class="kpi"><div class="v">${lDrawn.toFixed(1)}</div><div class="l">legends drawn per game, of which ${lPlayed.toFixed(1)} summoned (${pct(Math.round(lPlayed * 100), Math.round(lDrawn * 100))})</div></div>
@@ -1081,10 +1091,10 @@ function handSection(gs) {
     <li><b>Cards most often stuck in hand</b> (drawn but never played): ${cardStuck.slice(0, 6).map(o => `${cardSpan(o.c.name)} (${pp(o.r)})`).join(', ')}. Least often: ${cardStuck.slice(-4).reverse().map(o => `${cardSpan(o.c.name)} (${pp(o.r)})`).join(', ')}.</li>
     <li><b>What gets exchanged away</b> most: ${topThrown.map(([k, v]) => `${cardSpan(k)} (${v})`).join(', ')}.</li>
   </ul>
-  <h3>Your key cards: missing vs stuck</h3>
-  <p class="small">The question from earlier: does it hurt because you never drew the card, or because you drew it and couldn't get it out? Negative = worse; the number after each range is how many games it rests on.</p>
+  <h3>Key cards: missing vs stuck</h3>
+  <p class="small">Does it cost more to never draw a key card, or to draw it and not get it out? Negative = worse; the number after each range is how many games it rests on.</p>
   <div class="tablewrap"><table class="sortable"><thead><tr><th data-help="Card">Card</th><th data-help="Deck">Deck</th><th class="num" data-help="Not drawn">Not drawn</th><th class="num" data-help="Stuck">Stuck</th><th class="num" data-help="Stuck lift">Stuck lift</th><th class="num" data-help="Opening lift">Opening lift</th></tr></thead><tbody>${keyRows}</tbody></table></div>
-  <p class="small muted">Per-card versions of all of these are on the Stats page, in the new "Draws &amp; hand" view of the Creatures and Legends tables. Which flare was used is now in the Flares section there too.</p>`;
+  <p class="small muted">Per-card versions are on the Stats page, in the "Draws &amp; hand" view of the <a href="#/stats/creatures">Creatures</a> and <a href="#/stats/legends">Legends</a> tables.</p>`;
 }
 
 function undoSection(gs) {
@@ -1116,7 +1126,7 @@ function undoSection(gs) {
     <div>${svgColumns(tert, { label: "each player's games, split by how much they undid (per turn)", W: 470 })}</div>
     <div><ul class="luck">
       <li><b>${trend <= -.05 ? 'Heavy-undo games go worse.' : trend >= .05 ? 'Heavy-undo games go better.' : 'Undoing more or less makes little difference.'}</b> Splitting each player's own games into thirds by undo rate, win % against expected goes from ${sgn(100 * (tert[0].r.wr - tert[0].r.ew), 0)} (fewest) to ${sgn(100 * (tert[2].r.wr - tert[2].r.ew), 0)} (most).</li>
-      <li><b>Cause or effect?</b> Hard to say. Being behind barely changes how much players undo (${r2(st.behind)} a turn when behind, ${r2(st.ahead)} when ahead); the big driver is the stage of the game (${stage.map(r2).join(' → ')} per turn across the early, middle and late game) as boards fill up and turns get bigger. So heavy-undo games are partly long, tangled games, and that isn't the same as undoing causing losses.</li>
+      <li><b>Cause or effect?</b> Unclear. Being behind barely changes how much players undo (${r2(st.behind)} a turn when behind, ${r2(st.ahead)} when ahead); the big driver is the stage of the game (${stage.map(r2).join(' → ')} per turn across the early, middle and late game) as boards fill up and turns get bigger. So heavy-undo games are partly long, tangled games, and that isn't the same as undoing causing losses.</li>
       <li><b>Style:</b> ${per[0].perTurn > per[1].perTurn ? per[0].p : per[1].p} undoes about ${(Math.max(per[0].perTurn, per[1].perTurn) / Math.min(per[0].perTurn, per[1].perTurn)).toFixed(1)}× as often as ${per[0].perTurn > per[1].perTurn ? per[1].p : per[0].p} per turn, a difference in habit; the thirds above are split within each player's own games, so it doesn't explain the trend.</li>
     </ul></div>
   </div>`;
@@ -1170,17 +1180,17 @@ function pageAnalysis() {
   });
   const diff = cards.map(c => { const A = perP[0].by[c.name], F = perP[1].by[c.name]; if (!A || !F) return null; return { name: c.name, deck: c.deck, d: A.a.v - F.a.v, ci: Math.sqrt(A.a.ci ** 2 + F.a.ci ** 2), A, F }; }).filter(Boolean).sort((x, y) => y.d - x.d);
   const pRow = c => `<tr><td>${cardSpan(c.name)}</td><td>${c.deck === 'Legends' ? '<span class="tag">Legend</span>' : deckTag(c.deck)}</td><td class="num">${c.r.n}</td><td class="num">${pp(c.r.wr)} <span class="pm">exp ${pp(c.r.ew)}</span></td><td class="num ${c.a.v - c.a.ci > 0 ? 'up' : c.a.v + c.a.ci < 0 ? 'down' : ''}">${sgn(c.a.v)} ${pm(c.a.ci.toFixed(0))}</td></tr>`;
-  const pTable = (p, list) => `<table class="sortable"><thead><tr><th data-help="Card">Card</th><th data-help="Deck">Deck</th><th class="num" data-help="Games" data-tip="${p}'s games with it">Games</th><th class="num" data-help="Win %" data-tip="${p}'s win % with it, and expected">Win %</th><th class="num" data-help="Adj. value" data-tip="for ${p} only">Adj. value</th></tr></thead><tbody>${list.map(pRow).join('')}</tbody></table>`;
+  const pTable = (p, list) => `<div class="tablewrap" style="max-height:none"><table class="sortable"><thead><tr><th data-help="Card">Card</th><th data-help="Deck">Deck</th><th class="num" data-help="Games" data-tip="${p}'s games with it">Games</th><th class="num" data-help="Win %" data-tip="${p}'s win % with it, and expected">Win %</th><th class="num" data-help="Adj. value" data-tip="for ${p} only">Adj. value</th></tr></thead><tbody>${list.map(pRow).join('')}</tbody></table></div>`;
   const perPlayerHTML = `<h2>Which cards work for whom</h2>
-  <p>The same model run separately for each of you, so it asks "when <i>Alex</i> plays this card, does <i>Alex</i> win more?" and likewise for Furf. Each of you has only ${gs.length} games of data, so these ranges are wider again (about ±${Math.round(avg(perP[0].rows.map(c => c.a.ci)))}); read them as tendencies in how each of you plays.</p>
+  <p>The same model run separately for each player, so it asks "when <i>Alex</i> plays this card, does <i>Alex</i> win more?" and likewise for Furf. Each player has only ${gs.length} games of data, so these ranges are wider (about ±${Math.round(avg(perP[0].rows.map(c => c.a.ci)))}); read them as tendencies in how each plays.</p>
   <div class="grid g2">${perP.map(({ p, rows }) => `<div><h3 class="p-${p}">${p}: works best</h3>${pTable(p, rows.slice(0, 8))}<h3 class="p-${p}">${p}: works worst</h3>${pTable(p, rows.slice(-5).reverse())}</div>`).join('')}</div>
-  <h3>Where you two differ most</h3>
-  <p>Cards that one of you gets clearly more out of than the other (difference in Adj. value). A big gap can mean a different way of using the card, or just luck: even the largest gaps here come with ranges of about ±${Math.round(avg(diff.map(x => x.ci)))}.</p>
+  <h3>Where Alex and Furf differ most</h3>
+  <p>Cards one player gets clearly more out of than the other (difference in Adj. value). A big gap can mean a different way of using the card, or just luck: even the largest gaps here come with ranges of about ±${Math.round(avg(diff.map(x => x.ci)))}.</p>
   <div class="grid g2">
     <div><p class="small muted">Better for Alex than for Furf:</p><table><tbody>${diff.slice(0, 6).map(x => `<tr><td>${cardSpan(x.name)}</td><td class="num">${sgn(x.d)} <span class="pm">Alex ${sgn(x.A.a.v)} vs Furf ${sgn(x.F.a.v)}</span></td></tr>`).join('')}</tbody></table></div>
     <div><p class="small muted">Better for Furf than for Alex:</p><table><tbody>${diff.slice(-6).reverse().map(x => `<tr><td>${cardSpan(x.name)}</td><td class="num">${sgn(-x.d)} <span class="pm">Furf ${sgn(x.F.a.v)} vs Alex ${sgn(x.A.a.v)}</span></td></tr>`).join('')}</tbody></table></div>
   </div>
-  <p class="small muted">Only cards each of you has played in at least 5 games are compared. The Stats page shows the full per-player tables: pick a player in the "Both players" box.</p>
+  <p class="small muted">Only cards each player has played in at least 5 games are compared. For full per-player tables, pick a player in the "Both players" box on the <a href="#/stats/creatures">Stats page</a>.</p>
   <h3>Every card, Alex vs Furf</h3>
   <div class="controls" style="margin:6px 0"><span class="small muted" style="flex:1">Right of the centre line: the card does more for Alex than for Furf. Left: more for Furf. The grey bar is the 95% range; names in bold are clear of the centre line. Hover a row for both players' numbers.</span>
     <select id="dvd">${[['', 'All cards'], ...DECKS.map(d => [d, d]), ['Legends', 'Legends']].map(([v, l]) => `<option value="${v}" ${v === store.get('tk-dvd', '') ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -1189,70 +1199,58 @@ function pageAnalysis() {
     const f = store.get('tk-dvd', ''), so = store.get('tk-dvs', 'diff'), order = [...DECKS, 'Legends'];
     let list = diff.filter(x => !f || x.deck === f);
     if (so === 'deck') list = [...list].sort((a, b) => order.indexOf(a.deck) - order.indexOf(b.deck) || b.d - a.d);
-    if (!list.length) return '<p class="muted small">No cards that both of you have played in 5+ games.</p>';
+    if (!list.length) return '<p class="muted small">No cards that both players have played in 5+ games.</p>';
     const lim = Math.max(30, Math.ceil(Math.max(...list.map(x => Math.abs(x.d) + x.ci)) / 10) * 10);
     return svgForest(list.map(x => ({ name: x.name, deck: x.deck, v: x.d, ci: x.ci, tip: `${x.name}: ${sgn(x.d)} ±${x.ci.toFixed(0)} for Alex vs Furf. Alex ${sgn(x.A.a.v)} (${x.A.r.n} games, won ${pp(x.A.r.wr)}), Furf ${sgn(x.F.a.v)} (${x.F.r.n} games, won ${pp(x.F.r.wr)})` })), { min: -Math.min(lim, 60), max: Math.min(lim, 60), leftLabel: 'better for Furf', rightLabel: 'better for Alex', rowH: 20 });
   })()}<p class="small muted">${diff.length} cards. The difference is Alex's Adj. value minus Furf's, in points of win chance. Dot colour = deck (orange = legend).</p></div>`;
-  $('#app').innerHTML = `<div class="analysis">
-  <h1>Analysis</h1>
-  <p class="lead">A plain-language read of the numbers on the Stats page. It updates itself as games are added. Card-level parts use the ${gs.length} BGA games with undone tries removed; results and decks use all ${n} games.</p>
+  // Chapters: one shown at a time, chosen by #/analysis/<id>, with a contents bar and a link to the next chapter.
+  const chapters = [
+    ['summary', 'Summary', 'What decides games, in brief.', () => `  <div class="callout">${aw > n - aw ? `Alex leads ${aw}–${n - aw}` : aw < n - aw ? `Furf leads ${n - aw}–${aw}` : `The record is level at ${aw}–${n - aw}`}${Math.abs(aw - n / 2) <= 2 * sdW ? `, within what chance alone produces over ${n} games` : ` over ${n} games, more than chance alone usually produces`}. Going first ${Math.abs(fw / Math.max(1, fg.length) - .5) < .05 ? 'makes no measurable difference' : `wins ${pct(fw, fg.length)} of the time, within the range of chance`}. <b>Legends matter most</b>: whoever gets more of them out usually wins${legends.some(c => c.a.v - c.a.ci > 0) ? `, and ${names(legends.filter(c => c.a.v - c.a.ci > 0))} ${legends.filter(c => c.a.v - c.a.ci > 0).length === 1 ? 'is the only card' : 'are the only cards'} whose effect on winning is clear of chance` : ''}. Differences between ordinary deck cards are still within what luck alone would produce, so card rankings are best read as tendencies.</div>
+  <h2>What decides games</h2>
+  <div class="grid g2">
+    <div><h3>Legend advantage</h3>${svgColumns(ld, { label: 'your legends minus your opponent\'s, in a game', W: 470 })}<p class="small">Getting one more legend out than your opponent takes you from about ${pp(ld[3].v)} to ${pp(ld[4].v)}; with no legend at all you win ${pp(lcount[0].r.wr)} of the time. Part of this is the luck of the legend draw, but each legend still needs its pattern built.</p></div>
+    <div><h3>Task points</h3>${svgColumns(td, { label: 'your task points minus your opponent\'s, at the end', W: 470 })}<p class="small">Most points come from tasks, so this tracks the final score closely. A lead of 2–3 task points is already hard to overturn.</p></div>
+  </div>
+  <h3>Decks</h3>
+  <div class="grid g2"><div><p class="small muted">Win % when playing each deck (both players):</p>${svgBars(deckBars, { W: 470 })}</div><div><p class="small muted">Win % when facing each deck:</p>${svgBars(vsBars, { W: 470 })}</div></div>
+  <p class="small">Some deck differences look large, but almost every range overlaps 50%, and once players and cards are accounted for no deck is clearly stronger. ${(() => { const v = deckW.filter(x => x.vn >= 15).map(x => ({ d: x.d, r: x.vw / x.vn })).sort((a, b) => b.r - a.r); return v.length > 1 ? `The clearest pattern is the opposing deck: players do best against ${v[0].d} (${pp(v[0].r)}) and worst against ${v[v.length - 1].d} (${pp(v[v.length - 1].r)}).` : ''; })()}</p>
 
-  <div class="callout"><b>The short version.</b> You two are dead level (${aw}–${n - aw}). Going first doesn't matter. <b>Legends decide a lot</b>: whoever gets more of them out usually wins, and ${names(legends.filter(c => c.a.v - c.a.ci > 0)) || 'the best ones'} ${legends.filter(c => c.a.v - c.a.ci > 0).length === 1 ? 'is' : 'are'} the only card${legends.filter(c => c.a.v - c.a.ci > 0).length === 1 ? '' : 's'} whose effect on winning is clear of luck so far. Among ordinary deck cards, the differences are real-looking but still within what luck alone would produce, so treat any "best card" list as a lean, not a verdict.</div>
-
-  <h2>Best and worst cards</h2>
-  <p>The fairest single number is <b>Adj. value</b>: how much playing a card changes your chance of winning, after accounting for who's playing, both decks, who went first, how long the game ran and every other card played. The dot is the best guess; the grey line is the range the true value probably sits in. Names in bold are the ones whose whole range is on one side of zero.</p>
+`],
+    ['cards', 'Card rankings', 'Which cards go with winning, and which shape the board.', () => `<h2>Best and worst cards</h2>
+  <p>Cards are ranked by <b>Adj. value</b>: the change in win chance that goes with playing the card, once the player, both decks, who went first, game length and every other card played are taken into account. The dot is the estimate and the grey line its 95% range. Names in bold have their whole range on one side of zero.</p>
   <div class="panel">${svgForest(forestItems)}<p class="small muted">Top 12 and bottom 8 of ${byAdj.length} cards with at least 5 games. Dot colour = deck (orange = legend). Hover a row for the numbers.</p></div>
   <div class="grid g2">
-    <div><h3>Looks best</h3><p><b>Legends:</b> ${names(pick(legends, 4))}. ${names(pick(legends, 2))} stand out most.</p><p><b>Deck cards:</b> ${names(pick(creatures, 6))}.</p></div>
-    <div><h3>Looks worst</h3><p><b>Legends:</b> ${names(legends.slice(-3).reverse())} are roughly break-even: fine cards, but they don't swing games.</p><p><b>Deck cards:</b> ${names(creatures.slice(-6).reverse())}.</p></div>
+    <div><h3>Top of the ranking</h3><p><b>Legends:</b> ${names(pick(legends, 4))}. ${names(pick(legends, 2))} rank highest.</p><p><b>Deck cards:</b> ${names(pick(creatures, 6))}.</p></div>
+    <div><h3>Bottom of the ranking</h3><p><b>Legends:</b> ${names(legends.slice(-3).reverse())} come out roughly break-even.</p><p><b>Deck cards:</b> ${names(creatures.slice(-6).reverse())}.</p></div>
   </div>
   <h3>Best and worst within each deck</h3>
-  <table><thead><tr><th>Deck</th><th>Strongest so far</th><th>Weakest so far</th></tr></thead><tbody>${deckBest}</tbody></table>
+  <table><thead><tr><th>Deck</th><th>Highest Adj. value</th><th>Lowest Adj. value</th></tr></thead><tbody>${deckBest}</tbody></table>
   <p class="small muted">Within a deck the gaps are a few points against ranges of about ±${Math.round(avg(creatures.map(c => c.a.ci)))}, so these lists can reshuffle as games come in.</p>
 
   <h2>Cards with the most impact on the board</h2>
-  <p>These don't depend on who won, so they are much more solid (every summon counts, thousands of them).</p>
+  <p>These measures count every summon rather than every game, so they rest on thousands of data points and are much steadier than win rates.</p>
   <div class="grid g2">
-    <div class="panel"><h3 style="margin-top:0">Turn swingers (WPA)</h3><p>Cards summoned on turns that move the win chance most, mostly by completing tasks: ${names(pick(wpaTop, 6))}. Right now these are mostly mobile combat cards: several moves in one go let them reach red/green squares and finish destruction tasks the turn they come out. At the bottom: ${names(wpaTop.slice(-4).reverse())}.</p></div>
-    <div class="panel"><h3 style="margin-top:0">Removal (kill value per summon)</h3><p>The heaviest hitters among deck cards: ${names(pick(kvTop, 6))}. Legends hit harder still (${cardSpan('Storm Elemental')}, ${cardSpan('Titan')}, ${cardSpan('Bone Catapult')}). Note that destroying lots of pieces doesn't by itself mean winning: several of these sit mid-table on Adj. value.</p></div>
+    <div class="panel"><h3 style="margin-top:0">Turn swingers (WPA)</h3><p>Cards summoned on turns that move the win chance most, mostly by completing tasks: ${names(pick(wpaTop, 6))}. At the bottom: ${names(wpaTop.slice(-4).reverse())}.</p></div>
+    <div class="panel"><h3 style="margin-top:0">Removal (kill value per summon)</h3><p>The heaviest hitters among deck cards: ${names(pick(kvTop, 6))}. Legends hit harder still (${cardSpan('Storm Elemental')}, ${cardSpan('Titan')}, ${cardSpan('Bone Catapult')}). Heavy removal doesn't guarantee wins: several of these sit mid-table on Adj. value.</p></div>
   </div>
-  ${te.granted ? `<div class="panel"><h3 style="margin-top:0">${cardSpan('Time Elemental')}: the special case</h3><p>On its own turn it does almost nothing, but the extra turn it grants is worth a lot: on average ${(te.summons / te.granted).toFixed(1)} more summons and ${(te.pts / te.granted).toFixed(1)} task points, and about ${sgn(100 * (te.wpaOwn + te.wpaExtra) / te.granted)} points of win chance in total, several times a normal summon. Used as a last-turn closer after the end is triggered it has won only ${pct(te.closerWins, te.closer)} of ${te.closer} times, probably because it's often a desperate play by the player who is behind.</p></div>` : ''}
+  ${te.granted ? `<div class="panel"><h3 style="margin-top:0">${cardSpan('Time Elemental')}</h3><p>Its own turn adds little, but the extra turn it grants is worth a lot: on average ${(te.summons / te.granted).toFixed(1)} more summons and ${(te.pts / te.granted).toFixed(1)} task points, and about ${sgn(100 * (te.wpaOwn + te.wpaExtra) / te.granted)} points of win chance in total, several times a normal summon. Played as a closer after the end was triggered, it won ${pct(te.closerWins, te.closer)} of ${te.closer} times; it is often the play of whoever is behind.</p></div>` : ''}
 
-  ${perPlayerHTML}
-
-  ${keyCardsByDeckSection(gs)}
-
-  ${keyCardsSection(gs)}
-
-  ${handSection(gs)}
-
-  ${legendKillerSection(gs)}
-
-  ${flowSection(gs)}
-
-  ${endgameSection(gs)}
-
-  ${undoSection(gs)}
-
-  <h2>What actually decides games</h2>
-  <div class="grid g2">
-    <div><h3>Legend advantage</h3>${svgColumns(ld, { label: 'your legends minus your opponent\'s, in a game', W: 470 })}<p class="small">Getting one more legend out than your opponent takes you from about ${pp(ld[3].v)} to ${pp(ld[4].v)}; with no legend at all you win ${pp(lcount[0].r.wr)} of the time. Legends come from a separate shared deck you draw from, so some of this is draw luck, but you still have to build the pattern.</p></div>
-    <div><h3>Task points</h3>${svgColumns(td, { label: 'your task points minus your opponent\'s, at the end', W: 470 })}<p class="small">Points come almost entirely from tasks, so this is close to the final score. It's shown to make one point: a 2–3 point task lead is already very hard to come back from.</p></div>
-  </div>
-  <h3>Decks</h3>
-  <div class="grid g2"><div><p class="small muted">Win % when playing each deck (both of you):</p>${svgBars(deckBars, { W: 470 })}</div><div><p class="small muted">Win % when facing each deck:</p>${svgBars(vsBars, { W: 470 })}</div></div>
-  <p class="small">Deck differences look large in places but almost every range overlaps 50%. After accounting for players and cards, no deck is clearly stronger. ${(() => { const v = deckW.filter(x => x.vn >= 15).map(x => ({ d: x.d, r: x.vw / x.vn })).sort((a, b) => b.r - a.r); return v.length > 1 ? `The clearest pattern is on the facing side: players do best against ${v[0].d} (${pp(v[0].r)}) and worst against ${v[v.length - 1].d} (${pp(v[v.length - 1].r)}).` : ''; })()}</p>
-
-  <h2>How much is luck?</h2>
-  <p>A lot. Some numbers to keep in mind:</p>
+`],
+    ['key', 'Key cards', 'Cards measured by what they do over two turns, the combined key-card score per deck, and legend killers.', () => keyCardsSection(gs) + keyCardsByDeckSection(gs) + legendKillerSection(gs)],
+    ['players', 'Alex vs Furf', 'Which cards work for each player.', () => perPlayerHTML],
+    ['hands', 'Draws and hands', 'Missing a card against drawing it and not getting it out.', () => handSection(gs)],
+    ['flow', 'How games unfold', 'Leads, comebacks and the endgame trigger.', () => flowSection(gs) + endgameSection(gs)],
+    ['undos', 'Undos', 'How often each player undoes, and whether it goes with winning.', () => undoSection(gs)],
+    ['luck', 'Luck and reliability', 'How much chance is in these numbers, and which ones to trust.', () => `  <h2>How much is luck?</h2>
+  <p>Chance plays a large part in every result here.</p>
   <ul class="luck">
-    <li><b>The overall record.</b> Over ${n} games, two equally good players would typically end up within about ±${Math.round(sdW)} wins of even just by chance. ${aw}–${n - aw} is well inside that: there's no evidence either of you is the stronger player.</li>
-    <li><b>Going first.</b> The first player won ${fw} of ${fg.length} (${pct(fw, fg.length)}, range ${Math.round(fci[0] * 100)}–${Math.round(fci[1] * 100)}%). No measurable advantage.</li>
-    <li><b>Your draw.</b> You draw 3 cards and replace them as you play, so the order is random. On average a player gets ${playedFrac.toFixed(1)} of their 18 deck cards out; the rest were never drawn. That's why "win % when not played" is meaningless, and why short games (often concessions, ${pct(con, n)} of all games) leave many cards unplayed.</li>
+    <li><b>The overall record.</b> Over ${n} games, two equally good players would typically end up within about ±${Math.round(sdW)} wins of even just by chance. ${aw}–${n - aw} is well inside that: so the record alone doesn't show either player to be stronger.</li>
+    <li><b>Going first.</b> The first player won ${fw} of ${fg.length} (${pct(fw, fg.length)}, range ${Math.round(fci[0] * 100)}–${Math.round(fci[1] * 100)}%). There is no measurable advantage.</li>
+    <li><b>The draw.</b> Each player holds 3 cards and refills as they play, so the order cards arrive in is random. On average a player gets ${playedFrac.toFixed(1)} of their 18 deck cards out; the rest were never drawn. That's why "win % when not played" is meaningless, and why short games (often concessions, ${pct(con, n)} of all games) leave many cards unplayed.</li>
     <li><b>Legend draw.</b> Which legends show up is random, and legends are the biggest single factor above. Drawing ${names(pick(legends, 3))} rather than ${names(legends.slice(-2))} is a real piece of luck.</li>
-    <li><b>Tasks.</b> Three random tasks are on offer at a time and both of you race for them. Some games offer easy points to whoever has the right pieces; some offer almost none. That's why the site judges tasks per claim rather than by how often they were claimed.</li>
-    <li><b>Flares.</b> Flares only come out when you're behind, so they mark bad games rather than cause them: players using 0–1 flares win ${pp(fl0.wr)}, players needing 3 or more win ${pp(fl3.wr)}.</li>
-    <li><b>Card rankings.</b> The chart below is the honest test. For each card, it measures how far its Lift is from zero in units of "how much chance alone would move it". If every card were equally good, the bars would follow the black curve. (The pile sits a little right of zero because the more cards you get out, the longer and better the game tends to be.) They ${zsd < 1.15 ? 'do, closely' : 'spread a bit wider than the curve'} (spread ${zsd.toFixed(2)} against 1.00 for pure chance), which means ${zsd < 1.15 ? 'most of the difference between cards so far is luck. Real differences surely exist, but there aren\'t enough games yet to tell most of them apart' : 'some real differences are showing through, but many individual rankings are still luck'}.</li>
+    <li><b>Tasks.</b> Three random tasks are on offer at a time and both players race for them. Some games offer easy points to whoever has the right pieces; some offer almost none. For that reason tasks are judged per claim, not by how often they were claimed.</li>
+    <li><b>Flares.</b> Flares can only be played from behind, so they mark bad games rather than cause them: players using 0–1 flares win ${pp(fl0.wr)}, players needing 3 or more win ${pp(fl3.wr)}.</li>
+    <li><b>Card rankings.</b> The chart below tests this directly. For each card it measures how far its Lift is from zero in units of "how much chance alone would move it". If every card were equally good, the bars would follow the black curve. (The pile sits a little right of zero because the more cards you get out, the longer and better the game tends to be.) They ${zsd < 1.15 ? 'do, closely' : 'spread a bit wider than the curve'} (spread ${zsd.toFixed(2)} against 1.00 for pure chance), which means ${zsd < 1.15 ? 'most of the difference between cards is luck. Real differences surely exist, but there aren\'t enough games yet to tell most of them apart' : 'some real differences are showing through, but many individual rankings are still luck'}.</li>
   </ul>
   <div class="panel">${svgNoise(z)}<p class="small muted">${z.length} cards with at least 10 games. Bars = actual cards; black line = what pure chance would produce.</p></div>
 
@@ -1260,9 +1258,19 @@ function pageAnalysis() {
   <table class="trust"><thead><tr><th>Solid</th><th>Fairly reliable</th><th>Unsure, treat as hints</th></tr></thead><tbody><tr>
     <td><ul><li>Game results, record, who went first</li><li>What a card does per summon: pieces destroyed, kill value, upgrades, moves, actions</li><li>Play rates and summon counts</li><li>Legends per game, task points per game</li></ul></td>
     <td><ul><li>The legend advantage and task-lead charts</li><li>WPA and task points per summon (lots of data, but only task points count)</li><li>Legend Adj. values (±13 or so)</li><li>The Time Elemental extra-turn numbers</li></ul></td>
-    <td><ul><li>Adj. value and Lift for individual deck cards (±15–18)</li><li>Early lift (only 5–25 games per card)</li><li>Deck strength and the deck matchup grid (many cells have under 15 games)</li><li>Anything greyed out on the Stats page</li></ul></td>
+    <td><ul><li>Adj. value and Lift for individual deck cards (±15–18)</li><li>Early lift (only 5–25 games per card)</li><li>Deck strength and the deck matchup grid (many cells have under 15 games)</li><li>Anything shown in grey on the Stats page</li></ul></td>
   </tr></tbody></table>
-  <p class="small muted">Rough guide: a win-rate figure from 100 games is good to about ±10 points; from 25 games, ±20. Every BGA game you import, and the 47 still waiting for undo removal, tightens all of these.</p>
+  <p class="small muted">Rough guide: a win-rate figure from 100 games is good to about ±10 points; from 25 games, ±20. Every new game narrows these ranges${(() => { const k = S.games.filter(g => g.undo_checked === false).length; return k ? `, as will re-importing the ${k} older BGA games that still include undone moves` : ''; })()}.</p>
+`],
+  ];
+  const cur = location.hash.split('/')[2], ci = Math.max(0, chapters.findIndex(c => c[0] === cur)), [cid, ctitle, cblurb, body] = chapters[ci], nx = chapters[ci + 1];
+  $('#app').innerHTML = `<div class="analysis">
+  <h1>Analysis</h1>
+  <p class="lead">What the numbers on the Stats page say, updated as games are added. Card sections use the ${gs.length} BGA games with undone moves removed; results and decks use all ${n} games.</p>
+  <nav class="chapters">${chapters.map(([id, t], k) => `<a href="#/analysis/${id}" class="${k === ci ? 'on' : ''}">${t}</a>`).join('')}</nav>
+  <p class="small muted chblurb">${cblurb}</p>
+  ${body()}
+  ${nx ? `<p class="chnext"><a href="#/analysis/${nx[0]}">Next: ${nx[1]} →</a></p>` : ''}
   </div>`;
   bindSortable();
   [['#dvd', 'tk-dvd'], ['#dvs', 'tk-dvs']].forEach(([id, k]) => { const el = $(id); if (el) el.onchange = () => { store.set(k, el.value); const y = scrollY; pageAnalysis(); scrollTo(0, y); }; });
@@ -1452,7 +1460,7 @@ function buildFromBGA(raw) {
     duration_min: raw.info.duration_min ?? null, first: PEOPLE.find(p => +by[p].play_order === 1) || null, decks: { Alex: deck.Alex || null, Furf: deck.Furf || null },
     winner: winner || (+by.Alex.score > +by.Furf.score ? 'Alex' : 'Furf'), scores: { Alex: +by.Alex.score, Furf: +by.Furf.score },
     ended_by: raw.info.endgame_reason === 'normal_concede_end' ? 'concession' : 'points', trigger: trigBy || 'N/A',
-    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, trigger_turn: ex.trigger_turn, leg_seq: ex.leg_seq, fx: ex.fx, summon_fx: ex.summon_fx, ...(ex.exact ? { score_seq: ex.score_seq, deck_seq: ex.deck_seq, trigger_reason: ex.trigger_reason, exact: ex.exact, ...(ex.hand ? { hand: ex.hand, flare_ids: ex.flare_ids } : {}), ...(ex.undos ? { undos: ex.undos, undo_seq: ex.undo_seq } : {}) } : {}), ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
+    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, trigger_turn: ex.trigger_turn, leg_seq: ex.leg_seq, fx: ex.fx, summon_fx: ex.summon_fx, ...(ex.exact ? { score_seq: ex.score_seq, deck_seq: ex.deck_seq, trigger_reason: ex.trigger_reason, exact: ex.exact, ...(ex.hand ? { hand: ex.hand, flare_ids: ex.flare_ids, flare_parts: ex.flare_parts } : {}), ...(ex.undos ? { undos: ex.undos, undo_seq: ex.undo_seq } : {}) } : {}), ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
   return { game, log: { table: String(raw.table), undo_checked: true, lines }, cards: raw.cards || [], raw: raw.raw && raw.raw.length ? { table: String(raw.table), players: Object.fromEntries((raw.info.players || []).filter(p => p.id).map(p => [p.id, S.players[p.name] || S.players[String(p.name).toLowerCase()] || p.name])), moves: raw.raw } : null };
 }
 function pageImport() {

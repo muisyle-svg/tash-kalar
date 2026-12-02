@@ -27,6 +27,7 @@
      undos         {p: number of single-step undos the player made} (from BGA's take-back records)
      undo_seq      [undos made during each turn]
      flare_ids     {p: [flare number (index into cards.json flares) of each flare used, in order]}
+     flare_parts   {p: ['u'|'l'|'b' for each flare in flare_ids: upper half, lower half or both]}
    Placed common pieces: the log can't tell an effect's placement from the normal "place a piece" action, so they are
    worked out from the turn's action budget (2 actions, 1 on the game's first turn, plus actions gained, minus actions
    lost to Everfrost Sentinel). Placements beyond what the remaining actions allow come from effects, and are credited to
@@ -78,7 +79,7 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
   const pendingLegKills = [];
   const TYPEIDX = { Northern: 0, Southern: 1, Highland: 2, Sylvan: 3, Everfrost: 4, Nethervoid: 5, Etherweave: 6, Legends: 7 };
   const cardName = {}; // BGA card_id ("deck_typearg") -> name
-  const hand = {}, flareIds = {}; people.forEach(p => { hand[p] = []; flareIds[p] = []; });
+  const hand = {}, flareIds = {}, flareParts = {}; people.forEach(p => { hand[p] = []; flareIds[p] = []; flareParts[p] = []; });
   const openCard = (p, name) => hand[p].find(h => h[0] === name && h[3] === null); // owners of legendary pieces destroyed in the current move, from raw data
   const pidOf = v => ids[String(v)] || null;
   const scanRaw = (o, fn, d = 0) => { if (!o || typeof o !== 'object' || d > 4) return; fn(o); for (const v of Object.values(o)) if (v && typeof v === 'object') scanRaw(v, fn, d + 1); };
@@ -107,7 +108,7 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
         }
         if (a && type === 'discardCard' && a.to === 'discard' && a.card && a.card.name) { const pl = pidOf(a.card.location_arg); if (pl && exch[pl] && !playedThisMove[pl + a.card.name]) { const h = openCard(pl, a.card.name); if (h) h[3] = 'x'; } }
         if (a && (type === 'cardPlayed' || type === 'warpPlayed' || type === 'frozenPlayed') && a.being && pidOf(a.player_id)) { const pl = pidOf(a.player_id); const h = openCard(pl, a.being); if (h) { h[2] = turnOf[pl]; h[3] = 'p'; } playedThisMove[pl + a.being] = true; }
-        if (a && type === 'flarePlayed' && pidOf(a.player_id) && a.flarenum != null) flareIds[pidOf(a.player_id)].push(+a.flarenum);
+        if (a && type === 'flarePlayed' && pidOf(a.player_id) && a.flarenum != null) { flareIds[pidOf(a.player_id)].push(+a.flarenum); flareParts[pidOf(a.player_id)].push(/both/.test(a.parts || '') ? 'b' : /upper/.test(a.parts || '') ? 'u' : /lower/.test(a.parts || '') ? 'l' : ''); }
         if (isCur) scanRaw(a, o => { if (o.color_destroyed != null && String(o.rank_destroyed) === '2' && pidOf(o.color_destroyed)) { pendingLegKills.push(pidOf(o.color_destroyed)); sawOwner = true; } });
       }
       rawI++;
@@ -213,7 +214,7 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
     }
     out.undos = und;
     out.exact = { score: sawScore, deck: sawDeck, legend_owner: sawOwner, hand: people.some(p => hand[p].length > 0) };
-    if (out.exact.hand) { people.forEach(p => hand[p].forEach(h => { if (h[3] === null) h[3] = 'h'; })); out.hand = hand; out.flare_ids = flareIds; }
+    if (out.exact.hand) { people.forEach(p => hand[p].forEach(h => { if (h[3] === null) h[3] = 'h'; })); out.hand = hand; out.flare_ids = flareIds; out.flare_parts = flareParts; }
   }
   return out;
 }
