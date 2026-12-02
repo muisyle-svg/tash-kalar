@@ -49,10 +49,10 @@ function buildReplay(g, raw, log) {
   const colorP = {}, tally = { ok: 0, bad: 0, first: [] };
   /* What the actions in this turn belong to: null = the player's own actions (placement), or the summon / flare / warp / frozen effect being resolved.
      ctx.place says whether that effect can place pieces; ctx.done is set when its card is discarded (BGA discards it as the effect finishes). */
-  let ctx = null, ctxPlayer = null, possessed = null; const pending = {};
+  let ctx = null, ctxPlayer = null, possessed = null; const pending = {}, frozen = { Alex: [], Furf: [] }; let lastSummon = null;
   const whose = (owner, actor, own = 'their') => !owner ? 'a' : owner === actor ? own : `${owner}'s`;
   const via = () => { if (!ctx) return ''; ctx.used = true; return ctx.label; };
-  const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: rpScore(score, board, pending), pending: { ...pending }, tasks: [...tasks], nextTask, gateway });
+  const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: rpScore(score, board, pending), pending: { ...pending }, frozen: { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }, tasks: [...tasks], nextTask, gateway });
   const moves = raw.moves.filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
   for (const [mid, time, , ns] of moves) {
     const marks = [], desc = [], seen = {}, ev = []; let endCtx = false, lastFlare = null;
@@ -61,6 +61,9 @@ function buildReplay(g, raw, log) {
       const p = pidOf(a.player_id), at = sq(a);
       if (p && p !== ctxPlayer) { ctx = null; possessed = null; ctxPlayer = p; }
       const wasPending = p && pending[p]; rawPendingApply(pending, type, a, pidOf);
+      // A warped card leaves the hand to become the pending being; a pending being sent back (pendingMoved) returns to the hand.
+      if (p && type === 'warpPlayed' && !a.copy && a.being) { const i = hand[p].indexOf(a.being); if (i >= 0) hand[p].splice(i, 1); }
+      if (p && type === 'pendingMoved' && wasPending) hand[p].push(wasPending);
       const killed = (owner, rank, pc) => ` and destroyed ${whose(owner, p, 'their own')} ${pc && pc.being ? rpPiece(pc) : (RP_RANK[+rank] || '') + ' piece'}`.replace('  ', ' ');
       switch (type) {
         case 'piecePlayed': if (at) {
@@ -70,6 +73,7 @@ function buildReplay(g, raw, log) {
           board.set(at, { p: owner, rank }); marks.push(['place', at]);
         } break;
         case 'cardPlayed': {
+          lastSummon = { p, being: a.being, key: `${a.deck_id}_${a.card_id}` };
           const before = at && board.get(at);
           const legend = L.has(a.being) || a.deck_id === '7';
           let t = `summoned ${wasPending === a.being ? 'their pending being ' : legend ? 'the legend ' : ''}${a.being} on ${rpSq(at)}`;
@@ -153,7 +157,19 @@ function buildReplay(g, raw, log) {
           // public ones (so cur may still be the previous player): take the card from whichever hand holds it.
           if (nm) for (const q of [pl, ...people].filter(Boolean)) { const i = hand[q].indexOf(nm); if (i >= 0) { hand[q].splice(i, 1); break; } } break;
         }
-        case 'discardFrozen': if (ctx && ctx.kind === 'frozen') endCtx = true; break;
+        case 'frozenInPlay': { // an Everfrost being's frozen effect is stored face up after its summon (owner = whoever summoned it)
+          // Only one frozen effect per player: when a second one comes in, the player keeps one and BGA sends frozenInPlay for the kept card.
+          const key = `4_${a.card_id}`, own = lastSummon && lastSummon.key === key ? lastSummon : null;
+          const pl = own ? own.p : cur, nm = a.being || (own ? own.being : cardName[key]);
+          if (pl && nm) frozen[pl] = [nm];
+          break;
+        }
+        case 'discardFrozen': {
+          if (ctx && ctx.kind === 'frozen') endCtx = true;
+          const nm = a.card && a.card.name || cardName[`4_${a.card_id}`];
+          for (const q of people) { const i = frozen[q].indexOf(nm); if (i >= 0) { frozen[q].splice(i, 1); break; } }
+          break;
+        }
         case 'chooseDeck': if (a.color) colorP[a.color] = pidOf(a.player_id); break;
         case 'piecesDiff': for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) deckLeft[pidOf(m[1])] = +v; const o = k.match(/^piecesdiff_vs_(\w+)$/); if (o && colorP[o[1]]) seen[colorP[o[1]]] = [+v, +a['upgradeddiff_vs_' + o[1]]]; } break;
         case 'retrieveTasks': if (a.current) tasks = Object.values(a.current).map(t => t.name).filter(Boolean); if (a.next && a.next.name) nextTask = a.next.name; break;
@@ -177,7 +193,7 @@ function buildReplay(g, raw, log) {
       for (const l of lines) { const pl = l[2]; if (people.includes(pl) && l[3] !== 'chose_deck' && (pl !== cur || (l[3] === 'takes' && /extra turn/.test(l[6])))) { cur = pl; turn++; turnOf[pl]++; } }
       snap(mid, lines, marks, items); steps[steps.length - 1].ev = ev;
     } else if ((marks.length || items.length) && steps.length) { // board change with no text: fold into the previous step
-      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board, pending); s.pending = { ...pending }; s.marks.push(...marks); s.desc = s.desc.concat(items); s.ev = (s.ev || []).concat(ev);
+      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board, pending); s.pending = { ...pending }; s.frozen = { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }; s.marks.push(...marks); s.desc = s.desc.concat(items); s.ev = (s.ev || []).concat(ev);
     }
   }
   steps.descByMove = descByMove; steps.tally = tally;
@@ -235,21 +251,25 @@ function mountReplay(el, g, steps) {
     const tl = steps.filter(x => x.turn === s.turn);
     const cnt = rpCount(s.board), flareTag = (c, p) => { const e = rpFlare(c, p, cnt); if (!e) return `<span class="tag">${esc(c)}</span>`; const on = [e.upper && 'upper', e.lower && 'lower'].filter(Boolean); return `<span class="tag ${on.length ? 'leg' : ''}" title="Upper (${esc(e.f.heroic_effect)}) needs the opponent ${e.f.heroic}+ upgraded pieces ahead; lower (${esc(e.f.total_effect)}) needs them ${e.f.total}+ pieces ahead.">${esc(c)}${on.length ? ' · ' + on.join(' + ') + ' ready' : ''}</span>`; };
     // Hands as small cards: name, rank, summoning pattern and effect; flares show both halves and which are usable now.
-    const cardBox = (c, p) => {
+    const cardBox = (c, p, frozenOnly) => {
       if (/^Flare/.test(c)) {
         const e = rpFlare(c, p, cnt); if (!e) return `<div class="rpcard"><h5>${esc(c)}</h5></div>`;
         return `<div class="rpcard ${e.upper || e.lower ? 'ready' : ''}"><h5>${esc(c)}<span>Flare</span></h5><p class="${e.upper ? '' : 'off'}"><b>Upper</b> (${e.f.heroic}+ upgraded ahead${e.upper ? ', ready' : ''}): ${esc(e.f.heroic_effect)}</p><p class="${e.lower ? '' : 'off'}"><b>Lower</b> (${e.f.total}+ pieces ahead${e.lower ? ', ready' : ''}): ${esc(e.f.total_effect)}</p></div>`;
       }
       const k = allCards().find(x => x.name === c); if (!k) return `<div class="rpcard"><h5>${esc(c)}</h5></div>`;
       const leg = S.cards.legends.some(l => l.name === c);
+      if (frozenOnly) return `<div class="rpcard" style="--c:var(--${fam(k.deck)},#999)"><h5>${esc(c)}<span>Frozen</span></h5><p>❄ ${esc((k.effect || '').split(/❄\s*Frozen:\s*/)[1] || k.effect || '')}</p></div>`;
       return `<div class="rpcard ${leg ? 'leg' : ''}" style="--c:var(--${fam(k.deck)},#999)"><h5>${esc(c)}<span>${leg ? 'Legend' : LEVEL[k.level] || ''}</span></h5>${patternHTML(k.pattern, 12)}<p>${esc(k.effect || '')}</p></div>`;
     };
+    // Hands are shown beings first, then legends, then the flare.
+    const handOrder = c => /^Flare/.test(c) ? 2 : S.cards.legends.some(l => l.name === c) ? 1 : 0;
     // One panel per player (Alex left, Furf right on wide screens): score, pieces, deck, pending being and hand.
     const playerHTML = p => `<div class="panel rpp ${s.p === p ? 'turn' : ''}" style="--c:var(--${p === 'Alex' ? 'alex' : 'furf'})">
       <div class="rpph"><b class="p-${p}">${p}</b>${s.p === p ? '<span class="tag">to play</span>' : ''}<span class="rpsc">${s.score[p] || 0}<small> pts</small></span></div>
       <p class="small muted" style="margin:4px 0 0">${cnt[p].n} pieces on the board (${cnt[p].up} upgraded)${s.deckLeft[p] != null ? ` · ${s.deckLeft[p]} cards in deck` : ''}</p>
-      ${s.pending && s.pending[p] ? `<p class="small" style="margin:4px 0 0">Pending being: ${cardSpan(s.pending[p])} (−2 points)</p>` : ''}
-      <h4 style="margin:10px 0 4px">Hand</h4><div class="rpcards" data-nocard>${s.hand[p].map(c => cardBox(c, p)).join('') || '<span class="small muted">empty</span>'}</div></div>`;
+      <h4 style="margin:10px 0 4px">Hand</h4><div class="rpcards" data-nocard>${s.hand[p].map((c, i) => [handOrder(c), i, c]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => cardBox(x[2], p)).join('') || '<span class="small muted">empty</span>'}</div>
+      ${s.pending && s.pending[p] ? `<h4 style="margin:10px 0 4px">Pending being <span class="small muted">(−2 points until summoned)</span></h4><div class="rpcards" data-nocard>${cardBox(s.pending[p], p)}</div>` : ''}
+      ${s.frozen && s.frozen[p] && s.frozen[p].length ? `<h4 style="margin:10px 0 4px">Frozen effect <span class="small muted">(can be thawed for free)</span></h4><div class="rpcards" data-nocard>${s.frozen[p].map(c => cardBox(c, p, true)).join('')}</div>` : ''}</div>`;
     for (const p of PEOPLE) $('#rpP-' + p).innerHTML = playerHTML(p);
     $('#rpSide').innerHTML = `<div class="panel"><p class="small" style="margin:0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p>
       <h4 style="margin:8px 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.desc.map(it => `<li class="${x === s ? 'on' : ''}">${rpItemHTML(it)}</li>`).join('')).join('')}</ol></div>
