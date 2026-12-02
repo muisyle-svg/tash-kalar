@@ -446,17 +446,61 @@ function cardEffectRows(names, fx, tc, opts) {
 const RESULT_COLS = (deckCols, byPlayer, noEarly) => [['Card'], ...(deckCols ? [['Deck'], ['Rank']] : []), ['Games', 'games it was summoned in', 1], ...(byPlayer ? PEOPLE.map(p => [p, `games ${p} summoned it in`, 1]) : []), ['Play rate', deckCols ? 'games summoned / games with this deck' : 'games summoned / all player-games', 1], ['Win %', 'win % in games where it was summoned', 1], ['Exp %', 'expected win %', 1], ['Lift', 'win % minus expected, points, ±95%', 1], ['+/− wins', 'wins above expectation', 1], ...(noEarly ? [] : [['Early', 'games where it was one of the first 3 summons', 1], ['Early lift', 'lift in those games', 1]]), ...(deckCols ? [['Without it', 'change in win % in similar-length games with the same deck when the card was not summoned (negative = worse without it); game count = games without it', 1]] : []), ['Adj. value', 'model-estimated effect on win %, points, ±95%', 1]];
 const EFFECT_COLS = deckCols => [['Card'], ...(deckCols ? [['Deck'], ['Rank']] : []), ['Summons', '', 1], ['Destroyed', 'pieces destroyed per summon (hover for breakdown)', 1], ['Kill value', 'common 1, heroic 2, legendary 3, per summon', 1], ['Placed', 'common pieces placed by the effect, per summon', 1], ['Upgrades', 'per summon', 1], ['Moves', 'per summon', 1], ['Converts', 'per summon', 1], ['Downgrades', 'per summon', 1], ['+Actions', 'actions gained per summon', 1], ['Task turn %', 'summons on a turn the player claimed a task', 1], ['Task pts', 'task points per summon', 1], ['WPA', 'win probability added per summon, points', 1], ['WPA 2 turns', 'win probability added from before this turn to the end of your next turn, per summon', 1], ['Opp. next', "opponent's points on their next turn, vs average (negative = held them back)", 1], ['Own next', 'your points on your next turn, vs average', 1]];
 
+/* ---------- draws and hands (games imported with BGA's full data) ---------- */
+// difference in (win − expected) between player-games where pred is true and false, comparing games of similar length
+function stratDiff(pool, pred) {
+  const lens = pool.map(x => x.g.turns || 0).sort((a, b) => a - b), q1 = lens[Math.floor(lens.length / 3)] || 0, q2 = lens[Math.floor(2 * lens.length / 3)] || 0;
+  const strata = {};
+  for (const x of pool) { const t = x.g.turns || 0, k = t <= q1 ? 'a' : t <= q2 ? 'b' : 'c', v = pred(x); if (v == null) continue; (strata[k] = strata[k] || [[], []])[v ? 1 : 0].push(x.win - x.exp); }
+  let num = 0, den = 0, vv = 0, nF = 0, nT = 0;
+  for (const [f, t] of Object.values(strata)) { nF += f.length; nT += t.length; if (!f.length || !t.length) continue; const w = f.length * t.length / (f.length + t.length); num += w * (avg(t) - avg(f)); den += w; vv += w * w * (.25 / f.length + .25 / t.length); }
+  return den ? { d: num / den, ci: 1.96 * Math.sqrt(vv) / den, nF, nT } : { d: null, ci: null, nF, nT };
+}
+const diffCell = (w, nKey = 'nF', unit = 'g', invert = false) => { if (w.d == null) return '<td class="num" data-v="-1e9">–</td>'; const d = invert ? -w.d : w.d, n = w[nKey]; return `<td class="num ${n < 5 ? 'muted' : d - w.ci > 0 ? 'up' : d + w.ci < 0 ? 'down' : ''}" data-v="${d.toFixed(4)}" title="based on ${w.nT} and ${w.nF} games">${sgn(100 * d, 0)} ${pm(Math.round(100 * w.ci))}<span class="pm"> · ${n}${unit}</span></td>`; };
+function handRows(names, pg, opts = {}) {
+  const withHand = pg.filter(x => x.g.hand && x.g.hand[x.p]);
+  return names.map(({ name, deck, level }) => {
+    const pool = deck ? withHand.filter(x => x.deck === deck) : withHand;
+    const inst = x => x.g.hand[x.p].filter(h => h[0] === name);
+    const drawn = pool.filter(x => inst(x).length), opening = pool.filter(x => inst(x).some(h => h[1] === 0));
+    const played = drawn.filter(x => inst(x).some(h => h[3] === 'p')), stuck = drawn.filter(x => !inst(x).some(h => h[3] === 'p'));
+    const wait = drawn.flatMap(x => inst(x).filter(h => h[3] === 'p').map(h => Math.max(0, h[2] - (h[1] + 1))));
+    const thrown = sum(drawn.map(x => inst(x).filter(h => h[3] === 'x').length)), returned = sum(drawn.map(x => inst(x).filter(h => h[3] === 'r').length)), draws = sum(drawn.map(x => inst(x).length));
+    const notDrawn = stratDiff(pool, x => inst(x).length > 0), open = stratDiff(pool, x => inst(x).some(h => h[1] === 0)), stuckD = stratDiff(drawn, x => inst(x).some(h => h[3] === 'p'));
+    return `<tr><td>${esc(name)}</td>${deck ? `<td data-v="${deck}">${deckTag(deck)}</td><td data-v="${level}">${LEVEL[level] || ''}</td>` : ''}
+      ${numCell(pool.length ? drawn.length / pool.length : null, pool.length ? pp(drawn.length / pool.length) : '–')}${diffCell(notDrawn, 'nF', 'g', true)}
+      ${numCell(opening.length)}${diffCell(open, 'nT')}
+      ${numCell(drawn.length ? stuck.length / drawn.length : null, drawn.length ? pp(stuck.length / drawn.length) : '–', drawn.length < 5 ? 'muted' : '')}${diffCell(stuckD, 'nF', 'g', true)}
+      ${rateCell(avg(wait), 1)}${numCell(draws ? (thrown + returned) / draws : null, draws ? pp((thrown + returned) / draws) : '–')}</tr>`;
+  });
+}
+const HAND_COLS = deckCols => [['Card'], ...(deckCols ? [['Deck'], ['Rank']] : []), ['Drawn', 'share of games in which the player drew it', 1], ['Not drawn', 'win chance in games where it was never drawn, against games where it was (similar length games); negative = worse without it; game count = games not drawn', 1], ['Opening hand', 'games where it was in the starting hand', 1], ['Opening lift', 'win chance when it was in the starting hand, against when it wasn\'t; game count = opening-hand games', 1], ['Stuck', 'share of the games it was drawn in where it was never played', 1], ['Stuck lift', 'win chance when it was drawn but never played, against drawn and played; negative = getting stuck with it hurts; game count = stuck games', 1], ['Turns in hand', 'average own turns between drawing it and playing it', 1], ['Exchanged', 'share of draws that were thrown away or sent back to the deck in an exchange', 1]];
+const HAND_NOTE = n => `From the ${n} games imported with BGA's full data, which record every card each player drew. <b>Not drawn</b> is the cleanest luck test: whether you draw a card is random, so this says what it's worth to have it at all. <b>Stuck</b> separates the other case, drawing it but never getting it out. <b>Opening lift</b> is the win chance when it was in your starting hand. Game counts are shown after each ±.`;
+
+function flareIdTable(gs, wh) {
+  const pg = playerGames(gs.filter(g => g.flare_ids), wh); if (!pg.length) return '';
+  const F = S.cards.flares || [];
+  const rows = F.map((f, i) => {
+    const used = pg.filter(x => (x.g.flare_ids[x.p] || []).includes(i)), r = cardRow(used), n = sum(used.map(x => x.g.flare_ids[x.p].filter(v => v === i).length));
+    const by = PEOPLE.map(p => sum(used.filter(x => x.p === p).map(x => x.g.flare_ids[p].filter(v => v === i).length)));
+    return `<tr><td data-v="${i}">#${i + 1}</td><td class="small" data-nocard>${f.heroic}: ${esc(f.heroic_effect)}</td><td class="small" data-nocard>${f.total}: ${esc(f.total_effect)}</td>${numCell(n)}${wh === 'both' ? by.map(v => numCell(v)).join('') : ''}${numCell(r.wr, pp(r.wr), r.n < 5 ? 'muted' : '')}${numCell(r.ew, pp(r.ew))}${liftCell(r)}</tr>`;
+  });
+  return `<p class="small muted" style="margin-top:14px">Which flare: from the ${pg.length / (wh === 'both' ? 2 : 1)} games imported with BGA's full data, which name each flare used. The number before each effect is how far behind you must be (upgraded pieces / all pieces).</p>` +
+    sortTable(rows, [['Flare'], ['Upper half'], ['Lower half'], ['Used', 'times used', 1], ...(wh === 'both' ? [['Alex', '', 1], ['Furf', '', 1]] : []), ['Win %', 'win % in games where it was used', 1], ['Exp %', '', 1], ['Lift', '', 1]]);
+}
+
 function creatureTable(gs, wh) {
   const view = store.get('tk-view-cre', 'results');
   const fDeck = store.get('tk-cdeck', ''), fRank = store.get('tk-crank', '');
   const names = []; for (const d of S.cards.decks) for (const c of d.cards) if ((!fDeck || d.name === fDeck) && (!fRank || String(c.level) === fRank)) names.push({ name: c.name, deck: d.name, level: c.level });
   const opt = (v, l, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`;
-  const filters = `<div class="controls" style="margin:8px 0">${viewTabs('cre', [['results', 'Win impact'], ['effects', 'What it does']], view).replace('class="tabs small"', 'class="tabs small" style="margin:0;flex:1"')}
+  const filters = `<div class="controls" style="margin:8px 0">${viewTabs('cre', [['results', 'Win impact'], ['effects', 'What it does'], ['hand', 'Draws & hand']], view).replace('class="tabs small"', 'class="tabs small" style="margin:0;flex:1"')}
     <select id="crd">${opt('', 'All decks', fDeck)}${DECKS.map(d => opt(d, d, fDeck)).join('')}</select>
     <select id="crk">${opt('', 'All ranks', fRank)}${opt('1', 'Common', fRank)}${opt('2', 'Heroic', fRank)}</select>
     <span class="small muted">${names.length} cards</span></div>`;
   const tabs = filters;
   if (view === 'effects') return tabs + `<p class="small muted">${FX_NOTE}</p>` + sortTable(cardEffectRows(names, fxTotals(gs, wh), turnCredit(gs, wh)), EFFECT_COLS(true));
+  if (view === 'hand') { const pgH = playerGames(gs.filter(g => g.hand), wh); return tabs + `<p class="small muted">${HAND_NOTE(gs.filter(g => g.hand).length)}</p>` + sortTable(handRows(names, pgH), HAND_COLS(true)); }
   const pg = playerGames(gs.filter(g => g.summons), wh);
   return tabs + `<p class="small muted">Deck creatures only (legends are below). "Play rate" = share of that deck's games in which the card was summoned. Most of a deck gets played whether you win or lose, so look at Early lift and Adj. value rather than raw win %. ${WAE_NOTE}</p>` +
     sortTable(cardResultRows(names, pg, adjustedValues(gs, wh), {}), RESULT_COLS(true, false));
@@ -478,7 +522,7 @@ function legendSection(gs, wh) {
     <div class="kpi"><div class="v">${pct(moreW, more.length)}</div><div class="l">won by ${lead} more legends (${moreW}/${more.length})</div></div>
     <div class="kpi"><div class="v">${pct(flW, fl.length)}</div><div class="l">won by ${lead} the first legend (${flW}/${fl.length})</div></div>
     <div class="kpi"><div class="v">${pp(none.wr)}</div><div class="l">win % with no legend (expected ${pp(none.ew)}, ${none.n} games)</div></div></div>`;
-  const tabs = viewTabs('leg', [['results', 'Win impact'], ['effects', 'What it does']], view);
+  const tabs = viewTabs('leg', [['results', 'Win impact'], ['effects', 'What it does'], ['hand', 'Draws & hand']], view);
   const tc0 = turnCredit(all, wh), T = tc0.te;
   const teP = pg.filter(x => (x.g.summons[x.p] || []).includes('Time Elemental')), teR = cardRow(teP);
   const teBox = T.granted ? `<div class="panel tebox"><h4 style="margin:0 0 8px">${cardSpan('Time Elemental')}: the extra turn</h4><div class="grid g4">
@@ -490,6 +534,7 @@ function legendSection(gs, wh) {
     <div class="kpi"><div class="v">${T.closer}</div><div class="l">summoned after the end was triggered, as a last-turn closer: won ${pct(T.closerWins, T.closer)}</div></div>
     </div><p class="small muted">The Time Elemental grants an immediate extra turn, even after the end of the game has been triggered. In the "What it does" table, <b>Time Elemental+</b> is the Time Elemental with everything from its extra turn counted as its own; the plain row is just its own turn.</p></div>` : '';
   const fxNames = names.flatMap(n => n.name === 'Time Elemental' ? [n, { name: 'Time Elemental+' }] : [n]);
+  if (view === 'hand') { const pgH = playerGames(all.filter(g => g.hand), wh); return head + teBox + tabs + `<p class="small muted">${HAND_NOTE(all.filter(g => g.hand).length)} Legends come from a shared legend deck.</p>` + sortTable(handRows(names, pgH), HAND_COLS(false)); }
   if (view === 'effects') return head + teBox + tabs + `<p class="small muted">${FX_NOTE}</p>` + sortTable(cardEffectRows(fxNames, fxTotals(gs, wh), turnCredit(gs, wh)), EFFECT_COLS(false));
   return head + teBox + tabs + `<p class="small muted">${WAE_NOTE.replace(/<b>Early<\/b>[^.]*\. /, '')}</p>` + sortTable(cardResultRows(names, pg, adjustedValues(gs, wh), { byPlayer: wh === 'both', noEarly: true }), RESULT_COLS(false, wh === 'both', true));
 }
@@ -505,10 +550,10 @@ function flareSection(gs, wh) {
   });
   const buckets = [[0, '0'], [1, '1'], [2, '2'], [3, '3–4'], [5, '5+']];
   const brow = buckets.map(([lo, lab], i) => { const hi = i + 1 < buckets.length ? buckets[i + 1][0] : 1e9; const r = cardRow(pg.filter(x => used(x) >= lo && used(x) < hi)); return `<tr><td data-v="${lo}">${lab}</td>${numCell(r.n)}${numCell(r.wr, pp(r.wr))}${numCell(r.ew, pp(r.ew))}${liftCell(r)}${waeCell(r)}</tr>`; });
-  return `<p class="small muted">Flares are only playable when you're behind, so compare win % with Exp %. The log doesn't name which flare was used, only which half.</p>
+  return `<p class="small muted">Flares are only playable when you're behind, so compare win % with Exp %. Older imports only record which half was used; games imported with BGA's full data also say which flare (table at the end).</p>
     ${sortTable(rows, [['Player'], ['Flares used', 'flare invocations', 1], ['Per game', '', 1], ['Upper', 'upper (upgraded-pieces) half only', 1], ['Lower', 'lower (all-pieces) half only', 1], ['Both', 'both halves', 1], ['Discarded', '', 1], ['Games used', 'share of games with at least one flare', 1], ['Win %', 'win % in games where they used a flare', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1]])}
     <p class="small muted" style="margin-top:12px">Win rate by how many flares the player used in the game:</p>
-    <div style="max-width:680px">${sortTable(brow, [['Flares in game'], ['Games', '', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1]])}</div>`;
+    <div style="max-width:680px">${sortTable(brow, [['Flares in game'], ['Games', '', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1], ['+/− wins', '', 1]])}</div>${flareIdTable(gs, wh)}`;
 }
 function taskSection(gs, wh) {
   const all = gs.filter(g => g.tasks && PEOPLE.includes(g.winner));
@@ -948,6 +993,54 @@ function keyCardsByDeckSection(gs) {
   <p class="small muted">The score ranks cards within the evidence we have: every part has wide ranges at this sample size, so the order of cards close together can change as games are added. Cards marked "your pick" are the ones you named as key.</p>`;
 }
 
+function handSection(gs) {
+  const G = gs.filter(g => g.hand); if (G.length < 20) return '';
+  const pg = playerGames(G, 'both'), L = legendSet(), adj = adjustedValues(gs, 'both'), all = allCards();
+  const H = x => x.g.hand[x.p] || [];
+  // overall hand facts
+  const deckDraws = pg.map(x => H(x).filter(h => !L.has(h[0]))), legDraws = pg.map(x => H(x).filter(h => L.has(h[0])));
+  const dDrawn = avg(deckDraws.map(a => new Set(a.map(h => h[0])).size)), dPlayed = avg(deckDraws.map(a => a.filter(h => h[3] === 'p').length)), dStuck = avg(deckDraws.map(a => a.filter(h => h[3] === 'h').length));
+  const lDrawn = avg(legDraws.map(a => a.length)), lPlayed = avg(legDraws.map(a => a.filter(h => h[3] === 'p').length));
+  const exch = avg(pg.map(x => H(x).filter(h => h[3] === 'x').length));
+  // opening-hand quality: average card value of the starting hand
+  const val = n => adj[n] ? adj[n].v : 0;
+  const scored = pg.map(x => ({ x, q: avg(H(x).filter(h => h[1] === 0).map(h => val(h[0]))) ?? 0, lq: sum(H(x).filter(h => h[1] === 0 && L.has(h[0])).map(h => val(h[0]))) })).sort((a, b) => a.q - b.q);
+  const third = k => scored.slice(Math.floor(scored.length * k / 3), Math.floor(scored.length * (k + 1) / 3)).map(s => s.x);
+  const oq = [0, 1, 2].map(k => { const r = cardRow(third(k)), [lo, hi] = wilson(r.w, r.n); return { x: ['Weakest third', 'Middle third', 'Strongest third'][k], v: r.wr, lo, hi, n: r.n, tip: `${r.n} player-games: won ${r.w} (expected ${pp(r.ew)})`, exp: r.ew }; });
+  // legends drawn vs played
+  const lb = [2, 3, 4, 5, 6, 7].map(k => { const sub = pg.filter(x => { const n = legDraws[pg.indexOf(x)].length; return k === 2 ? n <= 2 : k === 7 ? n >= 7 : n === k; }); const r = cardRow(sub), [lo, hi] = wilson(r.w, r.n); return { x: k === 2 ? '2 or fewer' : k === 7 ? '7+' : String(k), v: r.wr, lo, hi, n: r.n, tip: `${r.n} player-games: won ${r.w} (expected ${pp(r.ew)})` }; });
+  const ls = [0, 1, 2, 3].map(k => { const sub = pg.filter(x => { const n = legDraws[pg.indexOf(x)].filter(h => h[3] === 'p').length; return k === 3 ? n >= 3 : n === k; }); const r = cardRow(sub); return `${k === 3 ? '3+' : k}: ${pp(r.wr)}`; }).join(', ');
+  // cards most often stuck (deck cards drawn in 15+ games)
+  const cardStuck = all.filter(c => c.deck !== 'Legends').map(c => { const d = pg.filter(x => x.deck === c.deck && H(x).some(h => h[0] === c.name)); const st = d.filter(x => !H(x).some(h => h[0] === c.name && h[3] === 'p')); return { c, n: d.length, r: d.length ? st.length / d.length : 0 }; }).filter(o => o.n >= 15).sort((a, b) => b.r - a.r);
+  const thrown = {}; for (const x of pg) for (const h of H(x)) if (h[3] === 'x' || h[3] === 'r') thrown[h[0]] = (thrown[h[0]] || 0) + 1;
+  const topThrown = Object.entries(thrown).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  // your key cards: not drawn vs drawn-but-stuck
+  const keyRows = YOUR_KEY.filter(n => n !== 'Time Elemental').map(n => { const c = all.find(x => x.name === n); if (!c) return ''; const pool = pg.filter(x => x.deck === c.deck), inst = x => H(x).filter(h => h[0] === n), drawn = pool.filter(x => inst(x).length);
+    const nd = stratDiff(pool, x => inst(x).length > 0), sd = stratDiff(drawn, x => inst(x).some(h => h[3] === 'p')), op = stratDiff(pool, x => inst(x).some(h => h[1] === 0));
+    return `<tr><td>${cardSpan(n)}</td><td>${deckTag(c.deck)}</td>${diffCell(nd, 'nF', 'g', true)}${numCell(drawn.length ? drawn.filter(x => !inst(x).some(h => h[3] === 'p')).length / drawn.length : null, drawn.length ? pct(drawn.filter(x => !inst(x).some(h => h[3] === 'p')).length, drawn.length) : '–')}${diffCell(sd, 'nF', 'g', true)}${diffCell(op, 'nT')}</tr>`; }).join('');
+  return `<h2>Draws and hands</h2>
+  <p>Games imported with BGA's full data (${G.length} so far) record every card each player drew, when, and what happened to it, so the site can now separate <i>never drawing</i> a card (pure luck) from <i>drawing it and not getting it out</i>.</p>
+  <div class="grid g4">
+    <div class="kpi"><div class="v">${dDrawn.toFixed(1)}</div><div class="l">of your 18 deck cards drawn in a typical game; ${dPlayed.toFixed(1)} played, ${dStuck.toFixed(1)} still in hand at the end</div></div>
+    <div class="kpi"><div class="v">${lDrawn.toFixed(1)}</div><div class="l">legends drawn per game, of which ${lPlayed.toFixed(1)} summoned (${pct(Math.round(lPlayed * 100), Math.round(lDrawn * 100))})</div></div>
+    <div class="kpi"><div class="v">${exch.toFixed(2)}</div><div class="l">cards thrown away in exchanges per game</div></div>
+    <div class="kpi"><div class="v">${pp(oq[2].v)} / ${pp(oq[0].v)}</div><div class="l">win % with the strongest vs weakest third of starting hands (by card value)</div></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div><h3>Does the starting hand matter?</h3>${svgColumns(oq, { label: 'starting hands, ranked by the average value of their cards', W: 470 })}<p class="small">Starting hands are split into thirds by the average Adj. value of the cards in them. ${Math.abs(oq[2].v - oq[0].v) < .1 ? 'The gap is small: a bad starting hand is very recoverable.' : `The gap is ${Math.round(100 * (oq[2].v - oq[0].v))} points, so the opening draw does matter.`}</p></div>
+    <div><h3>Legends drawn</h3>${svgColumns(lb, { label: 'legends drawn in the game', W: 470 })}<p class="small">Win rate by how many legend cards a player drew (two come in the starting hand). Drawing more of them goes with winning more (${pp(lb[0].v)} with 2 or fewer, ${pp(lb[lb.length - 1].v)} with 7+), though partly because longer, better games draw more cards. What matters most is getting them out. Only about ${pct(Math.round(lPlayed * 100), Math.round(lDrawn * 100))} of drawn legends are ever summoned, and win % by legends <i>summoned</i> is ${ls}.</p></div>
+  </div>
+  <ul class="luck">
+    <li><b>Most of your deck turns up.</b> With about ${dDrawn.toFixed(0)} of 18 cards drawn, a given card is missing from only around ${pct(Math.round((18 - dDrawn) * 10), 180)} of games, so "never drew it" samples are small for every deck card. The bigger difference between games is what you <i>can't get out</i>.</li>
+    <li><b>Cards most often stuck in hand</b> (drawn but never played): ${cardStuck.slice(0, 6).map(o => `${cardSpan(o.c.name)} (${pp(o.r)})`).join(', ')}. Least often: ${cardStuck.slice(-4).reverse().map(o => `${cardSpan(o.c.name)} (${pp(o.r)})`).join(', ')}.</li>
+    <li><b>What gets exchanged away</b> most: ${topThrown.map(([k, v]) => `${cardSpan(k)} (${v})`).join(', ')}.</li>
+  </ul>
+  <h3>Your key cards: missing vs stuck</h3>
+  <p class="small">The question from earlier: does it hurt because you never drew the card, or because you drew it and couldn't get it out? Negative = worse; the number after each range is how many games it rests on.</p>
+  <div class="tablewrap"><table class="sortable"><thead><tr><th data-help="Card">Card</th><th data-help="Deck">Deck</th><th class="num" data-help="Not drawn">Not drawn</th><th class="num" data-help="Stuck">Stuck</th><th class="num" data-help="Stuck lift">Stuck lift</th><th class="num" data-help="Opening lift">Opening lift</th></tr></thead><tbody>${keyRows}</tbody></table></div>
+  <p class="small muted">Per-card versions of all of these are on the Stats page, in the new "Draws &amp; hand" view of the Creatures and Legends tables. Which flare was used is now in the Flares section there too.</p>`;
+}
+
 function pageAnalysis() {
   const allG = S.games.filter(g => PEOPLE.includes(g.winner));
   const gs = cleanGames(S.games.filter(g => g.type === 'bga' && g.summons && PEOPLE.includes(g.winner)));
@@ -1049,6 +1142,8 @@ function pageAnalysis() {
   ${keyCardsByDeckSection(gs)}
 
   ${keyCardsSection(gs)}
+
+  ${handSection(gs)}
 
   ${legendKillerSection(gs)}
 

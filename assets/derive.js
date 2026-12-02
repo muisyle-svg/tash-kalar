@@ -20,6 +20,9 @@
      deck_seq      [[Alex, Furf] cards left in each deck after each turn]
      trigger_reason 'points' | 'deck' (deck if the triggering player's deck was empty when the end was triggered)
      exact         which of these came from the raw data; legendary kills are then credited to the real owner
+     hand          {p: [[card, ownTurnDrawn (0 = opening hand), ownTurnPlayed or -1, how it left: 'p'layed | 'x' thrown away
+                   in an exchange | 'r'eturned to the deck in an exchange | 'h'eld at the end]]}: every card each player drew
+     flare_ids     {p: [flare number (index into cards.json flares) of each flare used, in order]}
    Placed common pieces: the log can't tell an effect's placement from the normal "place a piece" action, so they are
    worked out from the turn's action budget (2 actions, 1 on the game's first turn, plus actions gained, minus actions
    lost to Everfrost Sentinel). Placements beyond what the remaining actions allow come from effects, and are credited to
@@ -39,13 +42,19 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
   // ---- raw notifications, by move ----
   const ids = opts.ids || {}, rawMoves = (opts.raw || []).filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
   let rawI = 0; const deckLeft = {}, score = {}; let sawScore = false, sawDeck = false, sawOwner = false;
-  const pendingLegKills = []; // owners of legendary pieces destroyed in the current move, from raw data
+  const pendingLegKills = [];
+  const TYPEIDX = { Northern: 0, Southern: 1, Highland: 2, Sylvan: 3, Everfrost: 4, Nethervoid: 5, Etherweave: 6, Legends: 7 };
+  const cardName = {}; // BGA card_id ("deck_typearg") -> name
+  const hand = {}, flareIds = {}; people.forEach(p => { hand[p] = []; flareIds[p] = []; });
+  const openCard = (p, name) => hand[p].find(h => h[0] === name && h[3] === null); // owners of legendary pieces destroyed in the current move, from raw data
   const pidOf = v => ids[String(v)] || null;
   const scanRaw = (o, fn, d = 0) => { if (!o || typeof o !== 'object' || d > 4) return; fn(o); for (const v of Object.values(o)) if (v && typeof v === 'object') scanRaw(v, fn, d + 1); };
   const takeRaw = mid => {
     pendingLegKills.length = 0;
     while (rawI < rawMoves.length && rawMoves[rawI][0] <= mid) {
       const isCur = rawMoves[rawI][0] === mid;
+      const exch = {}, playedThisMove = {};
+      let moveOwner = null; for (const [ty, , a] of rawMoves[rawI][3]) { if (a && a.player_id && pidOf(a.player_id) && !moveOwner) moveOwner = pidOf(a.player_id); if (ty === 'cardDiscarded' && a && pidOf(a.player_id)) exch[pidOf(a.player_id)] = true; }
       for (const [type, , a] of rawMoves[rawI][3]) {
         if (type === 'piecesDiff' && a) for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) { deckLeft[pidOf(m[1])] = +v; sawDeck = true; } }
         // score = task points + 1 per legend summoned (or created by an upgrade) + BGA's score corrections (−1 when a legend is destroyed)
@@ -53,6 +62,20 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
         if (a && type === 'updateScore' && pidOf(a.player_id)) { score[pidOf(a.player_id)] = (score[pidOf(a.player_id)] || 0) + (+a.diff || 0); sawScore = true; }
         if (a && type === 'legendSummoned' && pidOf(a.player_id)) { score[pidOf(a.player_id)] = (score[pidOf(a.player_id)] || 0) + 1; sawScore = true; }
         if (a && type === 'cardPlayed' && pidOf(a.player_id)) { sawScore = true; if (isLegend.has(a.being)) score[pidOf(a.player_id)] = (score[pidOf(a.player_id)] || 0) + 1; }
+        // ---- cards in hand ----
+        if (a && type === 'retrieveCards' && Array.isArray(a.retrieve)) for (const c of a.retrieve) {
+          if (!c || !c.name || c.type === 'Flare') continue;
+          if (TYPEIDX[c.type] != null) cardName[`${TYPEIDX[c.type]}_${c.type_arg}`] = c.name;
+          const pl = pidOf(c.location_arg); if (pl) hand[pl].push([c.name, turnOf[pl], -1, null]);
+        }
+        if (a && type === 'cardDiscarded' && pidOf(a.player_id)) exch[pidOf(a.player_id)] = true;
+        if (a && type === 'discardCard' && a.to === 'deck') {
+          if (a.card && a.card.name && pidOf(a.card.location_arg)) { const pl = pidOf(a.card.location_arg), h = openCard(pl, a.card.name); if (h) { h[2] = turnOf[pl]; h[3] = exch[pl] ? 'r' : 'p'; } } // Everfrost: frozen face down (played) unless it's an exchange
+          else { const nm = cardName[a.card_id]; const pl = moveOwner; if (nm && pl) { const h = openCard(pl, nm); if (h) h[3] = 'r'; } }
+        }
+        if (a && type === 'discardCard' && a.to === 'discard' && a.card && a.card.name) { const pl = pidOf(a.card.location_arg); if (pl && exch[pl] && !playedThisMove[pl + a.card.name]) { const h = openCard(pl, a.card.name); if (h) h[3] = 'x'; } }
+        if (a && (type === 'cardPlayed' || type === 'warpPlayed' || type === 'frozenPlayed') && a.being && pidOf(a.player_id)) { const pl = pidOf(a.player_id); const h = openCard(pl, a.being); if (h) { h[2] = turnOf[pl]; h[3] = 'p'; } playedThisMove[pl + a.being] = true; }
+        if (a && type === 'flarePlayed' && pidOf(a.player_id) && a.flarenum != null) flareIds[pidOf(a.player_id)].push(+a.flarenum);
         if (isCur) scanRaw(a, o => { if (o.color_destroyed != null && String(o.rank_destroyed) === '2' && pidOf(o.color_destroyed)) { pendingLegKills.push(pidOf(o.color_destroyed)); sawOwner = true; } });
       }
       rawI++;
@@ -141,7 +164,11 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
     else if (a === 'gained' && /action/.test(t)) { credit(p, 7); T.gained++; }
   }
   endTurn();
-  if (rawMoves.length) out.exact = { score: sawScore, deck: sawDeck, legend_owner: sawOwner };
+  if (rawMoves.length) {
+    while (rawI < rawMoves.length) takeRaw(Infinity);
+    out.exact = { score: sawScore, deck: sawDeck, legend_owner: sawOwner, hand: people.some(p => hand[p].length > 0) };
+    if (out.exact.hand) { people.forEach(p => hand[p].forEach(h => { if (h[3] === null) h[3] = 'h'; })); out.hand = hand; out.flare_ids = flareIds; }
+  }
   return out;
 }
 if (typeof module !== 'undefined') module.exports = { deriveExtras, FX_KEYS };
