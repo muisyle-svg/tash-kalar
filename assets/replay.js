@@ -17,6 +17,19 @@ const rpPiece = pc => !pc ? 'piece' : pc.being ? `${pc.being} (${RP_RANK[pc.rank
 /* Swap BGA usernames in a logged line for the players' names. */
 function rpNames(t) { for (const [k, v] of Object.entries(S.players || {})) t = t.split(k).join(v); return t.replace(/\((\d),(\d)\)/g, (m, x, y) => 'ABCDEFGHI'[x - 1] + y); }
 
+/* Pieces each player has on the board, and how many of them are upgraded (heroic or legendary). */
+function rpCount(board) {
+  const c = {}; for (const p of PEOPLE) c[p] = { n: 0, up: 0 };
+  for (const pc of board.values()) if (c[pc.p]) { c[pc.p].n++; if (pc.rank > 0) c[pc.p].up++; }
+  return c;
+}
+/* Which halves of a flare its holder could use now: upper when the opponent leads by at least `heroic` upgraded pieces, lower when they lead by at least `total` pieces (matches BGA's own check in every game). */
+function rpFlare(name, holder, c) {
+  const f = S.cards.flares[+String(name).replace(/\D/g, '') - 1]; if (!f) return null;
+  const opp = PEOPLE.find(q => q !== holder);
+  return { upper: c[opp].up - c[holder].up >= f.heroic, lower: c[opp].n - c[holder].n >= f.total, f };
+}
+
 function buildReplay(g, raw, log) {
   const ids = raw.players, people = PEOPLE, L = new Set(S.cards.legends.map(c => c.name));
   const pidOf = v => ids[String(v)] || null;
@@ -29,6 +42,8 @@ function buildReplay(g, raw, log) {
   const cardText = n => { const c = allCards().find(x => x.name === n); return c ? c.effect || '' : ''; };
   const steps = []; let turn = 0, cur = null, turnOf = { Alex: 0, Furf: 0 };
   const descByMove = new Map();
+  // BGA's own running tally (piecesDiff: opponent's lead in pieces and in upgraded pieces, sent privately to each player) is checked against the rebuilt board after every move.
+  const colorP = {}, tally = { ok: 0, bad: 0, first: [] };
   /* What the actions in this turn belong to: null = the player's own actions (placement), or the summon / flare / warp / frozen effect being resolved.
      ctx.place says whether that effect can place pieces; ctx.done is set when its card is discarded (BGA discards it as the effect finishes). */
   let ctx = null, ctxPlayer = null, possessed = null;
@@ -37,7 +52,7 @@ function buildReplay(g, raw, log) {
   const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: { ...score }, tasks: [...tasks], nextTask, gateway });
   const moves = raw.moves.filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
   for (const [mid, time, , ns] of moves) {
-    const marks = [], desc = []; let endCtx = false, lastFlare = null;
+    const marks = [], desc = [], seen = {}; let endCtx = false, lastFlare = null;
     for (const [type, , a] of ns) {
       if (!a) continue;
       const p = pidOf(a.player_id), at = sq(a);
@@ -133,12 +148,18 @@ function buildReplay(g, raw, log) {
           if (nm && pl) { const i = hand[pl].indexOf(nm); if (i >= 0) hand[pl].splice(i, 1); } break;
         }
         case 'discardFrozen': if (ctx && ctx.kind === 'frozen') endCtx = true; break;
-        case 'piecesDiff': for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) deckLeft[pidOf(m[1])] = +v; } break;
+        case 'chooseDeck': if (a.color) colorP[a.color] = pidOf(a.player_id); break;
+        case 'piecesDiff': for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) deckLeft[pidOf(m[1])] = +v; const o = k.match(/^piecesdiff_vs_(\w+)$/); if (o && colorP[o[1]]) seen[colorP[o[1]]] = [+v, +a['upgradeddiff_vs_' + o[1]]]; } break;
         case 'retrieveTasks': if (a.current) tasks = Object.values(a.current).map(t => t.name).filter(Boolean); if (a.next && a.next.name) nextTask = a.next.name; break;
         case 'taskClaimed': desc.push([p, `claimed the task ${a.task_name} (${a.points} point${+a.points === 1 ? '' : 's'})`, '']); tasks = tasks.filter(t => t !== a.task_name); if (nextTask) tasks.push(nextTask); nextTask = a.new_task && a.new_task.name || null; if (p) score[p] = (score[p] || 0) + (+a.points || 0); break;
         case 'updateScore': if (p) score[p] = (score[p] || 0) + (+a.diff || 0); break;
         case 'legendSummoned': if (p) score[p] = (score[p] || 0) + 1; break;
       }
+    }
+    // BGA files a move's private messages (the tally) ahead of its public ones, so the tally describes the board after the move.
+    for (const [opp, [pd, ud]] of Object.entries(seen)) {
+      const me = people.find(q => q !== opp), c = rpCount(board);
+      if (c[opp].n - c[me].n === pd && c[opp].up - c[me].up === ud) tally.ok++; else { tally.bad++; if (tally.first.length < 10) tally.first.push([mid, opp, pd, ud, c]); }
     }
     // An effect ends once its card is discarded; from then on placements are the player's own actions again.
     if (endCtx && ctx) { if (ctx.parent) ctx = ctx.parent; ctx.done = true; }
@@ -155,7 +176,7 @@ function buildReplay(g, raw, log) {
       const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.marks.push(...marks); s.desc = s.desc.concat(items);
     }
   }
-  steps.descByMove = descByMove;
+  steps.descByMove = descByMove; steps.tally = tally;
   return steps;
 }
 
@@ -209,8 +230,10 @@ async function pageReplay(n) {
     $('#rpR').value = i; $('#rpPos').textContent = `Turn ${s.turn} · action ${i + 1} of ${steps.length}`;
     $('#rpBoard').innerHTML = replayBoardSVG(s);
     const tl = steps.filter(x => x.turn === s.turn);
-    const handHTML = p => `<div class="rphand"><b class="p-${p}">${p}</b> <span class="small muted">${s.deckLeft[p] != null ? s.deckLeft[p] + ' in deck' : ''}</span><div>${s.hand[p].map(c => /^Flare/.test(c) ? `<span class="tag">${esc(c)}</span>` : `<span class="tag ${S.cards.legends.some(l => l.name === c) ? 'leg' : ''}">${cardSpan(c)}</span>`).join(' ') || '<span class="small muted">empty</span>'}</div></div>`;
+    const cnt = rpCount(s.board), flareTag = (c, p) => { const e = rpFlare(c, p, cnt); if (!e) return `<span class="tag">${esc(c)}</span>`; const on = [e.upper && 'upper', e.lower && 'lower'].filter(Boolean); return `<span class="tag ${on.length ? 'leg' : ''}" title="Upper (${esc(e.f.heroic_effect)}) needs the opponent ${e.f.heroic}+ upgraded pieces ahead; lower (${esc(e.f.total_effect)}) needs them ${e.f.total}+ pieces ahead.">${esc(c)}${on.length ? ' · ' + on.join(' + ') + ' ready' : ''}</span>`; };
+    const handHTML = p => `<div class="rphand"><b class="p-${p}">${p}</b> <span class="small muted">${s.deckLeft[p] != null ? s.deckLeft[p] + ' in deck' : ''}</span><div>${s.hand[p].map(c => /^Flare/.test(c) ? flareTag(c, p) : `<span class="tag ${S.cards.legends.some(l => l.name === c) ? 'leg' : ''}">${cardSpan(c)}</span>`).join(' ') || '<span class="small muted">empty</span>'}</div></div>`;
     $('#rpSide').innerHTML = `<div class="panel"><div class="rpscore">${PEOPLE.map(p => `<div><span class="p-${p}">${p}</span><b>${s.score[p] || 0}</b></div>`).join('')}</div>
+      <p class="small muted" style="margin:6px 0 0">On the board: ${PEOPLE.map(p => `<span class="p-${p}">${p}</span> ${cnt[p].n} pieces (${cnt[p].up} upgraded)`).join(' · ')}</p>
       <p class="small" style="margin:6px 0 0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p></div>
       <div class="panel"><h4 style="margin:0 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.desc.map(it => `<li class="${x === s ? 'on' : ''}">${rpItemHTML(it)}</li>`).join('')).join('')}</ol></div>
       <div class="panel"><h4 style="margin:0 0 6px">Tasks on offer</h4>${s.tasks.map(t => `<span class="tag">${cardSpan(t)}</span>`).join(' ')}${s.nextTask ? `<div class="small muted" style="margin-top:4px">Next: ${cardSpan(s.nextTask)}</div>` : ''}</div>

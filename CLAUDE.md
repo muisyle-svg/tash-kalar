@@ -43,12 +43,14 @@ Git Data API with a fine-grained PAT in localStorage. Large saves: one blob per 
 ## BGA notification cheat-sheet (raw data)
 - `piecePlayed` x,y,player,rank · `cardPlayed` being,x,y,rank,color_destroyed,rank_destroyed,additional_destroyed
 - `pieceMoved` from_x,from_y,x,y,swap,color/rank_destroyed · `pieceDestroyed` x,y,color/rank_destroyed,titan
-- `pieceUpgraded`/`pieceDowngraded` x,y,rank,id · `pieceConverted` x,y,newrank,player_id · `pieceRemoved` n,player_id (count only, no squares)
+- `pieceUpgraded`/`pieceDowngraded` x,y,rank,id · `pieceConverted` x,y,newrank,player_id · `pieceRemoved` never takes a piece off the board: with n,player_id it is Gate of Oblivion's warp (destroyed pieces count double this turn); empty `{}` follows a destroy whose piece "counts twice and is removed permanently from the game" (out of the supply)
+- `pieceCaptured` x,y (into stasis, off the board) · `pieceFreed` x,y,player_freed,rank_freed (back onto the board) · `piecePicked` x,y (lifted off the board)
 - `gatewayChanged` · `taskClaimed` task_name,points,new_task · `retrieveTasks` current,next · `updateScore` player_id,diff · `legendSummoned`
 - `retrieveCards` retrieve[] (name,type,type_arg,location_arg=player id) · `discardCard` to,card_id (`deckIdx_typearg` or `flare_N`),card · `cardDiscarded` (exchange) · `flarePlayed` flarenum
 - `takeBack` / `takeBackCards` (undo/redo snapshots) · `piecesDiff` cards_<pid> = cards left in deck (its legendary/nonlegendary fields are NOT board counts)
 - Deck index for card_id: Northern 0, Southern 1, Highland 2, Sylvan 3, Everfrost 4, Nethervoid 5, Etherweave 6, Legends 7.
-- Board reconstruction from raw is ~99.7% consistent (a few moves from squares reconstructed as empty; `pieceRemoved` lacks squares).
+- Board reconstruction from raw is fully consistent (checked 2026-12-02: every event's square, owner and rank match, and BGA's tally matches the board after every move in all 168 games). The importer stores a move's private notifications ahead of its public ones, so a `piecesDiff` describes the board *after* the move it's filed in, never mid-move.
+- `piecesDiff` (private, one per player): `piecesdiff_vs_<color>` / `upgradeddiff_vs_<color>` = opponent's lead in pieces / upgraded pieces on the board (color = opponent's `chooseDeck` color); `flarenum` = the flare in that player's hand (−1 none); `activable` = flare usable, exactly when upgraded lead ≥ flare `heroic` (upper) or piece lead ≥ `total` (lower). `nonlegendary_`/`legendary_` are pieces left in supply.
 - Board art: `https://x.boardgamearena.net/data/themereleases/current/games/tashkalar/231219-1430/img/board_HF.jpg`.
 
 ## Stats methods (see help.js for user-facing wording)
