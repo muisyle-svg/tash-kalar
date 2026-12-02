@@ -1284,13 +1284,13 @@ async function pageGame(n) {
 }
 
 
-function patternHTML(rows) {
+function patternHTML(rows, px = 18) {
   if (!rows || !rows.length) return '';
   const w = Math.max(...rows.map(r => r.length));
   const cell = ch => ch === '1' ? '<i class="p1" title="your piece"></i>' : ch === '2' ? '<i class="p2" title="heroic piece"></i>'
     : ch === 'S' ? '<i class="ps" title="summoning square"></i>' : ch === 'X' ? '<i class="p1 ps" title="summoned on one of your pieces"></i>'
     : 'ypr'.includes(ch) ? `<i class="m${ch}" title="marked square"></i>` : /[<>^v\/\\]/.test(ch) ? `<i class="ar">${({ '<': '←', '>': '→', '^': '↑', 'v': '↓', '/': ch === '/' ? '⟋' : '', '\\': '⟍' })[ch] || esc(ch)}</i>` : '<i></i>';
-  return `<div class="pat" style="grid-template-columns:repeat(${w},18px)">${rows.map(r => [...r.padEnd(w, '.')].map(cell).join('')).join('')}</div>`;
+  return `<div class="pat" style="grid-template-columns:repeat(${w},${px}px);--px:${px}px">${rows.map(r => [...r.padEnd(w, '.')].map(cell).join('')).join('')}</div>`;
 }
 function pageCards(tab) {
   const tabs = [...DECKS, 'Legends', 'Flares', 'Tasks']; tab = tabs.includes(tab) ? tab : 'Imperial';
@@ -1524,8 +1524,9 @@ function buildCardIndex() {
   cardIndex = {};
   for (const c of allCards()) cardIndex[c.name] = { kind: 'card', ...c };
   for (const t of S.cards.tasks) if (!cardIndex[t.name]) cardIndex[t.name] = { kind: 'task', ...t };
+  S.cards.flares.forEach((f, i) => { cardIndex[`Flare #${i + 1}`] = { kind: 'flare', name: `Flare #${i + 1}`, ...f }; });
   const names = Object.keys(cardIndex).sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  cardRe = new RegExp(`(^|[^A-Za-z])(${names.join('|')})(?![A-Za-z])`, 'g');
+  cardRe = new RegExp(`(^|[^A-Za-z])(${names.join('|')})(?![A-Za-z0-9])`, 'g');
 }
 const SKIP = 'script,style,select,option,textarea,input,button,thead,.cn,.card h4,[data-nocard],#cardtip,svg';
 function decorateCards(root) {
@@ -1544,6 +1545,7 @@ function decorateCards(root) {
   }
 }
 function cardTipHTML(c) {
+  if (c.kind === 'flare') return `<div class="ct-h"><b>${esc(c.name)}</b><span class="tag">Flare</span></div><p><b>Upper</b> (opponent ${c.heroic}+ upgraded pieces ahead): ${esc(c.heroic_effect)}</p><p><b>Lower</b> (opponent ${c.total}+ pieces ahead): ${esc(c.total_effect)}</p>`;
   if (c.kind === 'task') return `<div class="ct-h"><b>${esc(c.name)}</b><span class="tag">Task · ${c.value} pt${c.value === 1 ? '' : 's'}</span></div><div class="small muted">${esc(c.type)}${c.advanced ? ' · advanced' : ''}</div><p>${esc(c.task)}</p>`;
   return `<div class="ct-h" style="--c:var(--${c.deck})"><b>${esc(c.name)}</b>${c.deck === 'Legends' ? '' : deckTag(c.deck)}<span class="tag">${LEVEL[c.level] || ''}</span></div>
     ${c.image ? `<img src="${esc(c.image)}" alt="">` : ''}${patternHTML(c.pattern)}<p>${esc(c.effect || '')}</p>`;
@@ -1554,7 +1556,7 @@ function cardTipHTML(c) {
   const place = e => { const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight; let x = e.clientX + pad, y = e.clientY + pad; if (x + w > innerWidth - 8) x = e.clientX - w - pad; if (y + h > innerHeight - 8) y = Math.max(8, e.clientY - h - pad); tip.style.left = Math.max(8, x) + 'px'; tip.style.top = y + 'px'; };
   const helpHTML = th => { const k = th.dataset.help, h = typeof HELP !== 'undefined' && HELP[k], t = th.dataset.tip; if (!h && !t) return null; return `<div class="ct-h"><b>${esc(th.textContent.replace(/[▲▼]/g, '').trim())}</b></div>${t ? `<p><b>${esc(t.charAt(0).toUpperCase() + t.slice(1))}.</b></p>` : ''}${h ? h.map((x, i) => `<p class="${i ? 'ex' : ''}">${x}</p>`).join('') : ''}${th.closest('table.sortable') ? '<p class="small muted">Click to sort.</p>' : ''}`; };
   document.addEventListener('mouseover', e => { const th = e.target.closest && e.target.closest('th[data-help], th[data-tip]'); if (th) { if (th === cur) return; const html = helpHTML(th); if (html) { cur = th; tip.innerHTML = html; tip.classList.add('help'); tip.hidden = false; place(e); return; } } });
-  document.addEventListener('mouseover', e => { if (e.target.closest && e.target.closest('th[data-help], th[data-tip]')) return; tip.classList.remove('help'); const el = e.target.closest && e.target.closest('.cn'); if (!el) { if (cur) { tip.hidden = true; cur = null; } return; } if (el === cur) return; const c = cardIndex && cardIndex[el.dataset.card]; if (!c) return; cur = el; tip.innerHTML = cardTipHTML(c); tip.hidden = false; place(e); });
+  document.addEventListener('mouseover', e => { if (e.target.closest && e.target.closest('th[data-help], th[data-tip]')) return; tip.classList.remove('help'); const el = e.target.closest && e.target.closest('.cn'); if (!el) { if (cur) { tip.hidden = true; cur = null; } return; } if (el === cur) return; const c = cardIndex && cardIndex[el.dataset.card]; if (!c) return; cur = el; tip.innerHTML = (el.dataset.ctx ? `<div class="small muted" style="margin-bottom:6px">${esc(el.dataset.ctx)}</div>` : '') + cardTipHTML(c); tip.hidden = false; place(e); });
   document.addEventListener('mousemove', e => { if (cur) place(e); });
   document.addEventListener('scroll', () => { tip.hidden = true; cur = null; }, true);
   let timer = null;

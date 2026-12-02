@@ -127,7 +127,7 @@ function buildReplay(g, raw, log) {
         case 'flarePlayed': {
           const n = +a.flarenum + 1, part = /upper/.test(a.parts || '') ? 'upper' : /lower/.test(a.parts || '') ? 'lower' : 'both';
           const txt = part === 'upper' ? a.upgraded : part === 'lower' ? a.pieces : [a.upgraded, a.pieces].filter(Boolean).join(' Then: ');
-          ev.push({ k: 'flare', p, name: `Flare #${n} (${part === 'both' ? 'both' : part})` });
+          ev.push({ k: 'flare', p, card: `Flare #${n}`, name: `Flare #${n} (${part === 'both' ? 'both halves' : part + ' half'})` });
           desc.push([p, `played Flare #${n} (${part === 'both' ? 'both effects' : part + ' effect'}): ${txt || ''}`, '']);
           ctx = { kind: 'flare', label: `Flare #${n}`, place: /\bplace/i.test(txt || ''), card: `flare_${a.flarenum}` };
           break;
@@ -155,7 +155,7 @@ function buildReplay(g, raw, log) {
         case 'chooseDeck': if (a.color) colorP[a.color] = pidOf(a.player_id); break;
         case 'piecesDiff': for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) deckLeft[pidOf(m[1])] = +v; const o = k.match(/^piecesdiff_vs_(\w+)$/); if (o && colorP[o[1]]) seen[colorP[o[1]]] = [+v, +a['upgradeddiff_vs_' + o[1]]]; } break;
         case 'retrieveTasks': if (a.current) tasks = Object.values(a.current).map(t => t.name).filter(Boolean); if (a.next && a.next.name) nextTask = a.next.name; break;
-        case 'taskClaimed': ev.push({ k: 'task', p, name: `${a.task_name} (${a.points})` }); desc.push([p, `claimed the task ${a.task_name} (${a.points} point${+a.points === 1 ? '' : 's'})`, '']); tasks = tasks.filter(t => t !== a.task_name); if (nextTask) tasks.push(nextTask); nextTask = a.new_task && a.new_task.name || null; if (p) score[p] = (score[p] || 0) + (+a.points || 0); break;
+        case 'taskClaimed': ev.push({ k: 'task', p, card: a.task_name, name: `${a.task_name} (${a.points} pt${+a.points === 1 ? '' : 's'})` }); desc.push([p, `claimed the task ${a.task_name} (${a.points} point${+a.points === 1 ? '' : 's'})`, '']); tasks = tasks.filter(t => t !== a.task_name); if (nextTask) tasks.push(nextTask); nextTask = a.new_task && a.new_task.name || null; if (p) score[p] = (score[p] || 0) + (+a.points || 0); break;
       }
     }
     // BGA files a move's private messages (the tally) ahead of its public ones, so the tally describes the board after the move.
@@ -232,7 +232,17 @@ function mountReplay(el, g, steps) {
     $('#rpBoard').innerHTML = replayBoardSVG(s);
     const tl = steps.filter(x => x.turn === s.turn);
     const cnt = rpCount(s.board), flareTag = (c, p) => { const e = rpFlare(c, p, cnt); if (!e) return `<span class="tag">${esc(c)}</span>`; const on = [e.upper && 'upper', e.lower && 'lower'].filter(Boolean); return `<span class="tag ${on.length ? 'leg' : ''}" title="Upper (${esc(e.f.heroic_effect)}) needs the opponent ${e.f.heroic}+ upgraded pieces ahead; lower (${esc(e.f.total_effect)}) needs them ${e.f.total}+ pieces ahead.">${esc(c)}${on.length ? ' · ' + on.join(' + ') + ' ready' : ''}</span>`; };
-    const handHTML = p => `<div class="rphand"><b class="p-${p}">${p}</b> <span class="small muted">${s.deckLeft[p] != null ? s.deckLeft[p] + ' in deck' : ''}</span><div>${s.hand[p].map(c => /^Flare/.test(c) ? flareTag(c, p) : `<span class="tag ${S.cards.legends.some(l => l.name === c) ? 'leg' : ''}">${cardSpan(c)}</span>`).join(' ') || '<span class="small muted">empty</span>'}</div></div>`;
+    // Hands as small cards: name, rank, summoning pattern and effect; flares show both halves and which are usable now.
+    const cardBox = (c, p) => {
+      if (/^Flare/.test(c)) {
+        const e = rpFlare(c, p, cnt); if (!e) return `<div class="rpcard"><h5>${esc(c)}</h5></div>`;
+        return `<div class="rpcard ${e.upper || e.lower ? 'ready' : ''}"><h5>${esc(c)}<span>Flare</span></h5><p class="${e.upper ? '' : 'off'}"><b>Upper</b> (${e.f.heroic}+ upgraded ahead${e.upper ? ', ready' : ''}): ${esc(e.f.heroic_effect)}</p><p class="${e.lower ? '' : 'off'}"><b>Lower</b> (${e.f.total}+ pieces ahead${e.lower ? ', ready' : ''}): ${esc(e.f.total_effect)}</p></div>`;
+      }
+      const k = allCards().find(x => x.name === c); if (!k) return `<div class="rpcard"><h5>${esc(c)}</h5></div>`;
+      const leg = S.cards.legends.some(l => l.name === c);
+      return `<div class="rpcard ${leg ? 'leg' : ''}" style="--c:var(--${fam(k.deck)},#999)"><h5>${esc(c)}<span>${leg ? 'Legend' : LEVEL[k.level] || ''}</span></h5>${patternHTML(k.pattern, 12)}<p>${esc(k.effect || '')}</p></div>`;
+    };
+    const handHTML = p => `<div class="rphand"><b class="p-${p}">${p}</b> <span class="small muted">${s.deckLeft[p] != null ? s.deckLeft[p] + ' in deck' : ''}${s.pending && s.pending[p] ? ` · pending: ${esc(s.pending[p])}` : ''}</span><div class="rpcards" data-nocard>${s.hand[p].map(c => cardBox(c, p)).join('') || '<span class="small muted">empty</span>'}</div></div>`;
     $('#rpSide').innerHTML = `<div class="panel"><div class="rpscore">${PEOPLE.map(p => `<div><span class="p-${p}">${p}</span><b>${s.score[p] || 0}</b></div>`).join('')}</div>
       ${PEOPLE.some(p => s.pending && s.pending[p]) ? `<p class="small muted" style="margin:6px 0 0">${PEOPLE.filter(p => s.pending[p]).map(p => `<span class="p-${p}">${p}</span>'s pending being ${cardSpan(s.pending[p])} costs 2 points`).join(' · ')}</p>` : ''}
       <p class="small muted" style="margin:6px 0 0">On the board: ${PEOPLE.map(p => `<span class="p-${p}">${p}</span> ${cnt[p].n} pieces (${cnt[p].up} upgraded)`).join(' · ')}</p>
@@ -247,7 +257,7 @@ function mountReplay(el, g, steps) {
   const lanes = () => {
     const on = RP_EVENTS.filter(([k]) => evOn[k]), last = Math.max(1, steps.length - 1);
     $('#rpLanes').innerHTML = on.map(([k, label]) => `<div class="rplane" title="${label}">${steps.map((st, j) => (st.ev || []).filter(e => e.k === k).map(e =>
-      `<button class="rpmk rpmk-${k} p-${e.p}" style="left:${100 * j / last}%" data-i="${j}" title="Turn ${st.turn}: ${esc(e.p)} · ${esc(e.name)}"></button>`).join('')).join('')}</div>`).join('');
+      `<button class="rpmk rpmk-${k} p-${e.p} cn" style="left:${100 * j / last}%" data-i="${j}" data-card="${esc(e.card || e.name)}" data-ctx="Turn ${st.turn} · ${esc(e.p)} ${({ summon: 'summoned', legend: 'summoned', task: 'claimed', flare: 'played' })[k]} ${esc(e.name)}" aria-label="Turn ${st.turn}: ${esc(e.p)} · ${esc(e.name)}"></button>`).join('')).join('')}</div>`).join('');
     for (const b of document.querySelectorAll('#rpLanes .rpmk')) b.onclick = () => go(+b.dataset.i);
   };
   for (const c of el.querySelectorAll('.rpshow input')) c.onchange = () => { evOn[c.dataset.ev] = c.checked; store.set('tk-rpev', evOn); lanes(); };
