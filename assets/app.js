@@ -1513,7 +1513,7 @@ document.addEventListener('click', e => { const m = document.getElementById('mor
   try {
     const mine = ([...document.scripts].map(s => s.src).find(s => /app\.js\?v=/.test(s)) || '').match(/v=(\d+)/);
     const live = (await fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).match(/app\.js\?v=(\d+)/);
-    if (mine && live && live[1] !== mine[1]) {
+    if (mine && live && live[1] !== mine[1] && !document.querySelector('.updbar')) {
       const b = document.createElement('div'); b.className = 'updbar';
       b.innerHTML = 'A newer version of this site is available. <button>Reload</button>';
       b.querySelector('button').onclick = () => location.reload();
