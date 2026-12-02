@@ -55,7 +55,7 @@ function buildReplay(g, raw, log) {
   const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: rpScore(score, board, pending), pending: { ...pending }, tasks: [...tasks], nextTask, gateway });
   const moves = raw.moves.filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
   for (const [mid, time, , ns] of moves) {
-    const marks = [], desc = [], seen = {}; let endCtx = false, lastFlare = null;
+    const marks = [], desc = [], seen = {}, ev = []; let endCtx = false, lastFlare = null;
     for (const [type, , a] of ns) {
       if (!a) continue;
       const p = pidOf(a.player_id), at = sq(a);
@@ -75,7 +75,7 @@ function buildReplay(g, raw, log) {
           let t = `summoned ${wasPending === a.being ? 'their pending being ' : legend ? 'the legend ' : ''}${a.being} on ${rpSq(at)}`;
           if (a.color_destroyed || (before && before.p)) t += killed(pidOf(a.color_destroyed) || (before && before.p), before ? before.rank : a.rank_destroyed, before);
           if (possessed) { t += ` using ${possessed}'s pieces`; possessed = null; }
-          desc.push([p, t, '']);
+          desc.push([p, t, '']); ev.push({ k: legend ? 'legend' : 'summon', p, name: a.being });
           if (at) { board.set(at, { p, rank: +a.rank || 0, being: a.being }); marks.push(['summon', at, a.being]); }
           const txt = a.text || cardText(a.being);
           ctx = { kind: 'summon', name: a.being, label: `${a.being}'s effect`, place: /\bplace/i.test(txt), card: a.deck_id != null ? `${a.deck_id}_${a.card_id}` : null };
@@ -127,6 +127,7 @@ function buildReplay(g, raw, log) {
         case 'flarePlayed': {
           const n = +a.flarenum + 1, part = /upper/.test(a.parts || '') ? 'upper' : /lower/.test(a.parts || '') ? 'lower' : 'both';
           const txt = part === 'upper' ? a.upgraded : part === 'lower' ? a.pieces : [a.upgraded, a.pieces].filter(Boolean).join(' Then: ');
+          ev.push({ k: 'flare', p, name: `Flare #${n} (${part === 'both' ? 'both' : part})` });
           desc.push([p, `played Flare #${n} (${part === 'both' ? 'both effects' : part + ' effect'}): ${txt || ''}`, '']);
           ctx = { kind: 'flare', label: `Flare #${n}`, place: /\bplace/i.test(txt || ''), card: `flare_${a.flarenum}` };
           break;
@@ -154,7 +155,7 @@ function buildReplay(g, raw, log) {
         case 'chooseDeck': if (a.color) colorP[a.color] = pidOf(a.player_id); break;
         case 'piecesDiff': for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) deckLeft[pidOf(m[1])] = +v; const o = k.match(/^piecesdiff_vs_(\w+)$/); if (o && colorP[o[1]]) seen[colorP[o[1]]] = [+v, +a['upgradeddiff_vs_' + o[1]]]; } break;
         case 'retrieveTasks': if (a.current) tasks = Object.values(a.current).map(t => t.name).filter(Boolean); if (a.next && a.next.name) nextTask = a.next.name; break;
-        case 'taskClaimed': desc.push([p, `claimed the task ${a.task_name} (${a.points} point${+a.points === 1 ? '' : 's'})`, '']); tasks = tasks.filter(t => t !== a.task_name); if (nextTask) tasks.push(nextTask); nextTask = a.new_task && a.new_task.name || null; if (p) score[p] = (score[p] || 0) + (+a.points || 0); break;
+        case 'taskClaimed': ev.push({ k: 'task', p, name: `${a.task_name} (${a.points})` }); desc.push([p, `claimed the task ${a.task_name} (${a.points} point${+a.points === 1 ? '' : 's'})`, '']); tasks = tasks.filter(t => t !== a.task_name); if (nextTask) tasks.push(nextTask); nextTask = a.new_task && a.new_task.name || null; if (p) score[p] = (score[p] || 0) + (+a.points || 0); break;
       }
     }
     // BGA files a move's private messages (the tally) ahead of its public ones, so the tally describes the board after the move.
@@ -172,9 +173,9 @@ function buildReplay(g, raw, log) {
     if (items.length) descByMove.set(mid, { time: lines.length ? lines[0][1] : null, items });
     if (lines.length) {
       for (const l of lines) { const pl = l[2]; if (people.includes(pl) && l[3] !== 'chose_deck' && (pl !== cur || (l[3] === 'takes' && /extra turn/.test(l[6])))) { cur = pl; turn++; turnOf[pl]++; } }
-      snap(mid, lines, marks, items);
+      snap(mid, lines, marks, items); steps[steps.length - 1].ev = ev;
     } else if ((marks.length || items.length) && steps.length) { // board change with no text: fold into the previous step
-      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board, pending); s.pending = { ...pending }; s.marks.push(...marks); s.desc = s.desc.concat(items);
+      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board, pending); s.pending = { ...pending }; s.marks.push(...marks); s.desc = s.desc.concat(items); s.ev = (s.ev || []).concat(ev);
     }
   }
   steps.descByMove = descByMove; steps.tally = tally;
@@ -212,14 +213,17 @@ function replayBoardSVG(st, size = 468) {
 }
 
 /* Old replay links now open the game page, which shows the replay. */
+const RP_EVENTS = [['summon', 'Summons'], ['legend', 'Legends'], ['task', 'Tasks'], ['flare', 'Flares']];
 function pageReplay(n) { location.replace('#/game/' + n); }
 
 /* The replay viewer, drawn into `el` (the game page puts it above the log). */
 function mountReplay(el, g, steps) {
   const turnStarts = steps.map((s, i) => i === 0 || s.turn !== steps[i - 1].turn ? i : -1).filter(i => i >= 0);
   let i = Math.min(steps.length - 1, +(sessionStorage.getItem('rp-' + g.n) || 0)), timer = null;
+  const evOn = store.get('tk-rpev', {});
   el.innerHTML = `<div class="rpctl panel"><div class="rpbtns"><button class="ghost" id="rpT0" title="previous turn (Shift+←)">⏮</button><button class="ghost" id="rpS0" title="previous action (←)">◀</button><button id="rpPlay" title="play / pause (space)">▶</button><button class="ghost" id="rpS1" title="next action (→)">▶</button><button class="ghost" id="rpT1" title="next turn (Shift+→)">⏭</button></div>
-      <div class="rpslider"><input type="range" id="rpR" min="0" max="${steps.length - 1}" value="${i}"><div class="rpticks">${turnStarts.map(t => `<i style="left:${100 * t / Math.max(1, steps.length - 1)}%"></i>`).join('')}</div></div><span id="rpPos" class="small muted"></span></div>
+      <div class="rpslider"><input type="range" id="rpR" min="0" max="${steps.length - 1}" value="${i}"><div class="rpticks">${turnStarts.map(t => `<i style="left:${100 * t / Math.max(1, steps.length - 1)}%"></i>`).join('')}</div><div id="rpLanes"></div>
+        <div class="rpshow small muted">Show on the timeline: ${RP_EVENTS.map(([k, label]) => `<label><input type="checkbox" data-ev="${k}" ${evOn[k] ? 'checked' : ''}><span class="rpmk rpmk-${k}"></span>${label}</label>`).join('')}</div></div><span id="rpPos" class="small muted"></span></div>
     <div class="rpgrid"><div class="panel rpbd" id="rpBoard"></div><div id="rpSide"></div></div>
     <p class="small muted">Rebuilt from BGA's full data for this game, without undone tries. Blue = Alex, orange = Furf; a white ring marks a heroic piece, gold with an L a legend. Outlined squares changed in this action (red = something was destroyed); the purple dashed square is the Nethervoid Gateway. Squares are named by column letter and row number, as in the log. Hover a summoned piece or any card name to see the card. Keys: ← → step, Shift+← → turn, space play.</p>`;
   const draw = () => {
@@ -239,6 +243,15 @@ function mountReplay(el, g, steps) {
     const on = document.querySelector('.rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
   };
   const go = k => { i = Math.max(0, Math.min(steps.length - 1, k)); draw(); };
+  // Optional marker lanes under the slider: one row per chosen kind of event, coloured by player; click a marker to jump there.
+  const lanes = () => {
+    const on = RP_EVENTS.filter(([k]) => evOn[k]), last = Math.max(1, steps.length - 1);
+    $('#rpLanes').innerHTML = on.map(([k, label]) => `<div class="rplane" title="${label}">${steps.map((st, j) => (st.ev || []).filter(e => e.k === k).map(e =>
+      `<button class="rpmk rpmk-${k} p-${e.p}" style="left:${100 * j / last}%" data-i="${j}" title="Turn ${st.turn}: ${esc(e.p)} · ${esc(e.name)}"></button>`).join('')).join('')}</div>`).join('');
+    for (const b of document.querySelectorAll('#rpLanes .rpmk')) b.onclick = () => go(+b.dataset.i);
+  };
+  for (const c of el.querySelectorAll('.rpshow input')) c.onchange = () => { evOn[c.dataset.ev] = c.checked; store.set('tk-rpev', evOn); lanes(); };
+  lanes();
   $('#rpR').oninput = e => go(+e.target.value);
   $('#rpS0').onclick = () => go(i - 1); $('#rpS1').onclick = () => go(i + 1);
   $('#rpT0').onclick = () => { const t0 = steps.findIndex(x => x.turn === steps[i].turn); go(i > t0 ? t0 : steps.findIndex(x => x.turn === steps[i].turn - 1)); };
