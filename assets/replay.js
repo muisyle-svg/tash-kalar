@@ -11,7 +11,7 @@ async function loadRaw(table) {
   return S.raws[table];
 }
 const RP_RANK = ['common', 'heroic', 'legendary'];
-/* Square names: column letter A–I left to right, row number 1–9 bottom to top (BGA's x and y). */
+/* Square names: column letter A–I left to right (BGA x), row number 1–9 bottom to top (= 10 − BGA y; BGA's y counts down from the top). */
 const rpSq = k => { if (!k) return '?'; const [c, r] = k.split(',').map(Number); return 'ABCDEFGHI'[c - 1] + (10 - r); };
 const rpPiece = pc => !pc ? 'piece' : pc.being ? `${pc.being} (${RP_RANK[pc.rank]})` : `${RP_RANK[pc.rank]} piece`;
 /* Swap BGA usernames in a logged line for the players' names. */
@@ -40,7 +40,7 @@ function buildReplay(g, raw, log) {
   const hand = { Alex: [], Furf: [] }, deckLeft = { Alex: null, Furf: null }, score = { Alex: 0, Furf: 0 };
   let tasks = [], nextTask = null, gateway = null;
   const lineByMove = new Map(); for (const l of log.lines) if (!l[5]) { const a = lineByMove.get(l[0]) || []; a.push(l); lineByMove.set(l[0], a); }
-  const sq = a => { if (a.x == null) return null; const c = +a.x, r = 10 - +a.y; return c >= 1 && c <= 9 && r >= 1 && r <= 9 ? `${c},${r}` : null; };
+  const sq = a => { if (a.x == null) return null; const c = +a.x, r = +a.y; return c >= 1 && c <= 9 && r >= 1 && r <= 9 ? `${c},${r}` : null; };
   const cardName = {}, TYPEIDX = { Northern: 0, Southern: 1, Highland: 2, Sylvan: 3, Everfrost: 4, Nethervoid: 5, Etherweave: 6, Legends: 7 };
   const cardText = n => { const c = allCards().find(x => x.name === n); return c ? c.effect || '' : ''; };
   const steps = []; let turn = 0, cur = null, turnOf = { Alex: 0, Furf: 0 };
