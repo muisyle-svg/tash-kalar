@@ -22,6 +22,8 @@
      exact         which of these came from the raw data; legendary kills are then credited to the real owner
      hand          {p: [[card, ownTurnDrawn (0 = opening hand), ownTurnPlayed or -1, how it left: 'p'layed | 'x' thrown away
                    in an exchange | 'r'eturned to the deck in an exchange | 'h'eld at the end]]}: every card each player drew
+     undos         {p: number of single-step undos the player made} (from BGA's take-back records)
+     undo_seq      [undos made during each turn]
      flare_ids     {p: [flare number (index into cards.json flares) of each flare used, in order]}
    Placed common pieces: the log can't tell an effect's placement from the normal "place a piece" action, so they are
    worked out from the turn's action budget (2 actions, 1 on the game's first turn, plus actions gained, minus actions
@@ -87,6 +89,7 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
   const who = n => names[n] || names[String(n).toLowerCase()] || null;
   const killIdx = t => /legendary/.test(t) ? 2 : /heroic/.test(t) ? 1 : 0;
   let cur = null, act = null, inExtra = false, lastSummon = null, T = null;
+  const turnStartMove = [];
   // act = the effect source currently resolving: { card, summonIdx } or { flare: true }
   const credit = (p, i, n = 1) => {
     if (inExtra) (out.fx[p]._extra = out.fx[p]._extra || zero())[i] += n;
@@ -135,8 +138,8 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
       if (a === 'summoned') lastSummon = l[4];
     }
     if (!people.includes(p) || a === 'chose_deck' || a === 'game_end' || a === 'other') continue;
-    if (p !== cur) newTurn(p);
-    else if (a === 'takes' && /extra turn/i.test(t)) { newTurn(p, true); continue; }
+    if (p !== cur) { newTurn(p); turnStartMove.push(+l[0]); }
+    else if (a === 'takes' && /extra turn/i.test(t)) { newTurn(p, true); turnStartMove.push(+l[0]); continue; }
     if (a === 'summoned' && l[4]) {
       out.summons[p].push(l[4]); out.summon_turn[p].push(turnOf[p]); out.summon_fx[p].push(zero());
       if (!out.first_legend && isLegend.has(l[4])) out.first_legend = p;
@@ -166,6 +169,17 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
   endTurn();
   if (rawMoves.length) {
     while (rawI < rawMoves.length) takeRaw(Infinity);
+    // undos: every take-back of type "undo", credited to whoever's turn it was (undone moves included, since that's where they live)
+    const und = {}; people.forEach(q => und[q] = 0); let act = null;
+    for (const m of (opts.raw || []).slice().sort((a, b) => a[0] - b[0])) for (const [ty, , a] of m[3]) {
+      if (ty === 'gameStateChange' && a && a.active_player != null && pidOf(a.active_player)) act = pidOf(a.active_player);
+      if (ty === 'takeBack' && a && a.type === 'undo' && act) {
+        und[act]++;
+        let ti = -1; for (let i = 0; i < turnStartMove.length && turnStartMove[i] <= m[0]; i++) ti = i;
+        if (ti >= 0) { out.undo_seq = out.undo_seq || new Array(out.turns).fill(0); out.undo_seq[ti]++; }
+      }
+    }
+    out.undos = und;
     out.exact = { score: sawScore, deck: sawDeck, legend_owner: sawOwner, hand: people.some(p => hand[p].length > 0) };
     if (out.exact.hand) { people.forEach(p => hand[p].forEach(h => { if (h[3] === null) h[3] = 'h'; })); out.hand = hand; out.flare_ids = flareIds; }
   }

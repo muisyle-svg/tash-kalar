@@ -160,7 +160,8 @@ function pageStats() {
       <tr><td>Going first</td>${per.map(x => `<td class="num">${x.f1w}–${x.f1 - x.f1w} (${pct(x.f1w, x.f1)})</td>`).join('')}</tr>
       <tr><td>Going second</td>${per.map(x => `<td class="num">${x.f2w}–${x.f2 - x.f2w} (${pct(x.f2w, x.f2)})</td>`).join('')}</tr>
       <tr><td>Triggered the end</td>${per.map(x => `<td class="num">${x.trig}</td>`).join('')}</tr>
-      <tr><td>Avg score (games to points)</td>${per.map(x => `<td class="num">${x.avg}</td>`).join('')}</tr></table></div>
+      <tr><td>Avg score (games to points)</td>${per.map(x => `<td class="num">${x.avg}</td>`).join('')}</tr>
+      ${(() => { const u = gs.filter(g => g.undos && g.turn_seq); if (!u.length) return ''; return `<tr><td title="single-step undos, from the ${u.length} games imported with BGA's full data">Undos per game</td>${per.map(x => { const own = u.map(g => [...g.turn_seq].filter(c => c.toUpperCase() === x.p[0]).length); return `<td class="num">${avg(u.map(g => g.undos[x.p])).toFixed(1)} <span class="pm">${(sum(u.map(g => g.undos[x.p])) / Math.max(1, sum(own))).toFixed(1)}/turn</span></td>`; }).join('')}</tr>`; })()}</table></div>
     <div><h2>By deck</h2><table class="sortable"><thead><tr><th data-help="Deck">Deck</th><th class="num" data-help="Alex" data-tip="Alex's win–loss with this deck">Alex</th><th class="num" data-help="%">%</th><th class="num" data-help="Furf" data-tip="Furf's win–loss with this deck">Furf</th><th class="num" data-help="%">%</th><th class="num" data-help="All">All</th><th data-help="Win %" data-tip="win % of whoever played this deck">Win %</th></tr></thead><tbody>${deckRows.join('')}</tbody></table></div>
   </div>
   <div class="controls" style="margin-top:22px"><h2 style="margin:0;flex:1">Deck matchups</h2><select id="mxw">${[['both', 'Both players'], ...PEOPLE.map(p => [p, p + "'s deck (rows)"])].map(([v, l]) => `<option value="${v}" ${v === mxWho ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -1041,6 +1042,41 @@ function handSection(gs) {
   <p class="small muted">Per-card versions of all of these are on the Stats page, in the new "Draws &amp; hand" view of the Creatures and Legends tables. Which flare was used is now in the Flares section there too.</p>`;
 }
 
+function undoSection(gs) {
+  const G = gs.filter(g => g.undos && g.undo_seq && g.turn_seq && PEOPLE.includes(g.winner)); if (G.length < 20) return '';
+  const tv = taskPts(), pg = playerGames(G, 'both');
+  const ownTurns = (g, p) => [...g.turn_seq].filter(c => c.toUpperCase() === p[0]).length;
+  const rate = x => x.g.undos[x.p] / Math.max(1, ownTurns(x.g, x.p));
+  // per player
+  const per = PEOPLE.map(p => { const mine = pg.filter(x => x.p === p); return { p, perGame: avg(mine.map(x => x.g.undos[p])), perTurn: sum(mine.map(x => x.g.undos[p])) / sum(mine.map(x => ownTurns(x.g, p))), max: Math.max(...mine.map(x => x.g.undos[p])) }; });
+  // tertiles within each player (so one player's habit doesn't masquerade as an effect)
+  const tert = [0, 1, 2].map(k => { const sub = PEOPLE.flatMap(p => { const m = pg.filter(x => x.p === p).sort((a, b) => rate(a) - rate(b)); return m.slice(Math.floor(m.length * k / 3), Math.floor(m.length * (k + 1) / 3)); }); const r = cardRow(sub), [lo, hi] = wilson(r.w, r.n); return { x: ['Fewest undos', 'Middle', 'Most undos'][k], v: r.wr, lo, hi, n: r.n, tip: `${r.n} player-games: won ${r.w}, expected ${pp(r.ew)}`, r }; });
+  const more = G.filter(g => g.undos.Alex !== g.undos.Furf), moreW = more.filter(g => g.undos[g.winner] > g.undos[other(g.winner)]).length;
+  // undos per turn by standing at the start of the turn, and by stage of the game
+  const st = { ahead: [0, 0], level: [0, 0], behind: [0, 0] }, stage = [[0, 0], [0, 0], [0, 0]];
+  for (const g of G) {
+    const S2 = turnStates(g, tv), n = S2.length;
+    S2.forEach((s, i) => { const u = g.undo_seq[i] || 0, lead = (s.p === 'Alex' ? 1 : -1) * s.leadBefore, k = lead > 0 ? 'ahead' : lead < 0 ? 'behind' : 'level'; st[k][0] += u; st[k][1]++; const ph = Math.min(2, Math.floor(3 * i / n)); stage[ph][0] += u; stage[ph][1]++; });
+  }
+  const r2 = a => (a[0] / Math.max(1, a[1])).toFixed(1);
+  const trend = tert[2].r.wr - tert[2].r.ew - (tert[0].r.wr - tert[0].r.ew);
+  return `<h2>Undos</h2>
+  <p>BGA lets you undo freely until you end your turn; its take-back records (in the ${G.length} games imported with full data) count every single-step undo.</p>
+  <div class="grid g4">
+    ${per.map(x => `<div class="kpi"><div class="v p-${x.p}">${x.perGame.toFixed(0)}</div><div class="l">undos per game, ${x.p} (${x.perTurn.toFixed(1)} per turn; most in one game ${x.max})</div></div>`).join('')}
+    <div class="kpi"><div class="v">${pct(moreW, more.length)}</div><div class="l">of games won by whoever undid more (${moreW}/${more.length})</div></div>
+    <div class="kpi"><div class="v">${r2(st.behind)} / ${r2(st.ahead)}</div><div class="l">undos per turn when behind / when ahead (level: ${r2(st.level)})</div></div>
+  </div>
+  <div class="grid g2" style="margin-top:14px">
+    <div>${svgColumns(tert, { label: "each player's games, split by how much they undid (per turn)", W: 470 })}</div>
+    <div><ul class="luck">
+      <li><b>${trend <= -.05 ? 'Heavy-undo games go worse.' : trend >= .05 ? 'Heavy-undo games go better.' : 'Undoing more or less makes little difference.'}</b> Splitting each player's own games into thirds by undo rate, win % against expected goes from ${sgn(100 * (tert[0].r.wr - tert[0].r.ew), 0)} (fewest) to ${sgn(100 * (tert[2].r.wr - tert[2].r.ew), 0)} (most).</li>
+      <li><b>Cause or effect?</b> Hard to say. Being behind barely changes how much players undo (${r2(st.behind)} a turn when behind, ${r2(st.ahead)} when ahead); the big driver is the stage of the game (${stage.map(r2).join(' → ')} per turn across the early, middle and late game) as boards fill up and turns get bigger. So heavy-undo games are partly long, tangled games, and that isn't the same as undoing causing losses.</li>
+      <li><b>Style:</b> ${per[0].perTurn > per[1].perTurn ? per[0].p : per[1].p} undoes about ${(Math.max(per[0].perTurn, per[1].perTurn) / Math.min(per[0].perTurn, per[1].perTurn)).toFixed(1)}× as often as ${per[0].perTurn > per[1].perTurn ? per[1].p : per[0].p} per turn, a difference in habit; the thirds above are split within each player's own games, so it doesn't explain the trend.</li>
+    </ul></div>
+  </div>`;
+}
+
 function pageAnalysis() {
   const allG = S.games.filter(g => PEOPLE.includes(g.winner));
   const gs = cleanGames(S.games.filter(g => g.type === 'bga' && g.summons && PEOPLE.includes(g.winner)));
@@ -1150,6 +1186,8 @@ function pageAnalysis() {
   ${flowSection(gs)}
 
   ${endgameSection(gs)}
+
+  ${undoSection(gs)}
 
   <h2>What actually decides games</h2>
   <div class="grid g2">
@@ -1346,7 +1384,7 @@ function buildFromBGA(raw) {
     duration_min: raw.info.duration_min ?? null, first: PEOPLE.find(p => +by[p].play_order === 1) || null, decks: { Alex: deck.Alex || null, Furf: deck.Furf || null },
     winner: winner || (+by.Alex.score > +by.Furf.score ? 'Alex' : 'Furf'), scores: { Alex: +by.Alex.score, Furf: +by.Furf.score },
     ended_by: raw.info.endgame_reason === 'normal_concede_end' ? 'concession' : 'points', trigger: trigBy || 'N/A',
-    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, trigger_turn: ex.trigger_turn, leg_seq: ex.leg_seq, fx: ex.fx, summon_fx: ex.summon_fx, ...(ex.exact ? { score_seq: ex.score_seq, deck_seq: ex.deck_seq, trigger_reason: ex.trigger_reason, exact: ex.exact, ...(ex.hand ? { hand: ex.hand, flare_ids: ex.flare_ids } : {}) } : {}), ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
+    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, trigger_turn: ex.trigger_turn, leg_seq: ex.leg_seq, fx: ex.fx, summon_fx: ex.summon_fx, ...(ex.exact ? { score_seq: ex.score_seq, deck_seq: ex.deck_seq, trigger_reason: ex.trigger_reason, exact: ex.exact, ...(ex.hand ? { hand: ex.hand, flare_ids: ex.flare_ids } : {}), ...(ex.undos ? { undos: ex.undos, undo_seq: ex.undo_seq } : {}) } : {}), ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
   return { game, log: { table: String(raw.table), undo_checked: true, lines }, cards: raw.cards || [], raw: raw.raw && raw.raw.length ? { table: String(raw.table), players: Object.fromEntries((raw.info.players || []).filter(p => p.id).map(p => [p.id, S.players[p.name] || S.players[String(p.name).toLowerCase()] || p.name])), moves: raw.raw } : null };
 }
 function pageImport() {
