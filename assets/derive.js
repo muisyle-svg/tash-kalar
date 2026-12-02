@@ -1,5 +1,6 @@
 /* Per-game extras derived from a cleaned BGA log. Shared by the site (on import) and the backfill script (node).
    lines: [[move, time, player('Alex'|'Furf'|''), action, detail, undone(0|1), text], ...]
+   opts: { legends: [names], people: ['Alex','Furf'], names: {bgaName: player}, places: {card: max common pieces its effect places} }
    Returns:
      turns         total turns in the game
      turn_seq      string of 'A'/'F', one letter per turn in order (whose turn it was); lower case = an extra turn (Time Elemental)
@@ -8,36 +9,69 @@
                    Approximate: the log doesn't say whose legendary piece was destroyed, so it's taken to be the opponent's.
      summons       {p: [card, ...]} in order
      summon_turn   {p: [own turn number of each summon]}
+     summon_fx     {p: [[...FX_KEYS counts] for each summon]} what each individual summon did
      tasks         {p: [task, ...]}, task_turn {p: [own turn number]}
      flares        {p: {upper, lower, both, discarded}}
      first_legend  who summoned the first legend
-     fx            {p: {card: [common, heroic, legendary destroyed, upgrades, converts, downgrades, moves, actions gained]}}
-                   effects credited to the card whose summon (or warp / frozen effect) they followed in the same turn.
-                   Common-piece placements are not counted: they can't be told apart from the normal place action.
-                   fx[p]._extra holds everything that happened during Time Elemental extra turns, whatever caused it. */
-const FX_KEYS = ['common', 'heroic', 'legendary', 'upgrades', 'converts', 'downgrades', 'moves', 'actions'];
-function deriveExtras(lines, legends, people, names) {
-  names = names || {}; // BGA name -> player, for log lines that mention a player inside the text
-  people = people || ['Alex', 'Furf'];
-  const isLegend = new Set(legends || []);
+     fx            {p: {card: [...FX_KEYS counts]}}: effects credited to the card whose summon (or warp / frozen effect) they
+                   followed in the same turn. fx[p]._extra holds everything done during Time Elemental extra turns.
+   Placed common pieces: the log can't tell an effect's placement from the normal "place a piece" action, so they are
+   worked out from the turn's action budget (2 actions, 1 on the game's first turn, plus actions gained, minus actions
+   lost to Everfrost Sentinel). Placements beyond what the remaining actions allow come from effects, and are credited to
+   the card (or flare) they followed, up to what that card can place. */
+const FX_KEYS = ['common', 'heroic', 'legendary', 'upgrades', 'converts', 'downgrades', 'moves', 'actions', 'placed'];
+const FXN = FX_KEYS.length;
+function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
+  const opts = Array.isArray(legendsOrOpts) ? { legends: legendsOrOpts, people: peopleArg, names: namesArg } : (legendsOrOpts || {});
+  const people = opts.people || ['Alex', 'Furf'], names = opts.names || {}, places = opts.places || {};
+  const isLegend = new Set(opts.legends || []);
   const kept = lines.filter(l => !l[5]);
   const turnOf = {}; people.forEach(p => turnOf[p] = 0);
-  const out = { turns: 0, turn_seq: '', trigger_turn: null, leg_seq: [], summons: {}, summon_turn: {}, tasks: {}, task_turn: {}, flares: {}, first_legend: null, fx: {} };
-  people.forEach(p => { out.summons[p] = []; out.summon_turn[p] = []; out.tasks[p] = []; out.task_turn[p] = []; out.flares[p] = { upper: 0, lower: 0, both: 0, discarded: 0 }; out.fx[p] = {}; });
-  let cur = null, src = null, inExtra = false;
-  const newTurn = (p, extra) => { endTurn(); inExtra = !!extra; cur = p; turnOf[p]++; out.turns++; out.turn_seq += extra ? p[0].toLowerCase() : p[0]; src = null; };
-  const credit = (p, i, n = 1) => { if (inExtra) { const e = out.fx[p]._extra = out.fx[p]._extra || [0, 0, 0, 0, 0, 0, 0, 0]; e[i] += n; } if (!src) return; const a = out.fx[p][src] = out.fx[p][src] || [0, 0, 0, 0, 0, 0, 0, 0]; a[i] += n; };
-  const onBoard = {}; people.forEach(p => onBoard[p] = 0); let lastSummon = null;
+  const out = { turns: 0, turn_seq: '', trigger_turn: null, leg_seq: [], summons: {}, summon_turn: {}, summon_fx: {}, tasks: {}, task_turn: {}, flares: {}, first_legend: null, fx: {} };
+  people.forEach(p => { out.summons[p] = []; out.summon_turn[p] = []; out.summon_fx[p] = []; out.tasks[p] = []; out.task_turn[p] = []; out.flares[p] = { upper: 0, lower: 0, both: 0, discarded: 0 }; out.fx[p] = {}; });
+  const zero = () => new Array(FXN).fill(0);
+  const onBoard = {}; people.forEach(p => onBoard[p] = 0);
+  const lost = {}; people.forEach(p => lost[p] = 0); // actions lost on the player's next turn
   const oppOf = p => people.find(q => q !== p);
   const who = n => names[n] || names[String(n).toLowerCase()] || null;
-  const endTurn = () => { if (out.turns) out.leg_seq[out.turns - 1] = people.map(p => onBoard[p]); };
   const killIdx = t => /legendary/.test(t) ? 2 : /heroic/.test(t) ? 1 : 0;
+  let cur = null, act = null, inExtra = false, lastSummon = null, T = null;
+  // act = the effect source currently resolving: { card, summonIdx } or { flare: true }
+  const credit = (p, i, n = 1) => {
+    if (inExtra) (out.fx[p]._extra = out.fx[p]._extra || zero())[i] += n;
+    if (!act || !act.card) return;
+    (out.fx[p][act.card] = out.fx[p][act.card] || zero())[i] += n;
+    if (act.summonIdx != null) out.summon_fx[p][act.summonIdx][i] += n;
+  };
+  const endTurn = () => {
+    if (!out.turns) return;
+    out.leg_seq[out.turns - 1] = people.map(p => onBoard[p]);
+    if (!T) return;
+    // resolve common-piece placements for the turn that just ended
+    const budget = Math.max(0, (out.turns === 1 ? 1 : 2) + T.gained - T.lostBudget);
+    const normalSlots = Math.max(0, budget - T.summons - T.exchanges);
+    const effect = Math.max(0, T.places.length - normalSlots);
+    const groups = [];
+    for (const pl of T.places) { if (!pl.act) continue; const g = groups.find(x => x.act === pl.act); if (g) g.n++; else groups.push({ act: pl.act, n: 1 }); }
+    for (const g of groups) g.n = Math.min(g.n, g.act.flare ? 2 : (places[g.act.card] || 0));
+    let total = groups.reduce((s, g) => s + g.n, 0);
+    for (let i = groups.length - 1; i >= 0 && total > effect; i--) { const cut = Math.min(groups[i].n, total - effect); groups[i].n -= cut; total -= cut; }
+    const saved = act, savedExtra = inExtra; inExtra = T.extra;
+    for (const g of groups) if (g.n && !g.act.flare) { act = g.act; credit(T.p, 8, g.n); }
+    act = saved; inExtra = savedExtra;
+  };
+  const newTurn = (p, extra) => {
+    endTurn(); inExtra = !!extra; cur = p; turnOf[p]++; out.turns++; out.turn_seq += extra ? p[0].toLowerCase() : p[0]; act = null;
+    T = { p, extra: !!extra, summons: 0, exchanges: 0, gained: 0, lostBudget: extra ? 0 : lost[p], places: [] };
+    if (!extra) lost[p] = 0;
+  };
   for (const l of kept) {
     const p = l[2], a = l[3], t = l[6] || '';
     if (out.trigger_turn == null && /end of the game has been triggered/i.test(t)) out.trigger_turn = out.turns;
     { const m = t.match(/^(\S+)'s last upgrade counts as summoning a legend/); if (m && who(m[1])) onBoard[who(m[1])]++; }
     { const m = t.match(/put (\S+)'s legendary piece in stasis/); if (m && who(m[1])) onBoard[who(m[1])]--; }
     { const m = t.match(/released (\S+)'s legendary piece/); if (m && who(m[1])) onBoard[who(m[1])]++; }
+    { const m = t.match(/players but (\S+) have 1 less action on their next turn/); if (m && who(m[1])) people.filter(q => q !== who(m[1])).forEach(q => lost[q]++); }
     if (people.includes(p)) {
       if (a === 'summoned' && isLegend.has(l[4])) onBoard[p]++;
       if (/destroyed a legendary piece/.test(t)) { if (lastSummon === 'Storm Elemental') onBoard[p]--; else onBoard[oppOf(p)]--; }
@@ -47,25 +81,30 @@ function deriveExtras(lines, legends, people, names) {
     if (p !== cur) newTurn(p);
     else if (a === 'takes' && /extra turn/i.test(t)) { newTurn(p, true); continue; }
     if (a === 'summoned' && l[4]) {
-      out.summons[p].push(l[4]); out.summon_turn[p].push(turnOf[p]);
+      out.summons[p].push(l[4]); out.summon_turn[p].push(turnOf[p]); out.summon_fx[p].push(zero());
       if (!out.first_legend && isLegend.has(l[4])) out.first_legend = p;
-      src = l[4];
-      out.fx[p][src] = out.fx[p][src] || [0, 0, 0, 0, 0, 0, 0, 0];
+      act = { card: l[4], summonIdx: out.summons[p].length - 1 }; T.summons++;
+      out.fx[p][l[4]] = out.fx[p][l[4]] || zero();
       if (/destroyed/.test(t)) credit(p, killIdx(t));
     } else if (a === 'claimed') {
       const m = t.match(/claimed (.+?)\s*$/); if (m) { out.tasks[p].push(m[1]); out.task_turn[p].push(turnOf[p]); }
     } else if (a === 'invoked' && /flare/i.test(t)) {
       const k = /both/i.test(t) ? 'both' : /upper/i.test(t) ? 'upper' : /lower/i.test(t) ? 'lower' : 'upper';
-      out.flares[p][k]++; src = null;
-    } else if (a === 'discarded') { if (/flare/i.test(t)) out.flares[p].discarded++; src = null; }
-    else if ((a === 'played' || a === 'thawed') && /'s (warp|frozen) effect/.test(t)) { const m = t.match(/(?:played|thawed) (.+?)'s (?:warp|frozen) effect/); src = m ? m[1] : null; }
+      out.flares[p][k]++; act = { flare: true };
+    } else if (a === 'discarded') {
+      if (/flare/i.test(t)) out.flares[p].discarded++;
+      if (/returned \d+ other/.test(t)) T.exchanges++;
+      act = null;
+    }
+    else if ((a === 'played' || a === 'thawed') && /'s (warp|frozen) effect/.test(t)) { const m = t.match(/(?:played|thawed) (.+?)'s (?:warp|frozen) effect/); act = m ? { card: m[1], summonIdx: null } : null; }
+    else if (a === 'placed' && /common/.test(t)) T.places.push({ act });
     else if (a === 'destroyed') credit(p, killIdx(t));
     else if (a === 'moved') { credit(p, 6); if (/destroyed/.test(t)) credit(p, killIdx(t)); }
     else if (a === 'upgraded') credit(p, 3);
     else if (a === 'placed' && /heroic/.test(t)) credit(p, 3);
     else if (a === 'converted') credit(p, 4);
     else if (a === 'downgraded') credit(p, 5);
-    else if (a === 'gained' && /action/.test(t)) credit(p, 7);
+    else if (a === 'gained' && /action/.test(t)) { credit(p, 7); T.gained++; }
   }
   endTurn();
   return out;

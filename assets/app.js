@@ -322,13 +322,31 @@ function turnStates(g, tv) {
 function turnCredit(gs, wh) {
   const tv = taskPts(), wp = wpModel(gs), card = {}, task = {};
   const te = { granted: 0, summons: 0, tasks: 0, pts: 0, wpaOwn: 0, wpaExtra: 0, closer: 0, closerWins: 0, games: 0 }; let lastTE = null;
-  const C = n => card[n] = card[n] || { s: 0, taskTurns: 0, taskPts: 0, wpa: 0 };
+  const C = n => card[n] = card[n] || { s: 0, taskTurns: 0, taskPts: 0, wpa: 0, wpa2: 0, oppPts: 0, oppSum: 0, oppN: 0, ownPts: 0, ownN: 0 };
+  const base = { wpa2: 0, s: 0, oppPts: 0, oppSum: 0, oppN: 0, ownPts: 0, ownN: 0 };
   const T = n => task[n] = task[n] || { n: 0, wpa: 0 };
   for (const g of gs) {
     if (!g.turn_seq || !g.tasks || !PEOPLE.includes(g.winner)) continue;
-    for (const st of turnStates(g, tv)) {
-      if (PEOPLE.includes(wh) && st.p !== wh) continue;
+    const sts = turnStates(g, tv);
+    sts.forEach((st, i) => {
+      if (PEOPLE.includes(wh) && st.p !== wh) return;
       const sign = st.p === 'Alex' ? 1 : -1;
+      // two-turn view: from before this turn to the end of the player's next regular turn (so the opponent's reply counts)
+      if (st.summons.length) {
+        const opp = sts.slice(i + 1).find(q => q.p !== st.p), own = sts.slice(i + 1).find(q => q.p === st.p && !q.extra);
+        const endS = own || sts[sts.length - 1];
+        const d2 = wp(sign * endS.lead, endS.t) - wp(sign * st.leadBefore, st.t - 1), k = st.summons.length;
+        const oppGain = opp ? opp.score[opp.p] - (sts[opp.t - 2] ? sts[opp.t - 2].score[opp.p] : 0) : null;
+        const ownGain = own ? own.score[own.p] - sts[own.t - 2].score[own.p] : null;
+        for (const c of st.summons) {
+          const r = C(c); r.wpa2 += d2 / k;
+          if (oppGain != null) { r.oppPts += oppGain; r.oppSum += opp.summons.length; r.oppN++; }
+          if (ownGain != null) { r.ownPts += ownGain; r.ownN++; }
+        }
+        base.wpa2 += d2; base.s += k;
+        if (oppGain != null) { base.oppPts += oppGain * k; base.oppSum += opp.summons.length * k; base.oppN += k; }
+        if (ownGain != null) { base.ownPts += ownGain * k; base.ownN += k; }
+      }
       const d = wp(sign * st.lead, st.t) - wp(sign * st.leadBefore, st.t - 1);
       const got = sum(st.tasks.map(k => tv[k] || 0));
       if (st.extra) { // the Time Elemental's extra turn: all of it is credited to the Time Elemental
@@ -341,16 +359,19 @@ function turnCredit(gs, wh) {
       }
       for (const c of st.summons) { const r = C(c); r.s++; if (st.tasks.length) { r.taskTurns++; r.taskPts += got / st.summons.length; } r.wpa += d / st.summons.length; }
       for (const k of st.tasks) { const r = T(k); r.n++; r.wpa += got ? d * (tv[k] || 0) / got : 0; }
-    }
+    });
   }
   // Points are only scored on your own turn, so the raw average is positive; centre card WPA on the average summon.
   const real = Object.entries(card).filter(([k]) => k !== 'Time Elemental+').map(([, r]) => r), mean = sum(real.map(r => r.wpa)) / Math.max(1, sum(real.map(r => r.s)));
   for (const r of Object.values(card)) r.wpa -= mean * r.s;
-  return { card, task, te, mean };
+  // next-turn figures relative to the average summon
+  const m2 = base.wpa2 / Math.max(1, base.s), mOpp = base.oppPts / Math.max(1, base.oppN), mOppS = base.oppSum / Math.max(1, base.oppN), mOwn = base.ownPts / Math.max(1, base.ownN);
+  for (const [k, r] of Object.entries(card)) { if (k === 'Time Elemental+') continue; r.wpa2 -= m2 * r.s; r.oppD = r.oppN ? r.oppPts / r.oppN - mOpp : null; r.oppSD = r.oppN ? r.oppSum / r.oppN - mOppS : null; r.ownD = r.ownN ? r.ownPts / r.ownN - mOwn : null; }
+  return { card, task, te, mean, base: { oppPts: mOpp, oppSum: mOppS, ownPts: mOwn } };
 }
 function fxTotals(gs, wh) {
   const out = {};
-  const addTo = (c, v) => { const a = out[c] = out[c] || [0, 0, 0, 0, 0, 0, 0, 0]; v.forEach((x, i) => a[i] += x); };
+  const addTo = (c, v) => { const a = out[c] = out[c] || new Array(9).fill(0); v.forEach((x, i) => a[i] += x); };
   for (const g of gs) { if (!g.fx) continue; for (const p of PEOPLE) { if (PEOPLE.includes(wh) && p !== wh) continue; for (const [c, v] of Object.entries(g.fx[p] || {})) { addTo(c, v); if (c === 'Time Elemental' || c === '_extra') addTo('Time Elemental+', v); } } }
   return out;
 }
@@ -392,18 +413,21 @@ function cardResultRows(names, pg, adj, opts) {
 }
 function cardEffectRows(names, fx, tc, opts) {
   return names.map(({ name, deck, level }) => {
-    const c = tc.card[name] || { s: 0, taskTurns: 0, taskPts: 0, wpa: 0 }, n = c.s, f = fx[name] || [0, 0, 0, 0, 0, 0, 0, 0];
+    const c = tc.card[name] || { s: 0, taskTurns: 0, taskPts: 0, wpa: 0 }, n = c.s, f = fx[name] || new Array(9).fill(0);
     const per = v => n ? v / n : null;
     const kills = f[0] + f[1] + f[2], kv = f[0] + 2 * f[1] + 3 * f[2];
     return `<tr><td>${esc(name)}</td>${deck ? `<td data-v="${deck}">${deckTag(deck)}</td><td data-v="${level}">${LEVEL[level] || ''}</td>` : ''}${numCell(n)}
-      <td class="num" data-v="${per(kills) ?? -1e9}" title="common ${f[0]}, heroic ${f[1]}, legendary ${f[2]}">${per(kills) == null ? '–' : per(kills).toFixed(2)}</td>${rateCell(per(kv))}
+      <td class="num" data-v="${per(kills) ?? -1e9}" title="common ${f[0]}, heroic ${f[1]}, legendary ${f[2]}">${per(kills) == null ? '–' : per(kills).toFixed(2)}</td>${rateCell(per(kv))}${rateCell(per(f[8]))}
       ${rateCell(per(f[3]))}${rateCell(per(f[6]))}${rateCell(per(f[4]))}${rateCell(per(f[5]))}${rateCell(per(f[7]))}
       ${numCell(per(c.taskTurns), n ? pp(c.taskTurns / n) : '–')}${rateCell(per(c.taskPts))}
-      ${numCell(per(c.wpa), n ? sgn(100 * c.wpa / n) : '–', n >= 5 ? (c.wpa / n >= .02 ? 'up' : c.wpa / n <= -.02 ? 'down' : '') : 'muted')}</tr>`;
+      ${numCell(per(c.wpa), n ? sgn(100 * c.wpa / n) : '–', n >= 5 ? (c.wpa / n >= .02 ? 'up' : c.wpa / n <= -.02 ? 'down' : '') : 'muted')}
+      ${c.wpa2 == null || !n ? numCell(null) : numCell(c.wpa2 / n, sgn(100 * c.wpa2 / n), n >= 5 ? (c.wpa2 / n >= .03 ? 'up' : c.wpa2 / n <= -.03 ? 'down' : '') : 'muted')}
+      ${c.oppD == null ? numCell(null) : numCell(c.oppD, sgn(c.oppD, 2), c.oppN >= 5 ? (c.oppD <= -.25 ? 'up' : c.oppD >= .25 ? 'down' : '') : 'muted')}
+      ${c.ownD == null ? numCell(null) : numCell(c.ownD, sgn(c.ownD, 2), c.ownN >= 5 ? (c.ownD >= .25 ? 'up' : c.ownD <= -.25 ? 'down' : '') : 'muted')}</tr>`;
   });
 }
 const RESULT_COLS = (deckCols, byPlayer, noEarly) => [['Card'], ...(deckCols ? [['Deck'], ['Rank']] : []), ['Games', 'games it was summoned in', 1], ...(byPlayer ? PEOPLE.map(p => [p, `games ${p} summoned it in`, 1]) : []), ['Play rate', deckCols ? 'games summoned / games with this deck' : 'games summoned / all player-games', 1], ['Win %', 'win % in games where it was summoned', 1], ['Exp %', 'expected win %', 1], ['Lift', 'win % minus expected, points, ±95%', 1], ['+/− wins', 'wins above expectation', 1], ...(noEarly ? [] : [['Early', 'games where it was one of the first 3 summons', 1], ['Early lift', 'lift in those games', 1]]), ...(deckCols ? [['Without it', 'change in win % in similar-length games with the same deck when the card was not summoned (negative = worse without it); game count = games without it', 1]] : []), ['Adj. value', 'model-estimated effect on win %, points, ±95%', 1]];
-const EFFECT_COLS = deckCols => [['Card'], ...(deckCols ? [['Deck'], ['Rank']] : []), ['Summons', '', 1], ['Destroyed', 'pieces destroyed per summon (hover for breakdown)', 1], ['Kill value', 'common 1, heroic 2, legendary 3, per summon', 1], ['Upgrades', 'per summon', 1], ['Moves', 'per summon', 1], ['Converts', 'per summon', 1], ['Downgrades', 'per summon', 1], ['+Actions', 'actions gained per summon', 1], ['Task turn %', 'summons on a turn the player claimed a task', 1], ['Task pts', 'task points per summon', 1], ['WPA', 'win probability added per summon, points', 1]];
+const EFFECT_COLS = deckCols => [['Card'], ...(deckCols ? [['Deck'], ['Rank']] : []), ['Summons', '', 1], ['Destroyed', 'pieces destroyed per summon (hover for breakdown)', 1], ['Kill value', 'common 1, heroic 2, legendary 3, per summon', 1], ['Placed', 'common pieces placed by the effect, per summon', 1], ['Upgrades', 'per summon', 1], ['Moves', 'per summon', 1], ['Converts', 'per summon', 1], ['Downgrades', 'per summon', 1], ['+Actions', 'actions gained per summon', 1], ['Task turn %', 'summons on a turn the player claimed a task', 1], ['Task pts', 'task points per summon', 1], ['WPA', 'win probability added per summon, points', 1], ['WPA 2 turns', 'win probability added from before this turn to the end of your next turn, per summon', 1], ['Opp. next', "opponent's points on their next turn, vs average (negative = held them back)", 1], ['Own next', 'your points on your next turn, vs average', 1]];
 
 function creatureTable(gs, wh) {
   const view = store.get('tk-view-cre', 'results');
@@ -727,6 +751,75 @@ function endgameSection(gs) {
   </tbody></table>`;
 }
 
+/* ---- per-summon records, for conditional / timing splits ---- */
+function summonRecords(gs) {
+  const tv = taskPts(), wp = wpModel(gs), pgs = playerGames(gs, 'both'), expOf = new Map(pgs.map(x => [x.g.n + x.p, x.exp])), out = [];
+  for (const g of gs) {
+    if (!g.turn_seq || !g.tasks || !PEOPLE.includes(g.winner)) continue;
+    const sts = turnStates(g, tv), idx = { Alex: 0, Furf: 0 };
+    sts.forEach((st, i) => {
+      if (!st.summons.length) return;
+      const sign = st.p === 'Alex' ? 1 : -1, opp = sts.slice(i + 1).find(q => q.p !== st.p), own = sts.slice(i + 1).find(q => q.p === st.p && !q.extra), endS = own || sts[sts.length - 1];
+      const d2 = (wp(sign * endS.lead, endS.t) - wp(sign * st.leadBefore, st.t - 1)) / st.summons.length;
+      const oppGain = opp ? opp.score[opp.p] - (sts[opp.t - 2] ? sts[opp.t - 2].score[opp.p] : 0) : null;
+      for (const c of st.summons) {
+        const k = idx[st.p]++, fx = (g.summon_fx && g.summon_fx[st.p] && g.summon_fx[st.p][k]) || null;
+        out.push({ card: c, g, p: st.p, order: k, turn: st.t, fx, wpa2: d2, oppGain, win: g.winner === st.p ? 1 : 0, exp: expOf.get(g.n + st.p) ?? .5 });
+      }
+    });
+  }
+  return out;
+}
+function keyCardsSection(gs) {
+  const recs = summonRecords(gs); if (!recs.length) return '';
+  const tc = turnCredit(gs, 'both'), adj = adjustedValues(gs, 'both'), fx = fxTotals(gs, 'both'), pgs = playerGames(gs, 'both'), all = allCards();
+  const mean2 = avg(recs.map(r => r.wpa2)), meanOpp = avg(recs.filter(r => r.oppGain != null).map(r => r.oppGain));
+  const sub = (a, label) => { const n = a.length; if (!n) return null; return { label, n, w2: 100 * (avg(a.map(r => r.wpa2)) - mean2), lift: avg(a.map(r => r.win - r.exp)), opp: avg(a.filter(r => r.oppGain != null).map(r => r.oppGain)) - meanOpp }; };
+  const KEY = [['Summoner', 'Imperial'], ['Ritual Master', 'Highland'], ['Forest Ancient', 'Sylvan'], ['Everfrost Sentinel', 'Everfrost'], ['Demon of Greed', 'Nethervoid'], ['Possessed Summoner', 'Nethervoid'], ['Translocationist', 'Etherweave'], ['Time Elemental', 'Legends']];
+  const effectLine = (name) => { const f = fx[name], n = (tc.card[name] || {}).s; if (!f || !n) return ''; const bits = []; const k = f[0] + f[1] + f[2]; if (k / n >= .3) bits.push(`${(k / n).toFixed(1)} destroyed`); if (f[8] / n >= .3) bits.push(`${(f[8] / n).toFixed(1)} placed`); if (f[7] / n >= .3) bits.push(`${(f[7] / n).toFixed(1)} actions`); if (f[6] / n >= .3) bits.push(`${(f[6] / n).toFixed(1)} moves`); if (f[3] / n >= .3) bits.push(`${(f[3] / n).toFixed(1)} upgrades`); return bits.join(', ') || 'little visible'; };
+  const rows = KEY.map(([name, deck]) => {
+    const c = tc.card[name] || {}, a = adj[name], pool = deck === 'Legends' ? pgs : pgs.filter(x => x.deck === deck), w = deck === 'Legends' ? null : withoutIt(name, pool);
+    const deckCards = deck === 'Legends' ? S.cards.legends : S.cards.decks.find(d => d.name === deck).cards;
+    const rank = (k) => { const vals = deckCards.map(x => [x.name, k(x.name)]).filter(v => v[1] != null).sort((p, q) => q[1] - p[1]); return vals.findIndex(v => v[0] === name) + 1 + '/' + vals.length; };
+    const w2 = c.s ? 100 * c.wpa2 / c.s : null;
+    return `<tr><td>${cardSpan(name)}</td><td>${deck === 'Legends' ? '<span class="tag">Legend</span>' : deckTag(deck)}</td><td class="small">${effectLine(name)}</td>
+      ${adjCell(a)}<td class="num">${rank(n => adj[n] ? adj[n].v : null)}</td>${w ? withoutCell(w) : '<td class="num">–</td>'}
+      ${numCell(w2, w2 == null ? '–' : sgn(w2), w2 >= 3 ? 'up' : w2 <= -3 ? 'down' : '')}<td class="num">${rank(n => tc.card[n] && tc.card[n].s >= 5 ? tc.card[n].wpa2 / tc.card[n].s : null)}</td>
+      ${numCell(c.oppD, c.oppD == null ? '–' : sgn(c.oppD, 2), c.oppD <= -.25 ? 'up' : c.oppD >= .25 ? 'down' : '')}</tr>`;
+  });
+  // splits
+  const R = n => recs.filter(r => r.card === n);
+  const rm = R('Ritual Master'), rmA = sub(rm.filter(r => r.fx && r.fx[7] > 0), 'gained actions (green square)'), rmM = sub(rm.filter(r => r.fx && !r.fx[7] && r.fx[6] > 0), 'combat move instead (red square)'), rmN = sub(rm.filter(r => r.fx && !r.fx[7] && !r.fx[6]), 'no visible effect');
+  const sm = R('Summoner'), smE = sub(sm.filter(r => r.order < 3), 'one of the first 3 summons'), smL = sub(sm.filter(r => r.order >= 3), 'later');
+  const sm2 = sub(sm.filter(r => r.fx && r.fx[8] >= 2), 'placed both pieces'), sm1 = sub(sm.filter(r => r.fx && r.fx[8] < 2), 'placed fewer');
+  const dg = R('Demon of Greed'), dgA = sub(dg.filter(r => r.fx && r.fx[7] >= 2), '2+ actions'), dgB = sub(dg.filter(r => r.fx && r.fx[7] < 2), 'fewer');
+  const es = R('Everfrost Sentinel'), esE = sub(es.filter(r => r.order < 4), 'early'), esL = sub(es.filter(r => r.order >= 4), 'later');
+  const splitTable = (title, parts) => { parts = parts.filter(Boolean); if (!parts.length) return ''; return `<p class="small" style="margin:10px 0 4px"><b>${title}</b></p><table class="ptend"><thead><tr><th></th><th class="num">Summons</th><th class="num" data-help="WPA 2 turns">WPA 2 turns</th><th class="num" data-help="Opp. next">Opp. next</th><th class="num" data-help="Lift">Lift</th></tr></thead><tbody>${parts.map(x => `<tr><td>${x.label}</td><td class="num">${x.n}</td><td class="num">${sgn(x.w2)}</td><td class="num">${isNaN(x.opp) ? '–' : sgn(x.opp, 2)}</td><td class="num ${x.n < 8 ? 'muted' : ''}">${x.lift >= 0 ? '+' : '−'}${Math.round(Math.abs(x.lift) * 100)}</td></tr>`).join('')}</tbody></table>`; };
+  const c = n => tc.card[n] || {};
+  const es2 = c('Everfrost Sentinel'), te2 = c('Time Elemental'), sm0 = c('Summoner'), fa = c('Forest Ancient');
+  const top2 = Object.entries(tc.card).filter(([k, r]) => k !== 'Time Elemental+' && r.s >= 15).sort((a, b) => b[1].wpa2 / b[1].s - a[1].wpa2 / a[1].s);
+  const oppTop = Object.entries(tc.card).filter(([k, r]) => k !== 'Time Elemental+' && r.oppN >= 15).sort((a, b) => a[1].oppD - b[1].oppD);
+  const nm = list => list.map(([k]) => cardSpan(k)).join(', ');
+  return `<h2>Key cards, measured by what they actually do</h2>
+  <p>Some cards feel decisive but don't stand out in the win-rate columns: they set things up for a later turn, put extra pieces on the board, or cripple the opponent's reply. Three newer measures try to catch that. <b>Placed</b> counts the pieces an effect puts down (worked out from each turn's action budget, since the log doesn't label them). <b>WPA 2 turns</b> follows the win chance from just before the card's turn to the end of the player's next turn, so the opponent's reply and the follow-up count. <b>Opp. next</b> is how many points the opponent scored on their reply compared with usual (negative = held back). Hover any header for more.</p>
+  <div class="tablewrap"><table class="sortable"><thead><tr><th data-help="Card">Card</th><th data-help="Deck">Deck</th><th>Per summon</th><th class="num" data-help="Adj. value">Adj. value</th><th class="num" data-tip="rank by Adj. value within its deck">Rank</th><th class="num" data-help="Without it">Without it</th><th class="num" data-help="WPA 2 turns">WPA 2 turns</th><th class="num" data-tip="rank by WPA 2 turns within its deck">Rank</th><th class="num" data-help="Opp. next">Opp. next</th></tr></thead><tbody>${rows.join('')}</tbody></table></div>
+  <h3>What stands out</h3>
+  <ul class="luck">
+    <li><b>${cardSpan('Everfrost Sentinel')} is the clearest case of hidden value.</b> On its own turn it looks below average (WPA ${sgn(100 * es2.wpa / es2.s)}), but over two turns it's ${sgn(100 * es2.wpa2 / es2.s)}, and the opponent's reply scores ${Math.abs(es2.oppD).toFixed(2)} points less than usual and brings out ${Math.abs(es2.oppSD).toFixed(2)} fewer beings: the biggest suppression of any card. Your "back breaker" description is borne out${esE && esL ? `, and timing matters: played later in the game it's worth ${sgn(esL.w2)} over two turns, against ${sgn(esE.w2)} early` : ''}.</li>
+    <li><b>${cardSpan('Time Elemental')} stays the strongest card in the game</b> on every measure (${sgn(100 * te2.wpa2 / te2.s)} over two turns), even though opponents score more than usual on the turn after it, probably because it's often played in the scramble at the end.</li>
+    <li><b>${cardSpan('Summoner')} really does put pieces down</b> (${(fx['Summoner'][8] / sm0.s).toFixed(1)} per summon), but so far that doesn't turn into points within two turns (${sgn(100 * sm0.wpa2 / sm0.s)}). ${smE && smL ? `An early Summoner (one of the first 3 summons) actually looks ${smE.w2 < smL.w2 ? 'weaker' : 'stronger'} than a later one (${sgn(smE.w2)} against ${sgn(smL.w2)}), the opposite of how it feels, though with ${smE.n} early summons that's within luck.` : ''} ${sm2 && sm1 ? `Games where it placed both pieces went ${sm2.lift >= sm1.lift ? 'better' : 'worse'} than ones where it placed fewer (lift ${sgn(100 * sm2.lift, 0)} against ${sgn(100 * sm1.lift, 0)}).` : ''}</li>
+    <li><b>${cardSpan('Ritual Master')}</b> gets its 2 actions ${rmA ? pct(rmA.n, rm.length) : '–'} of the time. Those turns come out about average on their own, but over two turns it ranks near the top of Highland, so the extra actions do seem to feed the following turn. ${rmM && rmM.n >= 3 ? `The ${rmM.n} times it was used for the combat move instead are too few to read.` : ''}</li>
+    <li><b>${cardSpan('Forest Ancient')}</b> does exactly what you describe on the board (about ${((fx['Forest Ancient'][0] + fx['Forest Ancient'][1]) / fa.s).toFixed(1)} enemy pieces destroyed and ${(fx['Forest Ancient'][8] / fa.s).toFixed(1)} placed per summon) but its two-turn figure is below average (${sgn(100 * fa.wpa2 / fa.s)}). The value you feel (breaking up formations, staying flare-neutral) may simply not show up as points within two turns.</li>
+    <li><b>${cardSpan('Translocationist')} and ${cardSpan('Possessed Summoner')}</b> are mildly positive over two turns and set up your next turn better than most; ${cardSpan('Demon of Greed')} is not, despite its actions.</li>
+    <li><b>Across all cards</b>, the best two-turn swings come from ${nm(top2.slice(0, 6))}: mostly legends and big removal. The cards that most suppress the opponent's reply are ${nm(oppTop.slice(0, 5))}.</li>
+  </ul>
+  <div class="grid g2">
+    <div>${splitTable('Ritual Master, by what its effect did', [rmA, rmM, rmN])}${splitTable('Demon of Greed, by actions gained', [dgA, dgB])}</div>
+    <div>${splitTable('Summoner, by timing', [smE, smL])}${splitTable('Summoner, by pieces placed', [sm2, sm1])}${splitTable('Everfrost Sentinel, by timing', [esE, esL])}</div>
+  </div>
+  <p class="small muted">The ranges on all of these are wide (each card has 25–75 summons). "Lift" here is per summon: win % minus expected for the games it was summoned in. These measures only see points scored within two turns; long-term positional value, like a broken formation that never recovers, still isn't captured.</p>`;
+}
+
 function pageAnalysis() {
   const allG = S.games.filter(g => PEOPLE.includes(g.winner));
   const gs = cleanGames(S.games.filter(g => g.type === 'bga' && g.summons && PEOPLE.includes(g.winner)));
@@ -824,6 +917,8 @@ function pageAnalysis() {
   ${te.granted ? `<div class="panel"><h3 style="margin-top:0">${cardSpan('Time Elemental')}: the special case</h3><p>On its own turn it does almost nothing, but the extra turn it grants is worth a lot: on average ${(te.summons / te.granted).toFixed(1)} more summons and ${(te.pts / te.granted).toFixed(1)} task points, and about ${sgn(100 * (te.wpaOwn + te.wpaExtra) / te.granted)} points of win chance in total, several times a normal summon. Used as a last-turn closer after the end is triggered it has won only ${pct(te.closerWins, te.closer)} of ${te.closer} times, probably because it's often a desperate play by the player who is behind.</p></div>` : ''}
 
   ${perPlayerHTML}
+
+  ${keyCardsSection(gs)}
 
   ${flowSection(gs)}
 
@@ -1013,7 +1108,7 @@ function buildFromBGA(raw) {
   const lines = raw.lines.map(l => [l[0], l[1], map(l[2]) || l[2] || '', l[3], l[4], l[5] ? 1 : 0, l[6]]);
   const kept = lines.filter(l => !l[5]);
   const deck = {}; for (const l of kept) if (l[3] === 'chose_deck' && PEOPLE.includes(l[2]) && !deck[l[2]]) deck[l[2]] = l[4];
-  const ex = deriveExtras(lines, S.cards.legends.map(c => c.name), PEOPLE, S.players); const summons = ex.summons;
+  const ex = deriveExtras(lines, { legends: S.cards.legends.map(c => c.name), people: PEOPLE, names: S.players, places: Object.fromEntries(allCards().filter(c => c.places).map(c => [c.name, c.places])) }); const summons = ex.summons;
   const te = kept.find(l => l[3] === 'summoned' && l[4] === 'Time Elemental');
   const trig = kept.find(l => /end of the game has been triggered/i.test(l[6]));
   const trigBy = trig ? (Object.entries(S.players).find(([k]) => trig[6].includes(k + ' will')) || [])[1] : null;
@@ -1023,7 +1118,7 @@ function buildFromBGA(raw) {
     duration_min: raw.info.duration_min ?? null, first: PEOPLE.find(p => +by[p].play_order === 1) || null, decks: { Alex: deck.Alex || null, Furf: deck.Furf || null },
     winner: winner || (+by.Alex.score > +by.Furf.score ? 'Alex' : 'Furf'), scores: { Alex: +by.Alex.score, Furf: +by.Furf.score },
     ended_by: raw.info.endgame_reason === 'normal_concede_end' ? 'concession' : 'points', trigger: trigBy || 'N/A',
-    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, trigger_turn: ex.trigger_turn, leg_seq: ex.leg_seq, fx: ex.fx, ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
+    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, trigger_turn: ex.trigger_turn, leg_seq: ex.leg_seq, fx: ex.fx, summon_fx: ex.summon_fx, ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
   return { game, log: { table: String(raw.table), undo_checked: true, lines }, cards: raw.cards || [] };
 }
 function pageImport() {

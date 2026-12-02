@@ -84,7 +84,8 @@
       ".yyy.",
       "yySyy",
       ".111."
-     ]
+     ],
+     "places": 2
     },
     {
      "name": "Hypnotist",
@@ -144,7 +145,8 @@
       ".1S.",
       "1.1.",
       "...1"
-     ]
+     ],
+     "places": 1
     },
     {
      "name": "Knight",
@@ -236,7 +238,8 @@
      "pattern": [
       "..1",
       "1S1"
-     ]
+     ],
+     "places": 2
     },
     {
      "name": "Eagle Lord",
@@ -389,7 +392,8 @@
      "pattern": [
       ".S1",
       "1.."
-     ]
+     ],
+     "places": 1
     },
     {
      "name": "Charging Buck",
@@ -510,7 +514,8 @@
       ".1.",
       "1S1",
       "1.."
-     ]
+     ],
+     "places": 2
     },
     {
      "name": "Kiskin Leafsplitter",
@@ -573,7 +578,8 @@
       "yy1pp",
       "yySpp",
       "yy1pp"
-     ]
+     ],
+     "places": 2
     },
     {
      "name": "Deathbringer",
@@ -674,7 +680,8 @@
       "S1.",
       "1..",
       ".11"
-     ]
+     ],
+     "places": 1
     },
     {
      "name": "Polar Bear",
@@ -759,7 +766,8 @@
      "pattern": [
       "1.1",
       "1S1"
-     ]
+     ],
+     "places": 1
     },
     {
      "name": "Demon of Envy",
@@ -768,7 +776,8 @@
      "pattern": [
       "1..",
       ".X1"
-     ]
+     ],
+     "places": 8
     },
     {
      "name": "Demon of Gluttony",
@@ -844,7 +853,8 @@
      "pattern": [
       ".1.",
       "1S1"
-     ]
+     ],
+     "places": 1
     },
     {
      "name": "Gate Master",
@@ -882,7 +892,8 @@
       ".S1",
       "11.",
       ".1."
-     ]
+     ],
+     "places": 1
     },
     {
      "name": "Power Seeker",
@@ -927,7 +938,8 @@
       "..1",
       ".S.",
       "1.."
-     ]
+     ],
+     "places": 2
     },
     {
      "name": "Dark Sphere",
@@ -955,7 +967,8 @@
       "1.",
       "1S",
       "11"
-     ]
+     ],
+     "places": 2
     },
     {
      "name": "Gate of Oblivion",
@@ -1023,7 +1036,8 @@
       "1.1",
       ".1.",
       ".1."
-     ]
+     ],
+     "places": 1
     },
     {
      "name": "Reality Patch",
@@ -1142,7 +1156,8 @@
     ".rr2.",
     "1rSr1",
     ".2rr."
-   ]
+   ],
+   "places": 3
   },
   {
    "name": "Bone Catapult",
@@ -1216,7 +1231,8 @@
     "2..",
     "2.2",
     ".X."
-   ]
+   ],
+   "places": 1
   },
   {
    "name": "Titan",
