@@ -30,6 +30,9 @@ function rpFlare(name, holder, c) {
   return { upper: c[opp].up - c[holder].up >= f.heroic, lower: c[opp].n - c[holder].n >= f.total, f };
 }
 
+/* Score (rulebook, High Form): claimed task points + 1 per legendary piece on the board. */
+function rpScore(taskPts, board) { const s = {}; for (const p of PEOPLE) s[p] = taskPts[p] || 0; for (const pc of board.values()) if (pc.rank === 2 && s[pc.p] != null) s[pc.p]++; return s; }
+
 function buildReplay(g, raw, log) {
   const ids = raw.players, people = PEOPLE, L = new Set(S.cards.legends.map(c => c.name));
   const pidOf = v => ids[String(v)] || null;
@@ -49,7 +52,7 @@ function buildReplay(g, raw, log) {
   let ctx = null, ctxPlayer = null, possessed = null;
   const whose = (owner, actor, own = 'their') => !owner ? 'a' : owner === actor ? own : `${owner}'s`;
   const via = () => { if (!ctx) return ''; ctx.used = true; return ctx.label; };
-  const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: { ...score }, tasks: [...tasks], nextTask, gateway });
+  const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: rpScore(score, board), tasks: [...tasks], nextTask, gateway });
   const moves = raw.moves.filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
   for (const [mid, time, , ns] of moves) {
     const marks = [], desc = [], seen = {}; let endCtx = false, lastFlare = null;
@@ -73,7 +76,6 @@ function buildReplay(g, raw, log) {
           if (possessed) { t += ` using ${possessed}'s pieces`; possessed = null; }
           desc.push([p, t, '']);
           if (at) { board.set(at, { p, rank: +a.rank || 0, being: a.being }); marks.push(['summon', at, a.being]); }
-          if (L.has(a.being)) score[p] = (score[p] || 0) + 1;
           const txt = a.text || cardText(a.being);
           ctx = { kind: 'summon', name: a.being, label: `${a.being}'s effect`, place: /\bplace/i.test(txt), card: a.deck_id != null ? `${a.deck_id}_${a.card_id}` : null };
           break;
@@ -152,8 +154,6 @@ function buildReplay(g, raw, log) {
         case 'piecesDiff': for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) deckLeft[pidOf(m[1])] = +v; const o = k.match(/^piecesdiff_vs_(\w+)$/); if (o && colorP[o[1]]) seen[colorP[o[1]]] = [+v, +a['upgradeddiff_vs_' + o[1]]]; } break;
         case 'retrieveTasks': if (a.current) tasks = Object.values(a.current).map(t => t.name).filter(Boolean); if (a.next && a.next.name) nextTask = a.next.name; break;
         case 'taskClaimed': desc.push([p, `claimed the task ${a.task_name} (${a.points} point${+a.points === 1 ? '' : 's'})`, '']); tasks = tasks.filter(t => t !== a.task_name); if (nextTask) tasks.push(nextTask); nextTask = a.new_task && a.new_task.name || null; if (p) score[p] = (score[p] || 0) + (+a.points || 0); break;
-        case 'updateScore': if (p) score[p] = (score[p] || 0) + (+a.diff || 0); break;
-        case 'legendSummoned': if (p) score[p] = (score[p] || 0) + 1; break;
       }
     }
     // BGA files a move's private messages (the tally) ahead of its public ones, so the tally describes the board after the move.
@@ -167,13 +167,13 @@ function buildReplay(g, raw, log) {
     // Keep the BGA lines the descriptions don't cover (extra turns, conceding, card exchanges, …).
     const items = desc.filter((d, i) => !i || d[1] !== desc[i - 1][1] || d[2] !== desc[i - 1][2]).map(([p, t, how]) => ({ p, text: `${p} ${t}`, how }));
     const stasis = desc.some(d => /stasis/.test(d[1])), flareGone = desc.some(d => /discarded Flare/.test(d[1]));
-    for (const l of lines) if (!RP_DESCRIBED.has(l[3]) && !(stasis && /stasis/.test(l[6])) && !(flareGone && /discarded a flare/.test(l[6])) || !desc.length) items.push({ p: PEOPLE.includes(l[2]) ? l[2] : null, text: rpNames(l[6]), how: '' });
+    for (const l of lines) if (!RP_DESCRIBED.has(l[3]) && !(stasis && /stasis/.test(l[6])) && !(flareGone && /discarded a flare/.test(l[6])) || !desc.length) items.push({ p: PEOPLE.includes(l[2]) ? l[2] : null, text: rpNames(l[6]), how: /discarded a card/.test(l[6]) ? 'discard action' : '' });
     if (items.length) descByMove.set(mid, { time: lines.length ? lines[0][1] : null, items });
     if (lines.length) {
       for (const l of lines) { const pl = l[2]; if (people.includes(pl) && l[3] !== 'chose_deck' && (pl !== cur || (l[3] === 'takes' && /extra turn/.test(l[6])))) { cur = pl; turn++; turnOf[pl]++; } }
       snap(mid, lines, marks, items);
     } else if ((marks.length || items.length) && steps.length) { // board change with no text: fold into the previous step
-      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.marks.push(...marks); s.desc = s.desc.concat(items);
+      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board); s.marks.push(...marks); s.desc = s.desc.concat(items);
     }
   }
   steps.descByMove = descByMove; steps.tally = tally;

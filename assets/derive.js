@@ -5,8 +5,9 @@
      turns         total turns in the game
      turn_seq      string of 'A'/'F', one letter per turn in order (whose turn it was); lower case = an extra turn (Time Elemental)
      trigger_turn  number of turns completed when the end of the game was triggered (null if never)
-     leg_seq       [[Alex, Furf] legends on the board after each turn] — each is worth 1 point while it stays on the board.
-                   Approximate: the log doesn't say whose legendary piece was destroyed, so it's taken to be the opponent's.
+     leg_seq       [[Alex, Furf] legendary pieces on the board after each turn] — each is worth 1 point while it stays on the board.
+                   Exact with raw data (rebuilt board); without it, approximate: the log doesn't say whose legendary piece was
+                   destroyed, so it's taken to be the opponent's.
      summons       {p: [card, ...]} in order
      summon_turn   {p: [own turn number of each summon]}
      summon_fx     {p: [[...FX_KEYS counts] for each summon]} what each individual summon did
@@ -16,7 +17,8 @@
      fx            {p: {card: [...FX_KEYS counts]}}: effects credited to the card whose summon (or warp / frozen effect) they
                    followed in the same turn. fx[p]._extra holds everything done during Time Elemental extra turns.
    With opts.raw (BGA's full notification data, saved by imports from 1 Dec 2026) and opts.ids (BGA player id -> player):
-     score_seq     [[Alex, Furf] exact score after each turn], from BGA's score updates
+     score_seq     [[Alex, Furf] exact score after each turn]: task points + legendary pieces on the rebuilt board (the rulebook's
+                   High Form score; matches BGA's own score in every undo snapshot)
      deck_seq      [[Alex, Furf] cards left in each deck after each turn]
      trigger_reason 'points' | 'deck' (deck if the triggering player's deck was empty when the end was triggered)
      exact         which of these came from the raw data; legendary kills are then credited to the real owner
@@ -29,6 +31,24 @@
    worked out from the turn's action budget (2 actions, 1 on the game's first turn, plus actions gained, minus actions
    lost to Everfrost Sentinel). Placements beyond what the remaining actions allow come from effects, and are credited to
    the card (or flare) they followed, up to what that card can place. */
+/* Applies one BGA board notification to a board Map ("x,y" in BGA coordinates -> {p, rank}). Checked against BGA's own
+   piece tally after every move of every game with full data; pieceRemoved is not a board change (see CLAUDE.md). */
+function rawBoardApply(board, type, a, pidOf) {
+  if (!a) return;
+  const k = (x, y) => x == null ? null : `${+x},${+y}`, at = k(a.x, a.y);
+  switch (type) {
+    case 'piecePlayed': if (at) board.set(at, { p: pidOf(a.player || a.player_id), rank: +a.rank || 0 }); break;
+    case 'cardPlayed': if (at) board.set(at, { p: pidOf(a.player_id), rank: +a.rank || 0 }); break;
+    case 'pieceMoved': { const from = k(a.from_x, a.from_y); if (!from || !at) break; const pc = board.get(from), there = board.get(at); board.delete(from); if (a.swap && there) board.set(from, there); if (pc) board.set(at, pc); break; }
+    case 'pieceDestroyed': case 'pieceCaptured': case 'piecePicked': if (at) board.delete(at); break;
+    case 'pieceUpgraded': case 'pieceDowngraded': if (at && board.has(at)) board.get(at).rank = +a.rank; break;
+    case 'pieceConverted': if (at) board.set(at, { p: pidOf(a.player_id), rank: +a.newrank || 0 }); break;
+    case 'pieceFreed': if (at) board.set(at, { p: pidOf(a.player_freed) || pidOf(a.player_id), rank: +a.rank_freed || 0 }); break;
+  }
+}
+/* High Form score (rulebook): points of claimed tasks + 1 per legendary piece the player has on the board. */
+function rawLegends(board, people) { const c = {}; for (const p of people) c[p] = 0; for (const pc of board.values()) if (pc.rank === 2 && c[pc.p] != null) c[pc.p]++; return c; }
+
 const FX_KEYS = ['common', 'heroic', 'legendary', 'upgrades', 'converts', 'downgrades', 'moves', 'actions', 'placed'];
 const FXN = FX_KEYS.length;
 function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
@@ -43,7 +63,7 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
   const zero = () => new Array(FXN).fill(0);
   // ---- raw notifications, by move ----
   const ids = opts.ids || {}, rawMoves = (opts.raw || []).filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
-  let rawI = 0; const deckLeft = {}, score = {}; let sawScore = false, sawDeck = false, sawOwner = false;
+  let rawI = 0; const deckLeft = {}, taskPts = {}, board = new Map(); let sawScore = false, sawDeck = false, sawOwner = false;
   const pendingLegKills = [];
   const TYPEIDX = { Northern: 0, Southern: 1, Highland: 2, Sylvan: 3, Everfrost: 4, Nethervoid: 5, Etherweave: 6, Legends: 7 };
   const cardName = {}; // BGA card_id ("deck_typearg") -> name
@@ -59,11 +79,10 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
       let moveOwner = null; for (const [ty, , a] of rawMoves[rawI][3]) { if (a && a.player_id && pidOf(a.player_id) && !moveOwner) moveOwner = pidOf(a.player_id); if (ty === 'cardDiscarded' && a && pidOf(a.player_id)) exch[pidOf(a.player_id)] = true; }
       for (const [type, , a] of rawMoves[rawI][3]) {
         if (type === 'piecesDiff' && a) for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) { deckLeft[pidOf(m[1])] = +v; sawDeck = true; } }
-        // score = task points + 1 per legend summoned (or created by an upgrade) + BGA's score corrections (−1 when a legend is destroyed)
-        if (a && type === 'taskClaimed' && pidOf(a.player_id)) { score[pidOf(a.player_id)] = (score[pidOf(a.player_id)] || 0) + (+a.points || 0); sawScore = true; }
-        if (a && type === 'updateScore' && pidOf(a.player_id)) { score[pidOf(a.player_id)] = (score[pidOf(a.player_id)] || 0) + (+a.diff || 0); sawScore = true; }
-        if (a && type === 'legendSummoned' && pidOf(a.player_id)) { score[pidOf(a.player_id)] = (score[pidOf(a.player_id)] || 0) + 1; sawScore = true; }
-        if (a && type === 'cardPlayed' && pidOf(a.player_id)) { sawScore = true; if (isLegend.has(a.being)) score[pidOf(a.player_id)] = (score[pidOf(a.player_id)] || 0) + 1; }
+        // score = task points + 1 per legendary piece on the board (rebuilt board; matches BGA's own score in every undo snapshot)
+        rawBoardApply(board, type, a, pidOf);
+        if (a && type === 'taskClaimed' && pidOf(a.player_id)) taskPts[pidOf(a.player_id)] = (taskPts[pidOf(a.player_id)] || 0) + (+a.points || 0);
+        if (a && (type === 'cardPlayed' || type === 'piecePlayed')) sawScore = true;
         // ---- cards in hand ----
         if (a && type === 'retrieveCards' && Array.isArray(a.retrieve)) for (const c of a.retrieve) {
           if (!c || !c.name || c.type === 'Flare') continue;
@@ -99,8 +118,10 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
   };
   const endTurn = () => {
     if (!out.turns) return;
-    out.leg_seq[out.turns - 1] = people.map(p => onBoard[p]);
-    if (sawScore) (out.score_seq = out.score_seq || [])[out.turns - 1] = people.map(p => score[p] ?? 0);
+    // With raw data the board is exact; otherwise legends are counted from the log text (approximate).
+    const legs = sawScore ? rawLegends(board, people) : null;
+    out.leg_seq[out.turns - 1] = people.map(p => legs ? legs[p] : onBoard[p]);
+    if (sawScore) (out.score_seq = out.score_seq || [])[out.turns - 1] = people.map(p => (taskPts[p] || 0) + legs[p]);
     if (sawDeck) (out.deck_seq = out.deck_seq || [])[out.turns - 1] = people.map(p => deckLeft[p] ?? null);
     if (!T) return;
     // resolve common-piece placements for the turn that just ended
