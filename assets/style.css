@@ -171,3 +171,8 @@ nav.chapters a.on{background:var(--ink,#1f2328);color:#fff}
 .tc.tca.played{opacity:1;text-decoration:none;background:none}
 .tc.tca.played .art{filter:grayscale(1) brightness(.6)}
 .tcmark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-12deg);background:rgba(0,0,0,.75);color:#fff;font-weight:700;font-size:15px;padding:4px 12px;border-radius:6px;text-transform:uppercase;letter-spacing:.05em}
+/* Cards and Tracker pages use the full width of large screens */
+main:has(.cards),main:has(.artgrid),main:has(.trkgrid){max-width:2400px}
+.trkgrid{display:grid;grid-template-columns:1fr;gap:0 28px;align-items:start}
+@media(min-width:1800px){.trkgrid{grid-template-columns:1fr 1fr}}
+.cards:has(.art){grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}

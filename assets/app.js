@@ -1385,8 +1385,8 @@ function pageTracker() {
   };
   const section = (title, cards, key, color) => {
     const left = cards.filter(c => !T.played[key + ':' + c.name]).length;
-    return `<div class="trkhead"><h2 style="margin:0">${title}</h2><span class="muted">${left} of ${cards.length} left</span></div>
-      <div class="trk ${view === 'art' ? 'trk-art' : ''}" data-nocard>${cards.map(c => tile(c, key, color)).join('')}</div>`;
+    return `<section class="trksec"><div class="trkhead"><h2 style="margin:0">${title}</h2><span class="muted">${left} of ${cards.length} left</span></div>
+      <div class="trk ${view === 'art' ? 'trk-art' : ''}" data-nocard>${cards.map(c => tile(c, key, color)).join('')}</div></section>`;
   };
   const dk = n => S.cards.decks.find(d => d.name === n);
   const sel = (id, v) => `<select id="${id}">${DECKS.map(d => `<option ${d === v ? 'selected' : ''}>${d}</option>`).join('')}</select>`;
@@ -1395,10 +1395,10 @@ function pageTracker() {
    <div class="controls">My deck ${sel('tm', T.mine)} Opponent ${sel('to', T.theirs)}
      <select id="tv">${[['art', 'Card art'], ['details', 'Patterns and effects'], ['names', 'Names only']].map(([v, l]) => `<option value="${v}" ${v === view ? 'selected' : ''}>${l}</option>`).join('')}</select>
      <button class="ghost" id="tr">New game (reset)</button></div>
-   ${section('My deck: ' + T.mine, dk(T.mine).cards, 'm', T.mine)}
+   <div class="trkgrid">${section('My deck: ' + T.mine, dk(T.mine).cards, 'm', T.mine)}
    ${section('Opponent: ' + T.theirs, dk(T.theirs).cards, 'o', T.theirs)}
    ${section('Legends (shared)', S.cards.legends, 'l', 'Legends')}
-   ${section('Flares (shared)', flares, 'f', 'Everfrost')}`;
+   ${section('Flares (shared)', flares, 'f', 'Everfrost')}</div>`;
   const save = () => { store.set('tk-tracker', T); pageTracker(); };
   $('#tm').onchange = e => { T.mine = e.target.value; save(); };
   $('#to').onchange = e => { T.theirs = e.target.value; save(); };
