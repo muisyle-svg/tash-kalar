@@ -55,7 +55,7 @@ function buildReplay(g, raw, log) {
   const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: rpScore(score, board, pending), pending: { ...pending }, frozen: { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }, tasks: [...tasks], nextTask, gateway });
   const moves = raw.moves.filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
   for (const [mid, time, , ns] of moves) {
-    const marks = [], desc = [], seen = {}, ev = []; let endCtx = false, lastFlare = null;
+    const marks = [], desc = [], seen = {}, ev = []; let endCtx = false, lastFlare = null; const exDisc = [], exRet = []; let exP = null;
     for (const [type, , a] of ns) {
       if (!a) continue;
       const p = pidOf(a.player_id), at = sq(a);
@@ -148,11 +148,16 @@ function buildReplay(g, raw, log) {
         case 'actionGained': desc.push([p, 'gained an action', via()]); break;
         case 'effectSkipped': if (ctx) desc.push([p, ctx.used ? `skipped the rest of ${ctx.label}` : `skipped ${ctx.label} (or couldn't use it)`, '']); break;
         case 'gatewayChanged': gateway = at; break;
-        case 'retrieveCards': for (const c of a.retrieve || []) { const pl = pidOf(c.location_arg); if (!pl) continue; if (TYPEIDX[c.type] != null) cardName[`${TYPEIDX[c.type]}_${c.type_arg}`] = c.name; hand[pl].push(c.type === 'Flare' ? `Flare #${+c.type_arg + 1}` : c.name); } break;
+        case 'retrieveCards': { // cards drawn (private to the drawer, so BGA's own log never names them)
+          const got = {}; for (const c of a.retrieve || []) { const pl = pidOf(c.location_arg); if (!pl) continue; (got[pl] = got[pl] || []).push(c.type === 'Flare' ? `Flare #${+c.type_arg + 1}` : L.has(c.name) || c.type === 'Legends' ? `the legend ${c.name}` : c.name); }
+          for (const [pl, list] of Object.entries(got)) desc.push([pl, `${turnOf[pl] ? 'drew' : 'drew their starting hand:'} ${list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]}`, '']);
+        }
+        for (const c of a.retrieve || []) { const pl = pidOf(c.location_arg); if (!pl) continue; if (TYPEIDX[c.type] != null) cardName[`${TYPEIDX[c.type]}_${c.type_arg}`] = c.name; hand[pl].push(c.type === 'Flare' ? `Flare #${+c.type_arg + 1}` : c.name); } break;
         case 'discardCard': {
           if (ctx && (a.card_id === ctx.card || (a.card && ctx.name && a.card.name === ctx.name) || (ctx.parent && a.card && a.card.name === ctx.parent.name))) endCtx = true;
           if (String(a.card_id || '').startsWith('flare_')) { const n = lastFlare = `Flare #${+String(a.card_id).slice(6) + 1}`; for (const q of people) { const i = hand[q].indexOf(n); if (i >= 0) { hand[q].splice(i, 1); break; } } break; }
           const nm = a.card ? a.card.name : cardName[a.card_id]; const pl = a.card ? pidOf(a.card.location_arg) : cur;
+          if (nm) (a.to === 'deck' ? exRet : exDisc).push(nm); // named in the discard action's description below
           // Cards returned to the deck carry no card object, and their private notice can come before the move's
           // public ones (so cur may still be the previous player): take the card from whichever hand holds it.
           if (nm) for (const q of [pl, ...people].filter(Boolean)) { const i = hand[q].indexOf(nm); if (i >= 0) { hand[q].splice(i, 1); break; } } break;
@@ -164,6 +169,7 @@ function buildReplay(g, raw, log) {
           if (pl && nm) frozen[pl] = [nm];
           break;
         }
+        case 'cardDiscarded': exP = pidOf(a.player_id); break; // the discard action (discard 1 being, return others to the deck bottoms)
         case 'discardFrozen': {
           if (ctx && ctx.kind === 'frozen') endCtx = true;
           const nm = a.card && a.card.name || cardName[`4_${a.card_id}`];
@@ -181,13 +187,15 @@ function buildReplay(g, raw, log) {
       const me = people.find(q => q !== opp), c = rpCount(board);
       if (c[opp].n - c[me].n === pd && c[opp].up - c[me].up === ud) tally.ok++; else { tally.bad++; if (tally.first.length < 10) tally.first.push([mid, opp, pd, ud, c]); }
     }
+    if (exP) { const and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
+      desc.push([exP, `discarded ${exDisc.length ? and(exDisc) : 'a card'}${exRet.length ? ` and put ${and(exRet)} back at the bottom of their deck${exRet.length > 1 ? 's' : ''}` : ''}`, 'discard action']); }
     // An effect ends once its card is discarded; from then on placements are the player's own actions again.
     if (endCtx && ctx) { if (ctx.parent) ctx = ctx.parent; ctx.done = true; }
     const lines = lineByMove.get(mid) || [];
     // Keep the BGA lines the descriptions don't cover (extra turns, conceding, card exchanges, …).
     const items = desc.filter((d, i) => !i || d[1] !== desc[i - 1][1] || d[2] !== desc[i - 1][2]).map(([p, t, how]) => ({ p, text: `${p} ${t}`, how }));
     const stasis = desc.some(d => /stasis/.test(d[1])), flareGone = desc.some(d => /discarded Flare/.test(d[1]));
-    for (const l of lines) if (!RP_DESCRIBED.has(l[3]) && !(stasis && /stasis/.test(l[6])) && !(flareGone && /discarded a flare/.test(l[6])) || !desc.length) items.push({ p: PEOPLE.includes(l[2]) ? l[2] : null, text: rpNames(l[6]), how: /discarded a card/.test(l[6]) ? 'discard action' : '' });
+    for (const l of lines) if (!RP_DESCRIBED.has(l[3]) && !(stasis && /stasis/.test(l[6])) && !(flareGone && /discarded a flare/.test(l[6])) && !(exP && /discarded a card/.test(l[6])) || !desc.length) items.push({ p: PEOPLE.includes(l[2]) ? l[2] : null, text: rpNames(l[6]), how: /discarded a card/.test(l[6]) ? 'discard action' : '' });
     if (items.length) descByMove.set(mid, { time: lines.length ? lines[0][1] : null, items });
     if (lines.length) {
       for (const l of lines) { const pl = l[2]; if (people.includes(pl) && l[3] !== 'chose_deck' && (pl !== cur || (l[3] === 'takes' && /extra turn/.test(l[6])))) { cur = pl; turn++; turnOf[pl]++; } }
