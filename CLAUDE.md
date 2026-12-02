@@ -1,0 +1,59 @@
+# Tash-Kalar stats site — notes for Claude
+
+Static GitHub Pages site tracking Tash-Kalar games (High Form only) between **Alex** (BGA "apeters", blue `--alex:#2f6fb3`) and **Furf** (BGA "furf", orange `--furf:#c0532a`).
+Live: https://muisyle-svg.github.io/tash-kalar/ · Repo: muisyle-svg/tash-kalar (push to `main`).
+Google Sheet log: `1e0MXLjcWXx7ArNL_Vg4X1_vLFbzIDVcovoxzUxP_g68`, tab "Furf" (sheetId 0).
+
+## Ground rules
+- **Never try to work around BGA's replay limit** (~170 log downloads per rolling 24 h, apparently per account/connection). Don't probe other BGA endpoints. Imports run in the user's own logged-in browser via the bookmarklet.
+- Only **High Form** games are recorded (Deathmatch excluded). DraftKalar games count in overall/live W–L.
+- Card patterns/effects in `data/cards.json` come from the real cards, not the sheet.
+- Ranks are shown as **Common / Heroic / Legendary** (data uses 0/1/2), never "level 1/2/3".
+- Ignore player rating everywhere.
+- After changing any script, bump the cache-buster: `v=$(date +%Y%m%d%H%M%S); sed -i "s|?v=[0-9]*\"|?v=$v\"|g" index.html` (a version-check banner then offers users a reload).
+- Test locally: `python3 -m http.server 8765` + Playwright; check for page errors and screenshot before pushing.
+
+## Files
+- `index.html` — nav (Stats, Analysis, Games, Cards, Tracker) + far-right hamburger `<details class="more">` with Add game / Import / Settings. Script order: help.js, derive.js, replay.js, app.js.
+- `assets/app.js` — everything else: data loading, GitHub commits, all pages, hash router (`#/stats`, `#/analysis`, `#/games`, `#/game/<n>`, `#/replay/<n>`, `#/cards`, `#/tracker`, `#/add`, `#/import`, `#/settings`), hover card tooltips (`.cn` spans auto-decorated by a MutationObserver, `#cardtip`), sortable tables.
+- `assets/derive.js` — `deriveExtras(lines, opts)` turns a log (+ raw data) into per-game derived fields.
+- `assets/replay.js` — replay viewer (`buildReplay`, `replayBoardSVG`, `pageReplay`).
+- `assets/help.js` — `HELP` dictionary: hover explanations (with examples) for every stats column header. Add an entry for every new column.
+- `assets/style.css`.
+- `bga-import.js` — source of the bookmarklet. BGA's CSP blocks external scripts, so the Import page inlines this whole file into a `javascript:` URL. Archived tables ("Cannot find gamenotifs log file") are deferred, restored via `requestTableArchive`, retried after 60 s.
+- `data/games.json` — `{players, games:[...]}`.
+- `data/logs/<table>.json` — `{table, undo_checked, lines:[[move, time, player, action, detail, undone, text]]}`.
+- `data/raw/<table>.json` — full BGA notifications: `{table, players:{pid:name}, moves:[[mid, time, undone, [[type, 'p'|'t', args]]]]}`. Present for games imported since 1 Dec 2026; ~46 older games still need re-import.
+- `data/cards.json` — decks (cards: name, level, pattern, effect, places), legends, flares (array index = BGA flare number), tasks.
+
+## Saving to GitHub (from the browser)
+Git Data API with a fine-grained PAT in localStorage. Large saves: one blob per file (POST /git/blobs, 300 ms gap, retries), trees in chunks of 400, then commit + ref PATCH. Under 2 MB: inline tree contents. Import preview has a "Download a backup" button and the Import page can load a backup — saves of ~150 games once hit GitHub 422 before this.
+
+## Game rules that matter for stats
+- Board 9×9 with cut corners. Display row 1/9: cols 3–7; rows 2/8: cols 2–8; rows 3–7: cols 1–9.
+- **BGA coords → display: col = x, row = 10 − y** (y counts upward). Verified with Ritual Master green-square summons.
+- Red squares (col,row): (4,2) (5,5) (8,6) (3,8). Green: (3,3) (7,3) (9,4) (1,5) (6,8).
+- Scoring: task points (never lost) + 1 per legend on board (−1 if destroyed). Exact score = taskClaimed points + updateScore diffs + legends summoned + legendSummoned.
+- Endgame trigger: 9 points or a player draws the last card of their deck. Then each player gets one more turn, triggering player last (a first-player trigger gives them an extra turn). Losing points never un-triggers.
+- Action budget: 2 actions per turn (1 on the game's first turn), + actionGained, − actionLost (Sentinel).
+- Time Elemental grants an immediate extra turn; "Time Elemental+" stats fold the extra turn's effects into it. In `turn_seq` a lowercase letter = extra turn.
+- Tasks: 3 on offer + a "next"; claiming one moves "next" into the offer and reveals a new next. Task stats must account for which tasks were actually on offer.
+- Key cards (user's list): Summoner, Ritual Master, Forest Ancient, Everfrost Sentinel, Demon of Greed / Possessed Summoner, Translocationist, Time Elemental.
+
+## BGA notification cheat-sheet (raw data)
+- `piecePlayed` x,y,player,rank · `cardPlayed` being,x,y,rank,color_destroyed,rank_destroyed,additional_destroyed
+- `pieceMoved` from_x,from_y,x,y,swap,color/rank_destroyed · `pieceDestroyed` x,y,color/rank_destroyed,titan
+- `pieceUpgraded`/`pieceDowngraded` x,y,rank,id · `pieceConverted` x,y,newrank,player_id · `pieceRemoved` n,player_id (count only, no squares)
+- `gatewayChanged` · `taskClaimed` task_name,points,new_task · `retrieveTasks` current,next · `updateScore` player_id,diff · `legendSummoned`
+- `retrieveCards` retrieve[] (name,type,type_arg,location_arg=player id) · `discardCard` to,card_id (`deckIdx_typearg` or `flare_N`),card · `cardDiscarded` (exchange) · `flarePlayed` flarenum
+- `takeBack` / `takeBackCards` (undo/redo snapshots) · `piecesDiff` cards_<pid> = cards left in deck (its legendary/nonlegendary fields are NOT board counts)
+- Deck index for card_id: Northern 0, Southern 1, Highland 2, Sylvan 3, Everfrost 4, Nethervoid 5, Etherweave 6, Legends 7.
+- Board reconstruction from raw is ~99.7% consistent (a few moves from squares reconstructed as empty; `pieceRemoved` lacks squares).
+- Board art: `https://x.boardgamearena.net/data/themereleases/current/games/tashkalar/231219-1430/img/board_HF.jpg`.
+
+## Stats methods (see help.js for user-facing wording)
+Expected win % shrunk toward player's overall rate (SHRINK=4); Lift ±; ridge logistic regression (Adj. value = coef × 25); win-probability model σ(a·lead + b·lead·t/10) → WPA, 2-turn WPA, Opp./Own next; length-stratified "Without it" (negative = worse without the card); effect placements credited via the action budget; Wilson intervals; charts are hand-built SVG.
+User preferences learned: no "per game" column; "Split A–F" (not "Alex share"); every stats table sortable and filterable by player where sensible; creature table filterable by deck and rank.
+
+## Commits
+End commit messages with the attribution lines the session asks for.
