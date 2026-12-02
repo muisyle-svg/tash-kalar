@@ -48,11 +48,11 @@ function deriveExtras(lines, legendsOrOpts, peopleArg, namesArg) {
       const isCur = rawMoves[rawI][0] === mid;
       for (const [type, , a] of rawMoves[rawI][3]) {
         if (type === 'piecesDiff' && a) for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) { deckLeft[pidOf(m[1])] = +v; sawDeck = true; } }
-        if (/score/i.test(type) && a) {
-          const pl = pidOf(a.player_id); const sc = a.score ?? a.new_score ?? a.player_score;
-          if (pl && sc != null && !isNaN(+sc)) { score[pl] = +sc; sawScore = true; }
-          if (a.scores && typeof a.scores === 'object') for (const [k, v] of Object.entries(a.scores)) if (pidOf(k)) { score[pidOf(k)] = +(v && typeof v === 'object' ? v.score : v); sawScore = true; }
-        }
+        // score = task points + 1 per legend summoned (or created by an upgrade) + BGA's score corrections (−1 when a legend is destroyed)
+        if (a && type === 'taskClaimed' && pidOf(a.player_id)) { score[pidOf(a.player_id)] = (score[pidOf(a.player_id)] || 0) + (+a.points || 0); sawScore = true; }
+        if (a && type === 'updateScore' && pidOf(a.player_id)) { score[pidOf(a.player_id)] = (score[pidOf(a.player_id)] || 0) + (+a.diff || 0); sawScore = true; }
+        if (a && type === 'legendSummoned' && pidOf(a.player_id)) { score[pidOf(a.player_id)] = (score[pidOf(a.player_id)] || 0) + 1; sawScore = true; }
+        if (a && type === 'cardPlayed' && pidOf(a.player_id)) { sawScore = true; if (isLegend.has(a.being)) score[pidOf(a.player_id)] = (score[pidOf(a.player_id)] || 0) + 1; }
         if (isCur) scanRaw(a, o => { if (o.color_destroyed != null && String(o.rank_destroyed) === '2' && pidOf(o.color_destroyed)) { pendingLegKills.push(pidOf(o.color_destroyed)); sawOwner = true; } });
       }
       rawI++;

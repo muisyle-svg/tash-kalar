@@ -1246,7 +1246,7 @@ function pageImport() {
   $('#app').innerHTML = `<h1>Import BGA games</h1>
   <div class="panel"><h3>1. One-time setup</h3>
     <p>Drag this to your bookmarks bar: <a class="tag" id="bmlink" href="${esc(bm)}" style="font-size:14px;padding:4px 10px">TK import</a> <span class="small muted" id="bmstat">preparing…</span></p>
-    <p class="small muted"><b>Last updated 1 December 2026, 9 pm</b> (now saves BGA's full data). If your bookmark is older than that, delete it and drag this one again. Re-drag it whenever the import tool is updated.</p>
+    <p class="small muted"><b>Last updated 2 December 2026</b> (retries old archived games automatically). If your bookmark is older than that, delete it and drag this one again. Re-drag it whenever the import tool is updated.</p>
     <p class="small muted">If dragging doesn't work: copy <button class="ghost" id="cbm" style="padding:2px 8px">this bookmark code</button>, make a new bookmark, and paste it as the URL.</p>
     <h3>2. After each game</h3>
     <p>Open the finished game on boardgamearena.com (the game review or table page, while logged in) and click <b>TK import</b>. It reads the full log, removes undone tries, and sends the game here. Then press <b>Save</b> below.</p>

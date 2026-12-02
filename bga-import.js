@@ -130,20 +130,34 @@
   }
 
   // ---------- run ----------
-  const games = [];
+  const games = [], archived = [];
+  let stopped = false;
+  const one = async (id, label) => {
+    const info = await getInfo(id);
+    const packets = await getLogs(id);
+    const r = analyse(packets, info.players.map(p => p.name));
+    games.push({ table: id, info, lines: r.lines, cards: r.cards, tasks_seen: r.tasksSeen, raw: r.raw });
+    say(`${label} ${id}: ${info.players.map(p => `${p.name} ${p.score}`).join(' vs ')}, ${r.lines.length} lines, ${r.stats.undos} undos`);
+  };
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
-    try {
-      const info = await getInfo(id);
-      const packets = await getLogs(id);
-      const r = analyse(packets, info.players.map(p => p.name));
-      games.push({ table: id, info, lines: r.lines, cards: r.cards, tasks_seen: r.tasksSeen, raw: r.raw });
-      say(`[${i + 1}/${ids.length}] ${id}: ${info.players.map(p => `${p.name} ${p.score}`).join(' vs ')}, ${r.lines.length} lines, ${r.stats.undos} undos`);
-    } catch (e) {
-      say(`[${i + 1}/${ids.length}] ${id}: ${e.message}`);
-      if (/limit/i.test(e.message)) { say('BGA replay limit reached; try the rest later.'); break; }
+    try { await one(id, `[${i + 1}/${ids.length}]`); }
+    catch (e) {
+      if (/archiv|cannot find/i.test(e.message)) { archived.push(id); say(`[${i + 1}/${ids.length}] ${id}: BGA is still unpacking this old game from its archive; will try it again at the end.`); }
+      else say(`[${i + 1}/${ids.length}] ${id}: ${e.message}`);
+      if (/limit/i.test(e.message)) { say('BGA replay limit reached; try the rest later.'); stopped = true; break; }
     }
     if (i < ids.length - 1) await sleep(1500);
+  }
+  // Old games are kept in BGA's archive; asking for them starts an unpack that can take a minute or two.
+  if (archived.length && !stopped) {
+    say(`Waiting 60 s for BGA to unpack ${archived.length} archived game${archived.length === 1 ? '' : 's'}…`);
+    await sleep(60000);
+    for (let k = 0; k < archived.length; k++) {
+      try { await one(archived[k], `[retry ${k + 1}/${archived.length}]`); }
+      catch (e) { say(`[retry ${k + 1}/${archived.length}] ${archived[k]}: ${/archiv|cannot find/i.test(e.message) ? 'still archived; import it again later (it will be ready by then)' : e.message}`); if (/limit/i.test(e.message)) break; }
+      await sleep(1500);
+    }
   }
   if (!games.length) return;
   const payload = { source: 'tk-bga-import', version: 1, games };
