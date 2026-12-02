@@ -57,11 +57,27 @@ async function latestJson(path) { // read straight from the repo, so we never ov
   const { branch } = repoInfo();
   return JSON.parse(await gh(`/contents/${path}?ref=${branch || 'main'}&t=${Date.now()}`, { raw: true }));
 }
-async function commitFiles(files, message) { // one commit with several files
+async function commitFiles(files, message, progress) { // one commit with several files
   const branch = repoInfo().branch || 'main';
   const ref = await gh(`/git/ref/heads/${branch}`);
   const base = await gh(`/git/commits/${ref.object.sha}`);
-  const tree = await gh('/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: base.tree.sha, tree: Object.entries(files).map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })) }) });
+  const entries = Object.entries(files), total = entries.reduce((s, [, c]) => s + c.length, 0);
+  let tree;
+  if (total < 2e6) tree = await gh('/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: base.tree.sha, tree: entries.map(([path, content]) => ({ path, mode: '100644', type: 'blob', content })) }) });
+  else {
+    // big saves: upload each file on its own first (GitHub refuses one huge request), then build the tree from their ids
+    const items = [];
+    for (let i = 0; i < entries.length; i++) {
+      const [path, content] = entries[i];
+      if (progress) progress(`Uploading ${i + 1} of ${entries.length} files…`);
+      let blob = null;
+      for (let t = 0; t < 4 && !blob; t++) { try { blob = await gh('/git/blobs', { method: 'POST', body: JSON.stringify({ content, encoding: 'utf-8' }) }); } catch (e) { if (t === 3) throw e; await new Promise(r => setTimeout(r, 4000 * (t + 1))); } }
+      items.push({ path, mode: '100644', type: 'blob', sha: blob.sha });
+      await new Promise(r => setTimeout(r, 300)); // stay under GitHub's rate limits
+    }
+    if (progress) progress('Writing the commit…');
+    for (let i = 0, baseSha = base.tree.sha; i < items.length; i += 400) { tree = await gh('/git/trees', { method: 'POST', body: JSON.stringify({ base_tree: baseSha, tree: items.slice(i, i + 400) }) }); baseSha = tree.sha; }
+  }
   const c = await gh('/git/commits', { method: 'POST', body: JSON.stringify({ message, tree: tree.sha, parents: [ref.object.sha] }) });
   await gh(`/git/refs/heads/${branch}`, { method: 'PATCH', body: JSON.stringify({ sha: c.sha }) });
   return c.sha;
@@ -1254,6 +1270,7 @@ function pageImport() {
     ${(() => { const missing = S.games.filter(g => g.type === 'bga' && g.undo_checked !== false && !g.exact).length; return missing ? `<p class="small"><b>${missing} games</b> were imported before the tool saved BGA's full data (exact scores, cards left in each deck, whose piece was destroyed, which tasks were on offer). Re-importing them fills that in: copy <button class="ghost" id="cfull" style="padding:2px 8px">their table numbers</button> and paste them into the import tool's box, after the games below.</p>` : ''; })()}
     ${pending.length ? `<p class="small"><b>${pending.length} older games</b> still need their undo check. Paste <button class="ghost" id="cpend" style="padding:2px 8px">their table numbers</button> into the import tool's box on BGA when the replay limit allows.</p>` : ''}
   </div>
+  <div class="panel"><h3>Load a saved import</h3><p class="small muted">If you downloaded a backup of an import (the "Download a backup" button, or tk-import-backup.json), load it here, then Save.</p><input type="file" id="bkfile" accept=".json,application/json"> <span id="bkstat" class="small muted"></span></div>
   <div class="panel"><h3>Or paste an import</h3><textarea id="paste" rows="3" style="width:100%" placeholder="Paste the text the import tool copied, if it couldn't open this page"></textarea><button class="ghost" id="pp">Load pasted import</button></div>
   <div id="prev"></div>`;
   const copy = async t => { try { await navigator.clipboard.writeText(t); toast('Copied'); } catch (e) { prompt('Copy this:', t); } };
@@ -1266,10 +1283,24 @@ function pageImport() {
   $('#ccs').onclick = async () => copy(await fetch('bga-import.js?t=' + Date.now()).then(r => r.text()));
   const cp = $('#cpend'); if (cp) cp.onclick = () => copy(pending.join('\n'));
   const cf = $('#cfull'); if (cf) cf.onclick = () => copy(S.games.filter(g => g.type === 'bga' && g.undo_checked !== false && !g.exact).sort((a, b) => b.n - a.n).map(g => g.table).join('\n'));
+  $('#bkfile').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; $('#bkstat').textContent = 'Reading…';
+    try {
+      const j = JSON.parse(await f.text());
+      if (j.source === 'tk-built' && Array.isArray(j.built)) { pendingImport = { built: j.built, at: Date.now() }; showImportPreview(); $('#bkstat').textContent = `Loaded ${j.built.length} games.`; }
+      else if (j.source === 'tk-bga-import') { receiveImport(j); $('#bkstat').textContent = `Loaded ${j.games.length} games.`; }
+      else throw new Error('not an import file');
+    } catch (err) { $('#bkstat').textContent = "That file isn't an import backup."; }
+  };
   $('#pp').onclick = () => { try { receiveImport(JSON.parse($('#paste').value)); } catch (e) { toast('That text is not a valid import.'); } };
   if (pendingImport) showImportPreview();
 }
 let queuedImport = null;
+function downloadImportBackup() {
+  if (!pendingImport) return;
+  const b = new Blob([JSON.stringify({ source: 'tk-built', built: pendingImport.built })], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `tk-import-backup-${new Date().toISOString().slice(0, 10)}.json`; document.body.appendChild(a); a.click(); a.remove();
+}
 function receiveImport(payload) {
   if (!payload || payload.source !== 'tk-bga-import') return;
   if (!S.cards) { queuedImport = payload; return; }
@@ -1284,7 +1315,8 @@ function showImportPreview() {
    ${bad.map(b => `<p class="bad small">${esc(b.error)}</p>`).join('')}
    <table><tr><th>BGA table</th><th>Date</th><th>Alex</th><th>Furf</th><th>Winner</th><th class="num">Score</th><th class="num">Undone lines</th><th></th></tr>
    ${ok.map(b => `<tr><td>${b.game.table}</td><td>${esc(b.game.date)}</td><td>${deckTag(b.game.decks.Alex)}</td><td>${deckTag(b.game.decks.Furf)}</td><td>${who(b.game.winner)}</td><td class="num">${b.game.scores.Alex}–${b.game.scores.Furf}</td><td class="num">${b.log.lines.filter(l => l[5]).length}</td><td class="small">${existing.has(b.game.table) ? 'updates game ' + existing.get(b.game.table).n : 'new'}</td></tr>`).join('')}</table>
-   <p><button id="sv" ${ok.length ? '' : 'disabled'}>Save to GitHub</button> <span id="svs" class="small muted"></span></p></div>`;
+   <p><button id="sv" ${ok.length ? '' : 'disabled'}>Save to GitHub</button> <button class="ghost" id="bkp">Download a backup</button> <span id="svs" class="small muted"></span></p></div>`;
+  $('#bkp').onclick = () => downloadImportBackup();
   $('#sv').onclick = async () => {
     const btn = $('#sv'); btn.disabled = true; $('#svs').textContent = 'Saving…';
     try {
@@ -1303,7 +1335,7 @@ function showImportPreview() {
       if (filled) files['data/cards.json'] = JSON.stringify(cards, null, 1);
       data.games.sort((a, b) => a.n - b.n);
       files['data/games.json'] = gamesFile(data.games, data.players);
-      await commitFiles(files, `Import ${ok.length} BGA game${ok.length === 1 ? '' : 's'}${filled ? `, ${filled} card effects` : ''}`);
+      await commitFiles(files, `Import ${ok.length} BGA game${ok.length === 1 ? '' : 's'}${filled ? `, ${filled} card effects` : ''}`, m => $('#svs').textContent = m);
       S.games = data.games; S.cards = cards; ok.forEach(b => S.logs[b.game.table] = b.log); pendingImport = null;
       $('#prev').innerHTML = `<div class="panel ok">Saved ${ok.length} game${ok.length === 1 ? '' : 's'}${added.length ? ` (new: ${added.join(', ')})` : ''}${filled ? ` and ${filled} card effects` : ''}. The live site updates in about a minute.</div>`;
     } catch (err) { $('#svs').textContent = err.message; btn.disabled = false; }
