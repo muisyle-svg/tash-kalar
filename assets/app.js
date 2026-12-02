@@ -643,7 +643,7 @@ function taskSection(gs, wh) {
   return `<div class="grid g4">${kp}
     <div class="kpi"><div class="v">${pct(moreW, more.length)}</div><div class="l">won by ${lead} claimed more task points (${moreW}/${more.length})</div></div>
     <div class="kpi"><div class="v">${pct(fcw, fc.length)}</div><div class="l">won by ${lead} claimed the first task (${fcw}/${fc.length})</div></div></div>
-    <p class="small muted">Three tasks are on offer at a time, drawn at random, and both players race for the same ones, so how often a task gets claimed mostly reflects how often it happened to come up. Read the per-claim columns instead: <b>Split A–F</b> (how the claims of that task divide between Alex and Furf, in %), win % / Lift when claimed, and <b>WPA</b> (average win probability added by the claim, in points of %). ${seenGames.length ? `<b>Came up</b> and <b>Taken when up</b> only cover the ${seenGames.length} games whose import recorded which tasks were on offer, a smaller sample than the Claimed column (all ${all.length} games).` : 'Which tasks were on offer isn\'t in the older logs.'}</p>` +
+    <p class="small muted">Three tasks are on offer at a time, drawn at random, and both players race for the same ones, so how often a task gets claimed mostly reflects how often it happened to come up. Read the per-claim columns instead: <b>Split A–F</b> (how the claims of that task divide between Alex and Furf, in %), win % / Lift when claimed, and <b>WPA</b> (how much the claim raised the claimer's chance of winning: +10 = from, say, 50% to 60%). ${seenGames.length ? `<b>Came up</b> and <b>Taken when up</b> only cover the ${seenGames.length} games whose import recorded which tasks were on offer, a smaller sample than the Claimed column (all ${all.length} games).` : 'Which tasks were on offer isn\'t in the older logs.'}</p>` +
     sortTable(rows, [['Task'], ['Type'], ['Pts', 'points', 1], ['Claimed', 'times claimed', 1], ...(wh === 'both' ? [['Alex', '', 1], ['Furf', '', 1], ['Split A–F', 'share of the claims of this task taken by Alex – Furf, in %', 1]] : []), ...(seenGames.length ? [['Came up', `games it came up in, out of the ${seenGames.length} games where the tasks on offer are known`, 1], ['Taken when up', 'of those games, how many it was claimed in', 1]] : []), ['Win %', 'win % of the claimer', 1], ['Exp %', '', 1], ['Lift', '', 1], ['WPA', 'win probability added per claim', 1]]) +
     `<div class="grid g2" style="margin-top:14px"><div><p class="small muted">Tasks claimed in a game (both players together):</p>${sortTable(dist, [['Tasks in game'], ['Games', '', 1], ['Share', '', 1], ['Ended on points', 'the rest were concessions', 1], ['Avg turns', '', 1]])}</div>
     <div><p class="small muted">Win rate by how many tasks the player claimed:</p>${sortTable(mine, [['Tasks claimed'], ['Games', '', 1], ['Win %', '', 1], ['Exp %', '', 1], ['Lift', '', 1]])}</div></div>`;
@@ -652,13 +652,13 @@ function taskSection(gs, wh) {
 
 /* ---------------- analysis page ---------------- */
 const wilson = (w, n) => { if (!n) return [0, 0]; const z = 1.96, p = w / n, d = 1 + z * z / n, c = (p + z * z / (2 * n)) / d, h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d; return [c - h, c + h]; };
-function svgForest(items, { min = -40, max = 40, unit = '', leftLabel = '', rightLabel = '', step = 10, rowH = 24 } = {}) {
-  const W = 900, top = leftLabel || rightLabel ? 40 : 26, left = 200, right = 120, H = top + rowH * items.length + 30;
+function svgForest(items, { min = -40, max = 40, unit = '', leftLabel = '', rightLabel = '', step = 10, rowH = 24, axis = 'more (+) or fewer (−) wins in every 100 games' } = {}) {
+  const W = 900, top = leftLabel || rightLabel ? 40 : 26, left = 200, right = 120, H = top + rowH * items.length + 30 + (axis ? 16 : 0), axisY = H - (axis ? 16 : 0);
   const X = v => left + (W - left - right) * (Math.max(min, Math.min(max, v)) - min) / (max - min);
   const ticks = []; for (let t = min; t <= max; t += step) ticks.push(t);
   return `<svg viewBox="0 0 ${W} ${H}" class="viz" role="img">
     ${leftLabel ? `<text x="${X(0) - 10}" y="16" text-anchor="end" font-size="12" font-weight="600" fill="#1f2328">← ${esc(leftLabel)}</text>` : ''}${rightLabel ? `<text x="${X(0) + 10}" y="16" font-size="12" font-weight="600" fill="#1f2328">${esc(rightLabel)} →</text>` : ''}
-    ${ticks.map(t => `<line x1="${X(t)}" x2="${X(t)}" y1="${top - 6}" y2="${H - 26}" stroke="${t === 0 ? '#9a958b' : '#ece8df'}" stroke-width="1"/><text x="${X(t)}" y="${H - 10}" text-anchor="middle" font-size="11" fill="#6b6f76">${t > 0 ? '+' : ''}${t}${unit}</text>`).join('')}
+    ${ticks.map(t => `<line x1="${X(t)}" x2="${X(t)}" y1="${top - 6}" y2="${axisY - 26}" stroke="${t === 0 ? '#9a958b' : '#ece8df'}" stroke-width="1"/><text x="${X(t)}" y="${axisY - 10}" text-anchor="middle" font-size="11" fill="#6b6f76">${t > 0 ? '+' : ''}${t}${unit}</text>`).join('')}
     ${items.map((it, i) => { const y = top + i * rowH + rowH / 2, clear = it.v - it.ci > 0 || it.v + it.ci < 0;
       return `<g class="hov"><title>${esc(it.tip || `${it.name} (${it.deck}): ${sgn(it.v)} ±${it.ci.toFixed(0)} points${it.n ? `, ${it.n} games` : ''}`)}</title>
       <rect x="0" y="${y - rowH / 2}" width="${W}" height="${rowH}" fill="transparent"/>
@@ -666,25 +666,27 @@ function svgForest(items, { min = -40, max = 40, unit = '', leftLabel = '', righ
       <line x1="${X(it.v - it.ci)}" x2="${X(it.v + it.ci)}" y1="${y}" y2="${y}" stroke="#b9b3a7" stroke-width="2" stroke-linecap="round"/>
       <circle cx="${X(it.v)}" cy="${y}" r="5.5" fill="var(--${it.deck},#888)" stroke="#fff" stroke-width="2"/>
       <text x="${W - right + 12}" y="${y + 4}" font-size="12" fill="#1f2328">${sgn(it.v)} <tspan fill="#6b6f76">±${it.ci.toFixed(0)}</tspan></text></g>`; }).join('')}
+    ${axis ? `<text x="${X((min + max) / 2)}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6b6f76">${esc(axis)}</text>` : ''}
   </svg>`;
 }
-function svgBars(items, { max = 1, ref = .5, fmt = v => Math.round(v * 100) + '%', W = 900 } = {}) {
+function svgBars(items, { max = 1, ref = .5, fmt = v => Math.round(v * 100) + '%', W = 900, axis = 'games won' } = {}) {
   // horizontal bars with a 95% whisker; items: {label, v, lo, hi, color, tip}
-  const rowH = 30, left = 120, right = 70, top = 10, H = top + rowH * items.length + 26;
+  const rowH = 30, left = 120, right = 70, top = 10, H = top + rowH * items.length + 26 + (axis ? 16 : 0), aY = H - (axis ? 16 : 0);
   const X = v => left + (W - left - right) * v / max;
   return `<svg viewBox="0 0 ${W} ${H}" class="viz" role="img">
-    ${[0, .25, .5, .75, 1].filter(t => t <= max).map(t => `<line x1="${X(t)}" x2="${X(t)}" y1="${top}" y2="${H - 22}" stroke="${t === ref ? '#9a958b' : '#ece8df'}"/><text x="${X(t)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="#6b6f76">${fmt(t)}</text>`).join('')}
+    ${[0, .25, .5, .75, 1].filter(t => t <= max).map(t => `<line x1="${X(t)}" x2="${X(t)}" y1="${top}" y2="${aY - 22}" stroke="${t === ref ? '#9a958b' : '#ece8df'}"/><text x="${X(t)}" y="${aY - 8}" text-anchor="middle" font-size="11" fill="#6b6f76">${fmt(t)}</text>`).join('')}
     ${items.map((it, i) => { const y = top + i * rowH + 7, h = 16;
       return `<g class="hov"><title>${esc(it.tip || '')}</title><rect x="0" y="${y - 7}" width="${W}" height="${rowH}" fill="transparent"/>
       <text x="${left - 12}" y="${y + 12}" text-anchor="end" font-size="13" fill="#1f2328">${esc(it.label)}</text>
       <path d="M${X(0)} ${y} H${X(it.v) - 4} a4 4 0 0 1 4 4 V${y + h - 4} a4 4 0 0 1 -4 4 H${X(0)} Z" fill="${it.color}"/>
       ${it.lo != null ? `<line x1="${X(it.lo)}" x2="${X(it.hi)}" y1="${y + h / 2}" y2="${y + h / 2}" stroke="#1f2328" stroke-opacity=".45" stroke-width="1.5"/><line x1="${X(it.lo)}" x2="${X(it.lo)}" y1="${y + 4}" y2="${y + h - 4}" stroke="#1f2328" stroke-opacity=".45"/><line x1="${X(it.hi)}" x2="${X(it.hi)}" y1="${y + 4}" y2="${y + h - 4}" stroke="#1f2328" stroke-opacity=".45"/>` : ''}
       <text x="${Math.max(X(it.v), it.hi != null ? X(it.hi) : 0) + 8}" y="${y + 12}" font-size="12" fill="#1f2328">${fmt(it.v)}</text></g>`; }).join('')}
+    ${axis ? `<text x="${X(max / 2)}" y="${H - 4}" text-anchor="middle" font-size="11" fill="#6b6f76">${esc(axis)}</text>` : ''}
   </svg>`;
 }
-function svgColumns(items, { label = '', fmt = v => Math.round(v * 100) + '%', W = 900 } = {}) {
+function svgColumns(items, { label = '', ylabel = 'games won', fmt = v => Math.round(v * 100) + '%', W = 900 } = {}) {
   // vertical columns 0..100% with whiskers; items: {x, v, lo, hi, tip}
-  const H = 280, left = 44, right = 16, top = 16, bottom = 40, bw = Math.min(48, (W - left - right) / items.length * .55);
+  const H = 280, left = 58, right = 16, top = 16, bottom = 40, bw = Math.min(48, (W - left - right) / items.length * .55);
   const X = i => left + (W - left - right) * (i + .5) / items.length, Y = v => top + (H - top - bottom) * (1 - v);
   return `<svg viewBox="0 0 ${W} ${H}" class="viz" role="img">
     ${[0, .25, .5, .75, 1].map(t => `<line x1="${left}" x2="${W - right}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === .5 ? '#9a958b' : '#ece8df'}"/><text x="${left - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="11" fill="#6b6f76">${t * 100}%</text>`).join('')}
@@ -694,6 +696,7 @@ function svgColumns(items, { label = '', fmt = v => Math.round(v * 100) + '%', W
       <text x="${X(i)}" y="${Y(Math.max(it.v, it.hi)) - 6}" text-anchor="middle" font-size="11" fill="#1f2328">${fmt(it.v)}</text></g>` : '').join('')}
     ${items.map((it, i) => `<text x="${X(i)}" y="${H - bottom + 16}" text-anchor="middle" font-size="12" fill="#1f2328">${esc(it.x)}</text>`).join('')}
     <text x="${(left + W - right) / 2}" y="${H - 6}" text-anchor="middle" font-size="11" fill="#6b6f76">${esc(label)}</text>
+    <text x="12" y="${(top + H - bottom) / 2}" transform="rotate(-90 12 ${(top + H - bottom) / 2})" text-anchor="middle" font-size="11" fill="#6b6f76">${esc(ylabel)}</text>
   </svg>`;
 }
 function svgNoise(z) {
@@ -719,7 +722,7 @@ function gameFlow(gs) {
   const per = Object.fromEntries(PEOPLE.map(p => [p, { wins: 0, first: 0, firstWin: 0, wire: 0, dominant: 0, comeback3: 0, blew3: 0, lateFlip: 0, conceded: 0, concDef: [], pts6: [], behindN: 0, behindW: 0 }]));
   const R = { n: G.length, first: 0, firstWin: 0, noChange: 0, changes: [], wire: 0, comeback3: 0, comeback5: 0, lateFlip: 0, bigHalfN: 0, bigHalfW: 0, conc: 0, concTurns: [], playTurns: [], behindN: 0, behindW: 0, closePlay: 0, tiePlay: 0, nPlay: 0 };
   const lead = { third: [0, 0], half: [0, 0], two3: [0, 0] };
-  const deciles = Array.from({ length: 11 }, () => ({ Alex: [], Furf: [], all: [], leadN: 0, leadW: 0 }));
+  const deciles = Array.from({ length: 18 }, () => ({ Alex: [], Furf: [], all: [], leadN: 0, leadW: 0 })); // by round: [k] = after both players' k-th turn (0 = start)
   for (const g of G) {
     const st = turnStates(g, tv), n = st.length; if (!n) continue;
     const w = g.winner, l = other(w), wd = st.map(s => w === 'Alex' ? s.lead : -s.lead);
@@ -738,7 +741,8 @@ function gameFlow(gs) {
     if (n > 4 && wd[n - 5] <= 0 && wd[n - 1] > 0) { R.lateFlip++; per[w].lateFlip++; }
     for (const [k, f] of [['third', 1 / 3], ['half', .5], ['two3', 2 / 3]]) { const d = wd[Math.max(0, Math.floor(n * f) - 1)]; if (d) { lead[k][1]++; if (d > 0) lead[k][0]++; } }
     const dh = wd[Math.max(0, Math.floor(n / 2) - 1)]; if (Math.abs(dh) >= 4) { R.bigHalfN++; if (dh > 0) R.bigHalfW++; }
-    for (let i = 0; i <= 10; i++) { const d = wd[Math.max(0, Math.round((n - 1) * i / 10))]; deciles[i][w].push(d); deciles[i].all.push(d); if (d) { deciles[i].leadN++; if (d > 0) deciles[i].leadW++; } }
+    { const at = [0]; let reg = 0; st.forEach((x, i) => { if (!x.extra) reg++; if (reg % 2 === 0 && reg / 2 < deciles.length) at[reg / 2] = wd[i]; });
+      at.forEach((d, k) => { if (d == null) return; deciles[k][w].push(d); deciles[k].all.push(d); if (d) { deciles[k].leadN++; if (d > 0) deciles[k].leadW++; } }); }
     for (const p of PEOPLE) { let own = 0; for (const s of st) { if (s.p === p) own++; if (own === 6) { per[p].pts6.push(p === 'Alex' ? s.lead + (s.lead < 0 ? 0 : 0) : 0); break; } } }
     // points by own turn 6 (each player's own total)
     for (const p of PEOPLE) { let own = 0, pts = 0; for (const s of st) { if (s.p === p) { own++; pts += sum(s.tasks.map(t => tv[t] || 0)); if (own === 6) break; } } per[p].pts6[per[p].pts6.length - 1] = pts; }
@@ -755,22 +759,24 @@ function gameFlow(gs) {
 }
 function svgFlow(deciles) {
   const W = 900, H = 260, left = 44, right = 90, top = 16, bottom = 36;
-  const series = PEOPLE.map(p => ({ p, pts: deciles.map((d, i) => [i * 10, avg(d[p]) ?? 0]) }));
+  const maxR = Math.max(1, ...deciles.map((d, k) => PEOPLE.every(p => d[p].length >= 10) ? k : 0));
+  const series = PEOPLE.map(p => ({ p, pts: deciles.slice(0, maxR + 1).map((d, k) => [k, avg(d[p]) ?? 0, d[p].length]) }));
   const mx = Math.max(1, ...series.flatMap(s => s.pts.map(q => q[1]))) * 1.15, mnv = Math.min(0, ...series.flatMap(s => s.pts.map(q => q[1])));
-  const X = v => left + (W - left - right) * v / 100, Y = v => top + (H - top - bottom) * (mx - v) / (mx - mnv);
+  const X = v => left + (W - left - right) * v / maxR, Y = v => top + (H - top - bottom) * (mx - v) / (mx - mnv);
   const ticks = []; for (let t = Math.ceil(mnv); t <= mx; t++) ticks.push(t);
   return `<svg viewBox="0 0 ${W} ${H}" class="viz" role="img">
     ${ticks.map(t => `<line x1="${left}" x2="${W - right}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t === 0 ? '#9a958b' : '#ece8df'}"/><text x="${left - 6}" y="${Y(t) + 4}" text-anchor="end" font-size="11" fill="#6b6f76">${t > 0 ? '+' : ''}${t}</text>`).join('')}
-    ${[0, 25, 50, 75, 100].map(t => `<text x="${X(t)}" y="${H - bottom + 16}" text-anchor="middle" font-size="11" fill="#6b6f76">${t === 0 ? 'start' : t === 100 ? 'end' : t + '%'}</text>`).join('')}
-    <text x="${(left + W - right) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="#6b6f76">how far through the game</text>
+    <text x="12" y="${(top + H - bottom) / 2}" transform="rotate(-90 12 ${(top + H - bottom) / 2})" text-anchor="middle" font-size="11" fill="#6b6f76">points ahead</text>
+    ${series[0].pts.map(q => `<text x="${X(q[0])}" y="${H - bottom + 16}" text-anchor="middle" font-size="11" fill="#6b6f76">${q[0] === 0 ? 'start' : q[0]}</text>`).join('')}
+    <text x="${(left + W - right) / 2}" y="${H - 4}" text-anchor="middle" font-size="11" fill="#6b6f76">round (both players have had this many turns)</text>
     ${series.map(s => `<path d="${s.pts.map((q, i) => (i ? 'L' : 'M') + X(q[0]).toFixed(1) + ' ' + Y(q[1]).toFixed(1)).join('')}" fill="none" stroke="var(--${s.p.toLowerCase()})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      ${s.pts.map(q => `<g class="hov"><title>Games ${s.p} won, ${q[0]}% through: ${s.p} ahead by ${q[1].toFixed(1)} points on average</title><circle cx="${X(q[0])}" cy="${Y(q[1])}" r="9" fill="transparent"/><circle cx="${X(q[0])}" cy="${Y(q[1])}" r="4" fill="var(--${s.p.toLowerCase()})" stroke="#fff" stroke-width="2"/></g>`).join('')}
-      <text x="${X(100) + 10}" y="${Y(s.pts[10][1]) + 4}" font-size="12" fill="#1f2328">${s.p} wins</text>`).join('')}
+      ${s.pts.map(q => `<g class="hov"><title>${q[0] ? `After round ${q[0]}` : 'At the start'}: in the ${q[2]} games ${s.p} won that lasted this long, ${s.p} was ahead by ${q[1].toFixed(1)} points on average</title><circle cx="${X(q[0])}" cy="${Y(q[1])}" r="9" fill="transparent"/><circle cx="${X(q[0])}" cy="${Y(q[1])}" r="4" fill="var(--${s.p.toLowerCase()})" stroke="#fff" stroke-width="2"/></g>`).join('')}
+      <text x="${X(maxR) + 10}" y="${Y(s.pts[maxR][1]) + 4}" font-size="12" fill="#1f2328">${s.p} wins</text>`).join('')}
   </svg>`;
 }
 function flowSection(gs) {
   const { R, per, lead, deciles } = gameFlow(gs); if (!R.n) return '';
-  const lw = deciles.map((d, i) => ({ x: i === 0 ? 'start' : i === 10 ? 'end' : i * 10 + '%', v: d.leadN ? d.leadW / d.leadN : 0, ...(() => { const [lo, hi] = wilson(d.leadW, d.leadN); return { lo, hi }; })(), n: d.leadN, tip: `${i * 10}% through: the leader went on to win ${d.leadW} of ${d.leadN} games` })).slice(1).filter(x => x.n >= 5);
+  const lw = deciles.map((d, k) => ({ x: String(k), v: d.leadN ? d.leadW / d.leadN : 0, ...(() => { const [lo, hi] = wilson(d.leadW, d.leadN); return { lo, hi }; })(), n: d.leadN, tip: `After round ${k}: whoever was ahead went on to win ${d.leadW} of ${d.leadN} games (95% range ${Math.round(100 * wilson(d.leadW, d.leadN)[0])}–${Math.round(100 * wilson(d.leadW, d.leadN)[1])}%)` })).slice(1).filter(x => x.n >= 10);
   const P = p => per[p];
   const row = (label, f, tip) => `<tr><td title="${esc(tip || '')}">${label}</td>${PEOPLE.map(p => `<td class="num">${f(P(p), p)}</td>`).join('')}</tr>`;
   const concAvg = p => P(p).concDef.length ? avg(P(p).concDef).toFixed(1) : '–';
@@ -783,8 +789,8 @@ function flowSection(gs) {
     <div class="kpi"><div class="v">${pct(R.comeback3, R.n)}</div><div class="l">of games won from 3 or more points down (${R.comeback5} from 5 or more)</div></div>
   </div>
   <div style="margin-top:14px">
-    <div><h3>The winner's lead, on average</h3><div class="panel">${svgFlow(deciles)}</div><p class="small">In games each player won, how far ahead they were (in points) at each stage. A line that climbs early means wins built from the front; a late rise means wins that came together at the end.</p></div>
-    <div><h3>How safe is a lead?</h3><div class="panel">${svgColumns(lw, { label: 'how far through the game' })}</div><p class="small">How often whoever is ahead at that point goes on to win (ties left out). Leads matter from early on and harden steadily; a lead of 4+ at halfway held ${R.bigHalfW} of ${R.bigHalfN} times.</p></div>
+    <div><h3>The winner's lead, on average</h3><div class="panel">${svgFlow(deciles)}</div><p class="small">In games each player won, how many points ahead they were after each round, counting only games that lasted that long. A line that climbs early means wins built from the front; a late rise means wins that came together at the end.</p></div>
+    <div><h3>How safe is a lead?</h3><div class="panel">${svgColumns(lw, { label: 'round (both players have had this many turns)', ylabel: 'leader went on to win' })}</div><p class="small">After each round, how often whoever was ahead went on to win (ties left out; rounds with fewer than 10 games not shown). Leads matter from early on and harden steadily; a lead of 4+ at halfway held ${R.bigHalfW} of ${R.bigHalfN} times.</p></div>
   </div>
   <ul class="luck">
     <li><b>Front-runners mostly win.</b> The winner never trailed at all in ${pct(R.wire, R.n)} of games. Comebacks happen but are uncommon: from 3 down in ${pct(R.comeback3, R.n)} of games, from 5 down only ${R.comeback5} times.</li>
@@ -1083,7 +1089,7 @@ function handSection(gs) {
     <div class="kpi"><div class="v">${pp(oq[2].v)} / ${pp(oq[0].v)}</div><div class="l">win % with the strongest vs weakest third of starting hands (by card value)</div></div>
   </div>
   <div class="grid g2" style="margin-top:14px">
-    <div><h3>Does the starting hand matter?</h3>${svgColumns(oq, { label: 'starting hands, ranked by the average value of their cards', W: 470 })}<p class="small">Starting hands are split into thirds by the average Adj. value of the cards in them. ${Math.abs(oq[2].v - oq[0].v) < .1 ? 'The gap is small: a bad starting hand is very recoverable.' : `The gap is ${Math.round(100 * (oq[2].v - oq[0].v))} points, so the opening draw does matter.`}</p></div>
+    <div><h3>Does the starting hand matter?</h3>${svgColumns(oq, { label: 'starting hands, ranked by the average value of their cards', W: 470 })}<p class="small">Starting hands are split into thirds by the average Adj. value of the cards in them. ${Math.abs(oq[2].v - oq[0].v) < .1 ? 'The gap is small: a bad starting hand is very recoverable.' : `The best third wins ${Math.round(100 * (oq[2].v - oq[0].v))} more games in every 100 than the worst third, so the opening draw does matter.`}</p></div>
     <div><h3>Legends drawn</h3>${svgColumns(lb, { label: 'legends drawn in the game', W: 470 })}<p class="small">Win rate by how many legend cards a player drew (two come in the starting hand). Drawing more of them goes with winning more (${pp(lb[0].v)} with 2 or fewer, ${pp(lb[lb.length - 1].v)} with 7+), though partly because longer, better games draw more cards. What matters most is getting them out. Only about ${pct(Math.round(lPlayed * 100), Math.round(lDrawn * 100))} of drawn legends are ever summoned, and win % by legends <i>summoned</i> is ${ls}.</p></div>
   </div>
   <ul class="luck">
@@ -1201,8 +1207,8 @@ function pageAnalysis() {
     if (so === 'deck') list = [...list].sort((a, b) => order.indexOf(a.deck) - order.indexOf(b.deck) || b.d - a.d);
     if (!list.length) return '<p class="muted small">No cards that both players have played in 5+ games.</p>';
     const lim = Math.max(30, Math.ceil(Math.max(...list.map(x => Math.abs(x.d) + x.ci)) / 10) * 10);
-    return svgForest(list.map(x => ({ name: x.name, deck: x.deck, v: x.d, ci: x.ci, tip: `${x.name}: ${sgn(x.d)} ±${x.ci.toFixed(0)} for Alex vs Furf. Alex ${sgn(x.A.a.v)} (${x.A.r.n} games, won ${pp(x.A.r.wr)}), Furf ${sgn(x.F.a.v)} (${x.F.r.n} games, won ${pp(x.F.r.wr)})` })), { min: -Math.min(lim, 60), max: Math.min(lim, 60), leftLabel: 'better for Furf', rightLabel: 'better for Alex', rowH: 20 });
-  })()}<p class="small muted">${diff.length} cards. The difference is Alex's Adj. value minus Furf's, in points of win chance. Dot colour = deck (orange = legend).</p></div>`;
+    return svgForest(list.map(x => ({ name: x.name, deck: x.deck, v: x.d, ci: x.ci, tip: `${x.name}: ${sgn(x.d)} ±${x.ci.toFixed(0)} for Alex vs Furf. Alex ${sgn(x.A.a.v)} (${x.A.r.n} games, won ${pp(x.A.r.wr)}), Furf ${sgn(x.F.a.v)} (${x.F.r.n} games, won ${pp(x.F.r.wr)})` })), { min: -Math.min(lim, 60), max: Math.min(lim, 60), leftLabel: 'better for Furf', rightLabel: 'better for Alex', rowH: 20, axis: 'difference in wins per 100 games with the card' });
+  })()}<p class="small muted">${diff.length} cards. The difference is Alex's Adj. value minus Furf's: +10 means the card is worth about 10 more wins in every 100 games to Alex than to Furf. Dot colour = deck (orange = legend).</p></div>`;
   // Chapters: one shown at a time, chosen by #/analysis/<id>, with a contents bar and a link to the next chapter.
   const chapters = [
     ['summary', 'Summary', 'What decides games, in brief.', () => `  <div class="callout">${aw > n - aw ? `Alex leads ${aw}–${n - aw}` : aw < n - aw ? `Furf leads ${n - aw}–${aw}` : `The record is level at ${aw}–${n - aw}`}${Math.abs(aw - n / 2) <= 2 * sdW ? `, within what chance alone produces over ${n} games` : ` over ${n} games, more than chance alone usually produces`}. Going first ${Math.abs(fw / Math.max(1, fg.length) - .5) < .05 ? 'makes no measurable difference' : `wins ${pct(fw, fg.length)} of the time, within the range of chance`}. <b>Legends matter most</b>: whoever gets more of them out usually wins${legends.some(c => c.a.v - c.a.ci > 0) ? `, and ${names(legends.filter(c => c.a.v - c.a.ci > 0))} ${legends.filter(c => c.a.v - c.a.ci > 0).length === 1 ? 'is the only card' : 'are the only cards'} whose effect on winning is clear of chance` : ''}. Differences between ordinary deck cards are still within what luck alone would produce, so card rankings are best read as tendencies.</div>

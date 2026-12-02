@@ -60,6 +60,7 @@ Git Data API with a fine-grained PAT in localStorage. Large saves: one blob per 
 
 ## Stats methods (see help.js for user-facing wording)
 Expected win % shrunk toward player's overall rate (SHRINK=4); Lift ±; ridge logistic regression (Adj. value = coef × 25); win-probability model σ(a·lead + b·lead·t/10) → WPA, 2-turn WPA, Opp./Own next; length-stratified "Without it" (negative = worse without the card); effect placements credited via the action budget; Wilson intervals; charts are hand-built SVG.
+Charts: game-progress axes are in rounds (both players have had N turns), not "% through the game"; win-chance changes are explained as "wins per 100 games"; every chart axis has a caption.
 Site text is written for any visitor: no references to conversations with Claude ("as you said", "your pick", "the question from earlier", "new view"), no chatty filler. User preferences learned: no "per game" column; "Split A–F" (not "Alex share"); every stats table sortable and filterable by player where sensible; creature table filterable by deck and rank.
 
 ## Commits
