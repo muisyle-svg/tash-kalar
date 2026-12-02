@@ -1373,28 +1373,38 @@ function pageCards(tab) {
 }
 
 function pageTracker() {
-  const T = store.get('tk-tracker', { mine: 'Imperial', theirs: 'Highland', played: {}, showEff: false });
-  const section = (title, deckName, cards, key, color) => {
+  const T = store.get('tk-tracker', { mine: 'Imperial', theirs: 'Highland', played: {} });
+  // How cards are shown: card art (default), pattern + effect text, or names only.
+  const view = T.view || (artOn() ? 'art' : 'details');
+  const flares = S.cards.flares.map((f, i) => ({ name: `Flare #${i + 1}`, flare: f }));
+  const tile = (c, key, color) => {
+    const k = key + ':' + c.name, played = T.played[k];
+    if (view === 'art' && artTile(c.name)) return `<div class="tc tca ${played ? 'played' : ''}" data-k="${esc(k)}">${artHTML(c.name)}${played ? '<span class="tcmark">played</span>' : ''}</div>`;
+    const body = view === 'names' ? '' : c.flare ? `<div class="ef"><b>Upper</b> (${c.flare.heroic}+ upgraded ahead): ${esc(c.flare.heroic_effect)}</div><div class="ef"><b>Lower</b> (${c.flare.total}+ pieces ahead): ${esc(c.flare.total_effect)}</div>` : `${patternHTML(c.pattern)}<div class="ef">${esc(c.effect || '')}</div>`;
+    return `<div class="tc ${played ? 'played' : ''}" data-k="${esc(k)}" style="--c:var(--${color})"><div class="nm">${esc(c.name)} ${c.level ? `<span class="tag">${LEVEL[c.level] || c.level}</span>` : ''}</div>${body}</div>`;
+  };
+  const section = (title, cards, key, color) => {
     const left = cards.filter(c => !T.played[key + ':' + c.name]).length;
     return `<div class="trkhead"><h2 style="margin:0">${title}</h2><span class="muted">${left} of ${cards.length} left</span></div>
-      <div class="trk">${cards.map(c => `<div class="tc ${T.played[key + ':' + c.name] ? 'played' : ''}" data-k="${esc(key + ':' + c.name)}" style="--c:var(--${color})"><div class="nm">${esc(c.name)} ${c.level ? `<span class="tag">${LEVEL[c.level] || c.level}</span>` : ''}</div>${T.showEff ? `${patternHTML(c.pattern)}<div class="ef">${esc(c.effect || '')}</div>` : ''}</div>`).join('')}</div>`;
+      <div class="trk ${view === 'art' ? 'trk-art' : ''}" data-nocard>${cards.map(c => tile(c, key, color)).join('')}</div>`;
   };
   const dk = n => S.cards.decks.find(d => d.name === n);
   const sel = (id, v) => `<select id="${id}">${DECKS.map(d => `<option ${d === v ? 'selected' : ''}>${d}</option>`).join('')}</select>`;
   $('#app').innerHTML = `<h1>Card tracker</h1>
    <p class="small muted">Tap a card when it's played (or summoned). Saved on this device until you reset.</p>
    <div class="controls">My deck ${sel('tm', T.mine)} Opponent ${sel('to', T.theirs)}
-     <label class="small"><input type="checkbox" id="te" ${T.showEff ? 'checked' : ''}> show effects</label>
+     <select id="tv">${[['art', 'Card art'], ['details', 'Patterns and effects'], ['names', 'Names only']].map(([v, l]) => `<option value="${v}" ${v === view ? 'selected' : ''}>${l}</option>`).join('')}</select>
      <button class="ghost" id="tr">New game (reset)</button></div>
-   ${section('My deck: ' + T.mine, T.mine, dk(T.mine).cards, 'm', T.mine)}
-   ${section('Opponent: ' + T.theirs, T.theirs, dk(T.theirs).cards, 'o', T.theirs)}
-   ${section('Legends (shared)', 'Legends', S.cards.legends, 'l', 'Legends')}`;
+   ${section('My deck: ' + T.mine, dk(T.mine).cards, 'm', T.mine)}
+   ${section('Opponent: ' + T.theirs, dk(T.theirs).cards, 'o', T.theirs)}
+   ${section('Legends (shared)', S.cards.legends, 'l', 'Legends')}
+   ${section('Flares (shared)', flares, 'f', 'Everfrost')}`;
   const save = () => { store.set('tk-tracker', T); pageTracker(); };
   $('#tm').onchange = e => { T.mine = e.target.value; save(); };
   $('#to').onchange = e => { T.theirs = e.target.value; save(); };
-  $('#te').onchange = e => { T.showEff = e.target.checked; save(); };
+  $('#tv').onchange = e => { T.view = e.target.value; save(); };
   $('#tr').onclick = () => { if (confirm('Clear all played cards?')) { T.played = {}; save(); } };
-  $('#app').querySelectorAll('.tc').forEach(el => el.onclick = () => { const k = el.dataset.k; T.played[k] = !T.played[k]; if (!T.played[k]) delete T.played[k]; save(); });
+  $('#app').querySelectorAll('.tc').forEach(el => el.onclick = () => { const k = el.dataset.k; T.played[k] = !T.played[k]; if (!T.played[k]) delete T.played[k]; const y = scrollY; save(); scrollTo(0, y); });
 }
 
 function pageAdd() {
