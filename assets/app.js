@@ -1248,17 +1248,16 @@ async function pageGame(n) {
   const g = S.games.find(x => x.n === +n); if (!g) { $('#app').innerHTML = '<p>Game not found.</p>'; return; }
   const showUndone = store.get('tk-undone', false);
   const head = `<p><a href="#/games">← All games</a></p><h1>Game ${g.n} ${g.type === 'bga' ? `<span class="muted small">BGA table ${g.table} · <a href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a></span>` : ''}</h1>
-  ${g.exact ? `<p><a class="tag" style="font-size:14px;padding:5px 12px" href="#/replay/${g.n}">▶ Watch the replay</a></p>` : g.type === 'bga' ? '<p class="small muted">No replay yet: this game needs re-importing with the current import tool.</p>' : ''}
   <div class="panel">${g.variant ? `<p><b>${esc(g.variant)}</b></p>` : ''}
     <p><b>Winner:</b> ${who(g.winner)} ${g.scores && g.scores.Alex != null ? `(${g.scores.Alex}–${g.scores.Furf}, Alex–Furf)` : ''} ${g.ended_by === 'concession' ? '· by concession' : ''}</p>
     ${g.decks ? `<p><b>Decks:</b> ${who('Alex')} ${deckTag(g.decks.Alex)} vs ${who('Furf')} ${deckTag(g.decks.Furf)} · <b>First:</b> ${who(g.first)}</p>` : ''}
     <p class="small muted">${[g.date && 'Date: ' + g.date, g.start && `Played ${g.start} – ${g.end}`, g.duration_min && g.duration_min + ' min', g.trigger && 'End triggered by: ' + g.trigger, g.te && 'TE: ' + g.te, g.notes].filter(Boolean).map(esc).join(' · ')}</p></div>`;
   if (!g.table) { $('#app').innerHTML = head + '<p class="muted">Live game: no move log.</p>'; return; }
-  $('#app').innerHTML = head + '<p class="muted">Loading log…</p>';
+  $('#app').innerHTML = head + '<p class="muted">Loading…</p>';
   const log = await loadLog(g.table);
   if (!log) { $('#app').innerHTML = head + '<p class="muted">No log saved for this game.</p>'; return; }
   const raw = g.exact ? await loadRaw(g.table) : null;
-  let desc = null; if (raw) try { desc = buildReplay(g, raw, log).descByMove; } catch (e) { console.error(e); }
+  let desc = null, steps = null; if (raw) try { steps = buildReplay(g, raw, log); desc = steps.descByMove; } catch (e) { console.error(e); }
   const lines = log.lines.filter(l => showUndone || !l[5]);
   let html = '', cur = null, buf = '';
   const flush = () => { if (buf) html += `<div class="turn" style="--c:var(--${cur === 'Alex' ? 'alex' : cur === 'Furf' ? 'furf' : 'line'})">${buf}</div>`; buf = ''; };
@@ -1274,10 +1273,16 @@ async function pageGame(n) {
   }
   flush();
   const nUndone = log.lines.filter(l => l[5]).length;
-  $('#app').innerHTML = head + `<div class="controls"><h2 style="margin:0;flex:1">Log</h2>
-    ${log.undo_checked ? `<label class="small"><input type="checkbox" id="su" ${showUndone ? 'checked' : ''}> show ${nUndone} undone tries</label>` : '<span class="tag">undo check pending: may include undone tries</span>'}</div><div class="log">${html}</div>`;
+  const open = sessionStorage.getItem('tk-logopen') === '1';
+  const hasReplay = steps && steps.length;
+  $('#app').innerHTML = head + (hasReplay ? '<h2>Replay</h2><div id="rpWrap"></div>' : g.type === 'bga' ? '<p class="small muted">No replay yet: this game needs re-importing with the current import tool.</p>' : '') +
+    `<details class="logacc panel" id="logacc" ${open ? 'open' : ''}><summary><h2>Log</h2></summary><div class="controls" style="justify-content:flex-end">
+    ${log.undo_checked ? `<label class="small"><input type="checkbox" id="su" ${showUndone ? 'checked' : ''}> show ${nUndone} undone tries</label>` : '<span class="tag">undo check pending: may include undone tries</span>'}</div><div class="log">${html}</div></details>`;
+  if (hasReplay) mountReplay($('#rpWrap'), g, steps);
+  $('#logacc').ontoggle = e => sessionStorage.setItem('tk-logopen', e.target.open ? '1' : '0');
   const su = $('#su'); if (su) su.onchange = () => { store.set('tk-undone', su.checked); pageGame(n); };
 }
+
 
 function patternHTML(rows) {
   if (!rows || !rows.length) return '';

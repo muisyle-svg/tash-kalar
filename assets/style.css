@@ -122,3 +122,6 @@ table.trust td{width:33%} table.trust ul{margin:0;padding-left:18px}
 .rplog{margin:0;padding-left:20px;max-height:220px;overflow:auto;font-size:13px}.rplog li{color:var(--muted)}.rplog li.on{color:var(--ink);font-weight:600}
 .rphand{margin-bottom:8px}.rphand .tag{margin:2px 2px 0 0}.tag.leg{background:#f6e7b8}
 @media(max-width:800px){.rpgrid{grid-template-columns:1fr}}
+.logacc>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}.logacc>summary::-webkit-details-marker{display:none}
+.logacc>summary h2{margin:0;font-size:1.2em}.logacc>summary::before{content:'▸';color:var(--muted);transition:transform .15s}.logacc[open]>summary::before{transform:rotate(90deg)}
+.logacc[open]>summary{margin-bottom:10px}

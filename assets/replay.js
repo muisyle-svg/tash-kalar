@@ -210,18 +210,14 @@ function replayBoardSVG(st, size = 468) {
   return out + `</svg>`;
 }
 
-async function pageReplay(n) {
-  const g = S.games.find(x => x.n === +n);
-  if (!g || !g.table) { $('#app').innerHTML = '<p>Game not found.</p>'; return; }
-  $('#app').innerHTML = `<p><a href="#/game/${g.n}">← Game ${g.n}</a></p><p class="muted">Loading replay…</p>`;
-  const [raw, log] = await Promise.all([loadRaw(g.table), loadLog(g.table)]);
-  if (!raw || !log) { $('#app').innerHTML = `<p><a href="#/game/${g.n}">← Game ${g.n}</a></p><p class="muted">No replay for this game yet: it needs to be imported again with the current import tool (Import page → "their table numbers").</p>`; return; }
-  const steps = buildReplay(g, raw, log); if (!steps.length) { $('#app').innerHTML = '<p class="muted">Nothing to replay.</p>'; return; }
+/* Old replay links now open the game page, which shows the replay. */
+function pageReplay(n) { location.replace('#/game/' + n); }
+
+/* The replay viewer, drawn into `el` (the game page puts it above the log). */
+function mountReplay(el, g, steps) {
   const turnStarts = steps.map((s, i) => i === 0 || s.turn !== steps[i - 1].turn ? i : -1).filter(i => i >= 0);
   let i = Math.min(steps.length - 1, +(sessionStorage.getItem('rp-' + g.n) || 0)), timer = null;
-  $('#app').innerHTML = `<p><a href="#/game/${g.n}">← Game ${g.n}</a></p>
-    <h1>Replay: game ${g.n} <span class="small muted">${who('Alex')} ${g.decks ? deckTag(g.decks.Alex) : ''} vs ${who('Furf')} ${g.decks ? deckTag(g.decks.Furf) : ''} · ${who(g.winner)} won${g.scores && g.scores.Alex != null ? ` ${g.scores.Alex}–${g.scores.Furf}` : ''}</span></h1>
-    <div class="rpctl panel"><div class="rpbtns"><button class="ghost" id="rpT0" title="previous turn (Shift+←)">⏮</button><button class="ghost" id="rpS0" title="previous action (←)">◀</button><button id="rpPlay" title="play / pause (space)">▶</button><button class="ghost" id="rpS1" title="next action (→)">▶</button><button class="ghost" id="rpT1" title="next turn (Shift+→)">⏭</button></div>
+  el.innerHTML = `<div class="rpctl panel"><div class="rpbtns"><button class="ghost" id="rpT0" title="previous turn (Shift+←)">⏮</button><button class="ghost" id="rpS0" title="previous action (←)">◀</button><button id="rpPlay" title="play / pause (space)">▶</button><button class="ghost" id="rpS1" title="next action (→)">▶</button><button class="ghost" id="rpT1" title="next turn (Shift+→)">⏭</button></div>
       <div class="rpslider"><input type="range" id="rpR" min="0" max="${steps.length - 1}" value="${i}"><div class="rpticks">${turnStarts.map(t => `<i style="left:${100 * t / Math.max(1, steps.length - 1)}%"></i>`).join('')}</div></div><span id="rpPos" class="small muted"></span></div>
     <div class="rpgrid"><div class="panel rpbd" id="rpBoard"></div><div id="rpSide"></div></div>
     <p class="small muted">Rebuilt from BGA's full data for this game, without undone tries. Blue = Alex, orange = Furf; a white ring marks a heroic piece, gold with an L a legend. Outlined squares changed in this action (red = something was destroyed); the purple dashed square is the Nethervoid Gateway. Squares are named by column letter and row number, as in the log. Hover a summoned piece or any card name to see the card. Keys: ← → step, Shift+← → turn, space play.</p>`;
