@@ -1508,3 +1508,17 @@ function cardTipHTML(c) {
 
 loadData().then(() => { window.addEventListener('hashchange', route); route(); if (queuedImport) receiveImport(queuedImport); }).catch(e => { $('#app').innerHTML = `<p class="bad">Could not load data: ${esc(e.message)}</p>`; });
 document.addEventListener('click', e => { const m = document.getElementById('more'); if (m && m.open && !m.contains(e.target)) m.open = false; });
+// GitHub Pages lets browsers keep the page for a few minutes: if a newer version is live, offer a reload.
+(async function checkVersion() {
+  try {
+    const mine = ([...document.scripts].map(s => s.src).find(s => /app\.js\?v=/.test(s)) || '').match(/v=(\d+)/);
+    const live = (await fetch('index.html?t=' + Date.now(), { cache: 'no-store' }).then(r => r.text())).match(/app\.js\?v=(\d+)/);
+    if (mine && live && live[1] !== mine[1]) {
+      const b = document.createElement('div'); b.className = 'updbar';
+      b.innerHTML = 'A newer version of this site is available. <button>Reload</button>';
+      b.querySelector('button').onclick = () => location.reload();
+      document.body.prepend(b);
+    }
+  } catch (e) { /* offline or blocked: ignore */ }
+  setTimeout(checkVersion, 5 * 60 * 1000);
+})();

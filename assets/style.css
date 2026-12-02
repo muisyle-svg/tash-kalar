@@ -109,3 +109,4 @@ table.trust td{width:33%} table.trust ul{margin:0;padding-left:18px}
 .kdeck .krow:first-of-type{border-top:0}
 .kbars{display:grid;gap:3px}.kbar{display:grid;grid-template-columns:64px 1fr;align-items:center;gap:6px}.kbar .bar{width:100%}
 @media(max-width:700px){.kdeck .krow{grid-template-columns:1fr}}
+.updbar{background:#fff3cd;border-bottom:1px solid #e6d189;padding:8px 16px;text-align:center;font-size:14px}.updbar button{margin-left:10px}
