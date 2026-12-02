@@ -149,7 +149,9 @@ function buildReplay(g, raw, log) {
           if (ctx && (a.card_id === ctx.card || (a.card && ctx.name && a.card.name === ctx.name) || (ctx.parent && a.card && a.card.name === ctx.parent.name))) endCtx = true;
           if (String(a.card_id || '').startsWith('flare_')) { const n = lastFlare = `Flare #${+String(a.card_id).slice(6) + 1}`; for (const q of people) { const i = hand[q].indexOf(n); if (i >= 0) { hand[q].splice(i, 1); break; } } break; }
           const nm = a.card ? a.card.name : cardName[a.card_id]; const pl = a.card ? pidOf(a.card.location_arg) : cur;
-          if (nm && pl) { const i = hand[pl].indexOf(nm); if (i >= 0) hand[pl].splice(i, 1); } break;
+          // Cards returned to the deck carry no card object, and their private notice can come before the move's
+          // public ones (so cur may still be the previous player): take the card from whichever hand holds it.
+          if (nm) for (const q of [pl, ...people].filter(Boolean)) { const i = hand[q].indexOf(nm); if (i >= 0) { hand[q].splice(i, 1); break; } } break;
         }
         case 'discardFrozen': if (ctx && ctx.kind === 'frozen') endCtx = true; break;
         case 'chooseDeck': if (a.color) colorP[a.color] = pidOf(a.player_id); break;
@@ -224,7 +226,7 @@ function mountReplay(el, g, steps) {
   el.innerHTML = `<div class="rpctl panel"><div class="rpbtns"><button class="ghost" id="rpT0" title="previous turn (Shift+←)">⏮</button><button class="ghost" id="rpS0" title="previous action (←)">◀</button><button id="rpPlay" title="play / pause (space)">▶</button><button class="ghost" id="rpS1" title="next action (→)">▶</button><button class="ghost" id="rpT1" title="next turn (Shift+→)">⏭</button></div>
       <div class="rpslider"><input type="range" id="rpR" min="0" max="${steps.length - 1}" value="${i}"><div class="rpticks">${turnStarts.map(t => `<i style="left:${100 * t / Math.max(1, steps.length - 1)}%"></i>`).join('')}</div><div id="rpLanes"></div>
         <div class="rpshow small muted">Show on the timeline: ${RP_EVENTS.map(([k, label]) => `<label><input type="checkbox" data-ev="${k}" ${evOn[k] ? 'checked' : ''}><span class="rpmk rpmk-${k}"></span>${label}</label>`).join('')}</div></div><span id="rpPos" class="small muted"></span></div>
-    <div class="rpgrid"><div class="panel rpbd" id="rpBoard"></div><div id="rpSide"></div></div>
+    <div class="rpgrid"><div id="rpP-Alex" class="rpside"></div><div class="rpmid"><div class="panel rpbd" id="rpBoard"></div><div id="rpSide"></div></div><div id="rpP-Furf" class="rpside"></div></div>
     <p class="small muted">Rebuilt from BGA's full data for this game, without undone tries. Blue = Alex, orange = Furf; a white ring marks a heroic piece, gold with an L a legend. Outlined squares changed in this action (red = something was destroyed); the purple dashed square is the Nethervoid Gateway. Squares are named by column letter and row number, as in the log. Hover a summoned piece or any card name to see the card. Keys: ← → step, Shift+← → turn, space play.</p>`;
   const draw = () => {
     const s = steps[i]; sessionStorage.setItem('rp-' + g.n, i);
@@ -242,14 +244,16 @@ function mountReplay(el, g, steps) {
       const leg = S.cards.legends.some(l => l.name === c);
       return `<div class="rpcard ${leg ? 'leg' : ''}" style="--c:var(--${fam(k.deck)},#999)"><h5>${esc(c)}<span>${leg ? 'Legend' : LEVEL[k.level] || ''}</span></h5>${patternHTML(k.pattern, 12)}<p>${esc(k.effect || '')}</p></div>`;
     };
-    const handHTML = p => `<div class="rphand"><b class="p-${p}">${p}</b> <span class="small muted">${s.deckLeft[p] != null ? s.deckLeft[p] + ' in deck' : ''}${s.pending && s.pending[p] ? ` · pending: ${esc(s.pending[p])}` : ''}</span><div class="rpcards" data-nocard>${s.hand[p].map(c => cardBox(c, p)).join('') || '<span class="small muted">empty</span>'}</div></div>`;
-    $('#rpSide').innerHTML = `<div class="panel"><div class="rpscore">${PEOPLE.map(p => `<div><span class="p-${p}">${p}</span><b>${s.score[p] || 0}</b></div>`).join('')}</div>
-      ${PEOPLE.some(p => s.pending && s.pending[p]) ? `<p class="small muted" style="margin:6px 0 0">${PEOPLE.filter(p => s.pending[p]).map(p => `<span class="p-${p}">${p}</span>'s pending being ${cardSpan(s.pending[p])} costs 2 points`).join(' · ')}</p>` : ''}
-      <p class="small muted" style="margin:6px 0 0">On the board: ${PEOPLE.map(p => `<span class="p-${p}">${p}</span> ${cnt[p].n} pieces (${cnt[p].up} upgraded)`).join(' · ')}</p>
-      <p class="small" style="margin:6px 0 0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p></div>
-      <div class="panel"><h4 style="margin:0 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.desc.map(it => `<li class="${x === s ? 'on' : ''}">${rpItemHTML(it)}</li>`).join('')).join('')}</ol></div>
-      <div class="panel"><h4 style="margin:0 0 6px">Tasks on offer</h4>${s.tasks.map(t => `<span class="tag">${cardSpan(t)}</span>`).join(' ')}${s.nextTask ? `<div class="small muted" style="margin-top:4px">Next: ${cardSpan(s.nextTask)}</div>` : ''}</div>
-      <div class="panel"><h4 style="margin:0 0 6px">Hands</h4>${PEOPLE.map(handHTML).join('')}</div>`;
+    // One panel per player (Alex left, Furf right on wide screens): score, pieces, deck, pending being and hand.
+    const playerHTML = p => `<div class="panel rpp ${s.p === p ? 'turn' : ''}" style="--c:var(--${p === 'Alex' ? 'alex' : 'furf'})">
+      <div class="rpph"><b class="p-${p}">${p}</b>${s.p === p ? '<span class="tag">to play</span>' : ''}<span class="rpsc">${s.score[p] || 0}<small> pts</small></span></div>
+      <p class="small muted" style="margin:4px 0 0">${cnt[p].n} pieces on the board (${cnt[p].up} upgraded)${s.deckLeft[p] != null ? ` · ${s.deckLeft[p]} cards in deck` : ''}</p>
+      ${s.pending && s.pending[p] ? `<p class="small" style="margin:4px 0 0">Pending being: ${cardSpan(s.pending[p])} (−2 points)</p>` : ''}
+      <h4 style="margin:10px 0 4px">Hand</h4><div class="rpcards" data-nocard>${s.hand[p].map(c => cardBox(c, p)).join('') || '<span class="small muted">empty</span>'}</div></div>`;
+    for (const p of PEOPLE) $('#rpP-' + p).innerHTML = playerHTML(p);
+    $('#rpSide').innerHTML = `<div class="panel"><p class="small" style="margin:0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p>
+      <h4 style="margin:8px 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.desc.map(it => `<li class="${x === s ? 'on' : ''}">${rpItemHTML(it)}</li>`).join('')).join('')}</ol></div>
+      <div class="panel"><h4 style="margin:0 0 6px">Tasks on offer</h4>${s.tasks.map(t => `<span class="tag">${cardSpan(t)}</span>`).join(' ')}${s.nextTask ? `<div class="small muted" style="margin-top:4px">Next: ${cardSpan(s.nextTask)}</div>` : ''}</div>`;
     const on = document.querySelector('.rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
   };
   const go = k => { i = Math.max(0, Math.min(steps.length - 1, k)); draw(); };
