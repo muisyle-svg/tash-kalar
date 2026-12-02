@@ -143,3 +143,16 @@ main:has(.rpgrid){max-width:1700px}
 .rpcard.leg{border-left-color:#d9a520;background:#fffaf0}.rpcard.ready{box-shadow:0 0 0 2px #d9a520}
 .rpcard h5{margin:0 0 3px;font-size:13px;display:flex;justify-content:space-between;gap:6px}.rpcard h5 span{font-weight:400;color:var(--muted);font-size:11px}
 .rpcard .pat{margin:3px 0}.rpcard .pat i{font-size:9px}.rpcard p{margin:3px 0 0;color:var(--ink)}.rpcard p.off{color:var(--muted)}
+/* Artwork (assets/art.js): sprite tiles shown as backgrounds */
+.art{background-repeat:no-repeat;border-radius:10px;max-width:100%}
+.art-task{border-radius:8px}
+.rpcards:has(.rpart){grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}
+.rpcard.rpart{padding:0;border:none;background:none;position:relative;border-radius:10px}
+.rpcard.rpart.ready{box-shadow:0 0 0 3px #d9a520}
+.rpbadge{position:absolute;left:4px;right:4px;bottom:4px;background:rgba(0,0,0,.72);color:#fff;font-size:11px;text-align:center;border-radius:6px;padding:2px 4px}
+.rpboard.art text{fill:var(--muted)}
+#cardtip .art{margin:4px 0}
+.artgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.artgrid.tasks{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+.card .art{width:100%;margin:6px 0}
+.rpph svg{flex:none}

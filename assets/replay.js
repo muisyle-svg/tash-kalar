@@ -46,7 +46,7 @@ function buildReplay(g, raw, log) {
   const steps = []; let turn = 0, cur = null, turnOf = { Alex: 0, Furf: 0 };
   const descByMove = new Map();
   // BGA's own running tally (piecesDiff: opponent's lead in pieces and in upgraded pieces, sent privately to each player) is checked against the rebuilt board after every move.
-  const colorP = {}, tally = { ok: 0, bad: 0, first: [] };
+  const colorP = {}, tally = { ok: 0, bad: 0, first: [] }, school = {};
   /* What the actions in this turn belong to: null = the player's own actions (placement), or the summon / flare / warp / frozen effect being resolved.
      ctx.place says whether that effect can place pieces; ctx.done is set when its card is discarded (BGA discards it as the effect finishes). */
   let ctx = null, ctxPlayer = null, possessed = null; const pending = {}, frozen = { Alex: [], Furf: [] }; let lastSummon = null;
@@ -170,7 +170,7 @@ function buildReplay(g, raw, log) {
           for (const q of people) { const i = frozen[q].indexOf(nm); if (i >= 0) { frozen[q].splice(i, 1); break; } }
           break;
         }
-        case 'chooseDeck': if (a.color) colorP[a.color] = pidOf(a.player_id); break;
+        case 'chooseDeck': if (a.color) colorP[a.color] = pidOf(a.player_id); if (a.school && pidOf(a.player_id)) school[pidOf(a.player_id)] = a.school; break;
         case 'piecesDiff': for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) deckLeft[pidOf(m[1])] = +v; const o = k.match(/^piecesdiff_vs_(\w+)$/); if (o && colorP[o[1]]) seen[colorP[o[1]]] = [+v, +a['upgradeddiff_vs_' + o[1]]]; } break;
         case 'retrieveTasks': if (a.current) tasks = Object.values(a.current).map(t => t.name).filter(Boolean); if (a.next && a.next.name) nextTask = a.next.name; break;
         case 'taskClaimed': ev.push({ k: 'task', p, card: a.task_name, name: `${a.task_name} (${a.points} pt${+a.points === 1 ? '' : 's'})` }); desc.push([p, `claimed the task ${a.task_name} (${a.points} point${+a.points === 1 ? '' : 's'})`, '']); tasks = tasks.filter(t => t !== a.task_name); if (nextTask) tasks.push(nextTask); nextTask = a.new_task && a.new_task.name || null; if (p) score[p] = (score[p] || 0) + (+a.points || 0); break;
@@ -196,30 +196,35 @@ function buildReplay(g, raw, log) {
       const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board, pending); s.pending = { ...pending }; s.frozen = { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }; s.marks.push(...marks); s.desc = s.desc.concat(items); s.ev = (s.ev || []).concat(ev);
     }
   }
-  steps.descByMove = descByMove; steps.tally = tally;
+  steps.descByMove = descByMove; steps.school = school; steps.tally = tally;
   return steps;
 }
 
 /* One log entry: the action, then what it was part of (a placement action, a card's effect, a flare…). */
 function rpItemHTML(it) { return `${esc(it.text)}${it.how ? ` <span class="how">· ${esc(it.how)}</span>` : ''}`; }
 
-function replayBoardSVG(st, size = 468) {
-  const cell = size / 9, R = new Set(RP_RED), Gr = new Set(RP_GREEN);
+// `decks` (player -> school) picks each player's piece colour when the artwork is on.
+function replayBoardSVG(st, size = 468, decks = null) {
+  const cell = size / 9, R = new Set(RP_RED), Gr = new Set(RP_GREEN), art = decks && artOn();
   const mk = new Map(); for (const m of st.marks) for (const k of m.slice(1, m[0] === 'move' ? 3 : 2)) mk.set(k, m[0]);
-  let out = `<svg viewBox="-16 0 ${size + 16} ${size + 18}" class="rpboard" role="img" aria-label="Board">`;
+  // The board art (466 px) has its 9×9 grid at 18 px with 47.6 px squares; scale it so the grid lands on ours.
+  const k0 = cell / 47.6, lx = art ? -30 : -8, ly = art ? size + 36 : size + 13;
+  let out = art ? `<svg viewBox="-42 -24 ${size + 66} ${size + 66}" class="rpboard art" role="img" aria-label="Board"><image href="img/board_hf.jpg" x="${-18 * k0}" y="${-18 * k0}" width="${466 * k0}" height="${466 * k0}"/>`
+    : `<svg viewBox="-16 0 ${size + 16} ${size + 18}" class="rpboard" role="img" aria-label="Board">`;
   // Square names used in the log: letters A–I along the bottom, numbers 1–9 up the side.
-  for (let i = 1; i <= 9; i++) out += `<text x="${(i - .5) * cell}" y="${size + 13}" text-anchor="middle" font-size="11" fill="var(--muted)">${'ABCDEFGHI'[i - 1]}</text><text x="-8" y="${(9 - i + .5) * cell + 4}" text-anchor="middle" font-size="11" fill="var(--muted)">${i}</text>`;
+  for (let i = 1; i <= 9; i++) out += `<text x="${(i - .5) * cell}" y="${ly}" text-anchor="middle" font-size="11" fill="var(--muted)">${'ABCDEFGHI'[i - 1]}</text><text x="${lx}" y="${(9 - i + .5) * cell + 4}" text-anchor="middle" font-size="11" fill="var(--muted)">${i}</text>`;
   for (let r = 1; r <= 9; r++) for (let c = 1; c <= 9; c++) {
     if (!RP_ON(c, r)) continue;
     const k = `${c},${r}`, x = (c - 1) * cell, y = (r - 1) * cell;
     const fill = R.has(k) ? '#e3a596' : Gr.has(k) ? '#b9d6a3' : ((c + r) % 2 ? '#efe3cf' : '#e8dac2');
-    out += `<rect x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="4" fill="${fill}"/>`;
+    if (!art) out += `<rect x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="4" fill="${fill}"/>`;
     if (st.gateway === k) out += `<rect x="${x + 3}" y="${y + 3}" width="${cell - 6}" height="${cell - 6}" rx="4" fill="none" stroke="#6b3fa0" stroke-width="3" stroke-dasharray="4 3"/>`;
     if (mk.has(k)) out += `<rect x="${x + 2}" y="${y + 2}" width="${cell - 4}" height="${cell - 4}" rx="4" fill="none" stroke="${mk.get(k) === 'kill' ? '#b23a3a' : '#1f2328'}" stroke-width="2.5"/>`;
     const pc = st.board.get(k);
     if (pc) {
       const cx = x + cell / 2, cy = y + cell / 2, rad = cell * .34, col = pc.p === 'Alex' ? 'var(--alex)' : 'var(--furf)';
       out += `<g${pc.being ? ` class="cn" data-card="${esc(pc.being)}"` : ''}><title>${esc(pc.p || '')} ${['common', 'heroic', 'legendary'][pc.rank] || ''}${pc.being ? ' · ' + esc(pc.being) : ''}</title>`;
+      if (art) { out += artPieceSVG(cx, cy, cell * .86, decks[pc.p], pc.rank) + `</g>`; continue; }
       if (pc.rank === 2) out += `<circle cx="${cx}" cy="${cy}" r="${rad + 5}" fill="#d9a520" stroke="#fff" stroke-width="2"/>`;
       out += `<circle cx="${cx}" cy="${cy}" r="${rad}" fill="${col}" stroke="#fff" stroke-width="2"/>`;
       if (pc.rank === 1) out += `<circle cx="${cx}" cy="${cy}" r="${rad * .45}" fill="none" stroke="#fff" stroke-width="2.5"/>`;
@@ -239,19 +244,25 @@ function mountReplay(el, g, steps) {
   const turnStarts = steps.map((s, i) => i === 0 || s.turn !== steps[i - 1].turn ? i : -1).filter(i => i >= 0);
   let i = Math.min(steps.length - 1, +(sessionStorage.getItem('rp-' + g.n) || 0)), timer = null;
   const evOn = store.get('tk-rpev', {});
+  // Each player's school (Northern/Southern rather than Imperial when BGA's data says which), for piece colours and card art.
+  const decks = {}; for (const p of PEOPLE) decks[p] = (steps.school && steps.school[p]) || (g.decks && g.decks[p]) || 'Northern';
   el.innerHTML = `<div class="rpctl panel"><div class="rpbtns"><button class="ghost" id="rpT0" title="previous turn (Shift+←)">⏮</button><button class="ghost" id="rpS0" title="previous action (←)">◀</button><button id="rpPlay" title="play / pause (space)">▶</button><button class="ghost" id="rpS1" title="next action (→)">▶</button><button class="ghost" id="rpT1" title="next turn (Shift+→)">⏭</button></div>
       <div class="rpslider"><input type="range" id="rpR" min="0" max="${steps.length - 1}" value="${i}"><div class="rpticks">${turnStarts.map(t => `<i style="left:${100 * t / Math.max(1, steps.length - 1)}%"></i>`).join('')}</div><div id="rpLanes"></div>
-        <div class="rpshow small muted">Show on the timeline: ${RP_EVENTS.map(([k, label]) => `<label><input type="checkbox" data-ev="${k}" ${evOn[k] ? 'checked' : ''}><span class="rpmk rpmk-${k}"></span>${label}</label>`).join('')}</div></div><span id="rpPos" class="small muted"></span></div>
+        <div class="rpshow small muted">Show on the timeline: ${RP_EVENTS.map(([k, label]) => `<label><input type="checkbox" data-ev="${k}" ${evOn[k] ? 'checked' : ''}><span class="rpmk rpmk-${k}"></span>${label}</label>`).join('')}<label title="Card and piece artwork or simple icons (also in Settings)"><input type="checkbox" id="rpArt" ${artOn() ? 'checked' : ''}>Artwork</label></div></div><span id="rpPos" class="small muted"></span></div>
     <div class="rpgrid"><div id="rpP-Alex" class="rpside"></div><div class="rpmid"><div class="panel rpbd" id="rpBoard"></div><div id="rpSide"></div></div><div id="rpP-Furf" class="rpside"></div></div>
-    <p class="small muted">Rebuilt from BGA's full data for this game, without undone tries. Blue = Alex, orange = Furf; a white ring marks a heroic piece, gold with an L a legend. Outlined squares changed in this action (red = something was destroyed); the purple dashed square is the Nethervoid Gateway. Squares are named by column letter and row number, as in the log. Hover a summoned piece or any card name to see the card. Keys: ← → step, Shift+← → turn, space play.</p>`;
+    <p class="small muted">Rebuilt from BGA's full data for this game, without undone tries. With artwork on, pieces show each player's deck colour (see the piece next to each name); with simple icons, blue = Alex, orange = Furf, a white ring marks a heroic piece and gold with an L a legend. Outlined squares changed in this action (red = something was destroyed); the purple dashed square is the Nethervoid Gateway. Squares are named by column letter and row number, as in the log. Hover a summoned piece or any card name to see the card. Keys: ← → step, Shift+← → turn, space play.</p>`;
   const draw = () => {
     const s = steps[i]; sessionStorage.setItem('rp-' + g.n, i);
     $('#rpR').value = i; $('#rpPos').textContent = `Turn ${s.turn} · action ${i + 1} of ${steps.length}`;
-    $('#rpBoard').innerHTML = replayBoardSVG(s);
+    $('#rpBoard').innerHTML = replayBoardSVG(s, 468, decks);
     const tl = steps.filter(x => x.turn === s.turn);
     const cnt = rpCount(s.board), flareTag = (c, p) => { const e = rpFlare(c, p, cnt); if (!e) return `<span class="tag">${esc(c)}</span>`; const on = [e.upper && 'upper', e.lower && 'lower'].filter(Boolean); return `<span class="tag ${on.length ? 'leg' : ''}" title="Upper (${esc(e.f.heroic_effect)}) needs the opponent ${e.f.heroic}+ upgraded pieces ahead; lower (${esc(e.f.total_effect)}) needs them ${e.f.total}+ pieces ahead.">${esc(c)}${on.length ? ' · ' + on.join(' + ') + ' ready' : ''}</span>`; };
     // Hands as small cards: name, rank, summoning pattern and effect; flares show both halves and which are usable now.
     const cardBox = (c, p, frozenOnly) => {
+      if (artOn() && artTile(c)) { // the card's own art (its text is on it); flares also say which halves are usable now
+        const e = /^Flare/.test(c) && rpFlare(c, p, cnt), on = e ? [e.upper && 'upper', e.lower && 'lower'].filter(Boolean) : [];
+        return `<div class="rpcard rpart ${on.length ? 'ready' : ''} cn" data-card="${esc(c)}">${artHTML(c, decks[p])}${frozenOnly ? '<div class="rpbadge">❄ frozen effect</div>' : ''}${on.length ? `<div class="rpbadge">${on.join(' + ')} ready</div>` : ''}</div>`;
+      }
       if (/^Flare/.test(c)) {
         const e = rpFlare(c, p, cnt); if (!e) return `<div class="rpcard"><h5>${esc(c)}</h5></div>`;
         return `<div class="rpcard ${e.upper || e.lower ? 'ready' : ''}"><h5>${esc(c)}<span>Flare</span></h5><p class="${e.upper ? '' : 'off'}"><b>Upper</b> (${e.f.heroic}+ upgraded ahead${e.upper ? ', ready' : ''}): ${esc(e.f.heroic_effect)}</p><p class="${e.lower ? '' : 'off'}"><b>Lower</b> (${e.f.total}+ pieces ahead${e.lower ? ', ready' : ''}): ${esc(e.f.total_effect)}</p></div>`;
@@ -265,7 +276,7 @@ function mountReplay(el, g, steps) {
     const handOrder = c => /^Flare/.test(c) ? 2 : S.cards.legends.some(l => l.name === c) ? 1 : 0;
     // One panel per player (Alex left, Furf right on wide screens): score, pieces, deck, pending being and hand.
     const playerHTML = p => `<div class="panel rpp ${s.p === p ? 'turn' : ''}" style="--c:var(--${p === 'Alex' ? 'alex' : 'furf'})">
-      <div class="rpph"><b class="p-${p}">${p}</b>${s.p === p ? '<span class="tag">to play</span>' : ''}<span class="rpsc">${s.score[p] || 0}<small> pts</small></span></div>
+      <div class="rpph">${artOn() ? `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">${artPieceSVG(13, 13, 26, decks[p], 0)}</svg>` : ''}<b class="p-${p}">${p}</b>${s.p === p ? '<span class="tag">to play</span>' : ''}<span class="rpsc">${s.score[p] || 0}<small> pts</small></span></div>
       <p class="small muted" style="margin:4px 0 0">${cnt[p].n} pieces on the board (${cnt[p].up} upgraded)${s.deckLeft[p] != null ? ` · ${s.deckLeft[p]} cards in deck` : ''}</p>
       <h4 style="margin:10px 0 4px">Hand</h4><div class="rpcards" data-nocard>${s.hand[p].map((c, i) => [handOrder(c), i, c]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => cardBox(x[2], p)).join('') || '<span class="small muted">empty</span>'}</div>
       ${s.pending && s.pending[p] ? `<h4 style="margin:10px 0 4px">Pending being <span class="small muted">(−2 points until summoned)</span></h4><div class="rpcards" data-nocard>${cardBox(s.pending[p], p)}</div>` : ''}
@@ -286,6 +297,7 @@ function mountReplay(el, g, steps) {
   };
   for (const c of el.querySelectorAll('.rpshow input')) c.onchange = () => { evOn[c.dataset.ev] = c.checked; store.set('tk-rpev', evOn); lanes(); };
   lanes();
+  $('#rpArt').onchange = e => { store.set('tk-art', e.target.checked ? 'art' : 'icons'); draw(); };
   $('#rpR').oninput = e => go(+e.target.value);
   $('#rpS0').onclick = () => go(i - 1); $('#rpS1').onclick = () => go(i + 1);
   $('#rpT0').onclick = () => { const t0 = steps.findIndex(x => x.turn === steps[i].turn); go(i > t0 ? t0 : steps.findIndex(x => x.turn === steps[i].turn - 1)); };

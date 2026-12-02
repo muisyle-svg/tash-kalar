@@ -1296,7 +1296,12 @@ function pageCards(tab) {
   const tabs = [...DECKS, 'Legends', 'Flares', 'Tasks']; tab = tabs.includes(tab) ? tab : 'Imperial';
   const st = creatureStats(cleanGames(std()));
   let body = '';
-  if (tab === 'Flares') {
+  const art = artOn();
+  if (tab === 'Flares' && art) {
+    body = `<p class="small muted">Each flare has an upper (heroic) effect and a lower effect. The number is how far ahead the opponent must be for it to be playable: upgraded pieces for the upper half, all pieces for the lower half.</p><div class="artgrid">${S.cards.flares.map((f, i) => `<div class="cn" data-card="Flare #${i + 1}">${artHTML('Flare #' + (i + 1))}<div class="small muted">Flare #${i + 1}</div></div>`).join('')}</div>`;
+  } else if (tab === 'Tasks' && art) {
+    body = `<div class="artgrid tasks">${S.cards.tasks.map(t => `<div>${artHTML(t.name)}<div class="small muted">${esc(t.type)}${t.advanced ? ' · advanced' : ''}</div></div>`).join('')}</div>`;
+  } else if (tab === 'Flares') {
     body = `<p class="small muted">Each flare has an upper (heroic) effect and a lower effect. The number is how far ahead the opponent must be for it to be playable: upgraded pieces for the upper half, all pieces for the lower half.</p><table><tr><th class="num">Upgraded ahead</th><th>Upper effect</th><th class="num">Pieces ahead</th><th>Lower effect</th></tr>${S.cards.flares.map(f => `<tr><td class="num">${f.heroic}</td><td>${esc(f.heroic_effect)}</td><td class="num">${f.total}</td><td>${esc(f.total_effect)}</td></tr>`).join('')}</table>`;
   } else if (tab === 'Tasks') {
     body = `<table><tr><th>Task</th><th class="num">Points</th><th>Type</th><th>Requirement</th><th>Advanced</th></tr>${S.cards.tasks.map(t => `<tr><td>${esc(t.name)}</td><td class="num">${t.value}</td><td data-nocard>${esc(t.type)}</td><td data-nocard>${esc(t.task)}</td><td>${t.advanced ? 'yes' : ''}</td></tr>`).join('')}</table>`;
@@ -1305,12 +1310,13 @@ function pageCards(tab) {
     body = `${deck.note ? `<p class="small muted">${esc(deck.note)}</p>` : ''}<p class="small muted">Pattern key: <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="ps"></i></span> where the being is summoned, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p1 ps"></i></span> summoned on one of your pieces, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p1"></i></span> your piece, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="p2"></i></span> heroic piece, <span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="my"></i></span><span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="mp"></i></span><span class="pat" style="grid-template-columns:repeat(1,18px)"><i class="mr"></i></span> squares the effect refers to, arrows = directions.</p>
     <div class="cards">${deck.cards.map(c => { const s = st[c.name]; return `<div class="card" style="--c:var(--${tab})">
       <h4><span>${esc(c.name)}</span>${c.level ? `<span class="tag">${LEVEL[c.level] || c.level}</span>` : ''}</h4>
-      ${c.image ? `<img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy">` : ''}
+      ${art && artTile(c.name) ? artHTML(c.name) : `${c.image ? `<img src="${esc(c.image)}" alt="${esc(c.name)}" loading="lazy">` : ''}
       ${patternHTML(c.pattern)}
-      <div class="eff">${c.effect ? esc(c.effect) : '<span class="muted">Effect not recorded yet.</span>'}</div>
+      <div class="eff">${c.effect ? esc(c.effect) : '<span class="muted">Effect not recorded yet.</span>'}</div>`}
       ${s ? `<div class="cstats">Summoned ${s.n}× (Alex ${s.by.Alex}, Furf ${s.by.Furf}) in ${s.g} games · summoner won ${pct(s.w, s.g)}</div>` : ''}</div>`; }).join('')}</div>`;
   }
-  $('#app').innerHTML = `<h1>Cards</h1><div class="tabs">${tabs.map(t => `<a href="#/cards/${t}" class="${t === tab ? 'on' : ''}">${t}</a>`).join('')}</div>${body}`;
+  $('#app').innerHTML = `<h1>Cards</h1><p class="small muted"><label><input type="checkbox" id="artT" ${art ? 'checked' : ''}> Show card artwork</label> (or simple icons and text; also in Settings)</p><div class="tabs">${tabs.map(t => `<a href="#/cards/${t}" class="${t === tab ? 'on' : ''}">${t}</a>`).join('')}</div>${body}`;
+  $('#artT').onchange = e => { store.set('tk-art', e.target.checked ? 'art' : 'icons'); pageCards(tab); };
 }
 
 function pageTracker() {
@@ -1505,9 +1511,12 @@ function pageSettings() {
    <p class="small">Saving writes to <code>${esc(r.owner)}/${esc(r.repo)}</code>. Create a token once at GitHub → Settings → Developer settings → <b>Fine-grained tokens</b> → Generate new token: Repository access = only <code>${esc(r.repo)}</code>, Permissions → Repository → <b>Contents: Read and write</b>. Paste it here. It's stored only in this browser.</p>
    <p><input id="tk" type="password" style="width:min(100%,420px)" placeholder="${has ? 'Token saved. Paste a new one to replace it' : 'github_pat_…'}"> <button id="tks">Save token</button> ${has ? '<button class="ghost" id="tkc">Remove</button>' : ''}</p>
    <p class="small" id="tkt"></p></div>
+  <div class="panel"><h3>Artwork</h3><p class="small">How cards, pieces and the board look on this device.</p>
+   <p><label><input type="radio" name="art" value="art" ${artOn() ? 'checked' : ''}> Game artwork</label> &nbsp; <label><input type="radio" name="art" value="icons" ${artOn() ? '' : 'checked'}> Simple icons and text</label></p></div>
   <div class="panel"><h3>Player names</h3><p class="small">BGA usernames that count as Alex and Furf: ${Object.entries(S.players).map(([k, v]) => `<code>${esc(k)}</code> → ${who(v)}`).join(', ')}. To add another BGA account, edit <code>players</code> at the top of <code>data/games.json</code> in the repo.</p></div>`;
   $('#tks').onclick = async () => { const v = $('#tk').value.trim(); if (!v) return; store.set('tk-token', v); try { await gh(''); $('#tkt').innerHTML = '<span class="ok">Token works.</span>'; } catch (e) { $('#tkt').innerHTML = `<span class="bad">${esc(e.message)}</span>`; } };
   const c = $('#tkc'); if (c) c.onclick = () => { localStorage.removeItem('tk-token'); pageSettings(); };
+  for (const r of document.querySelectorAll('input[name=art]')) r.onchange = () => { store.set('tk-art', r.value); toast(r.value === 'art' ? 'Artwork on.' : 'Simple icons on.'); };
 }
 
 /* ---------------- router ---------------- */
@@ -1545,6 +1554,10 @@ function decorateCards(root) {
   }
 }
 function cardTipHTML(c) {
+  if (artOn() && artTile(c.name)) { // the artwork carries the card's text; keep a short header
+    const tag = c.kind === 'flare' ? 'Flare' : c.kind === 'task' ? `Task · ${c.value} pt${c.value === 1 ? '' : 's'}` : c.deck === 'Legends' ? 'Legend' : LEVEL[c.level] || '';
+    return `<div class="ct-h"><b>${esc(c.name)}</b>${c.kind === 'card' && c.deck !== 'Legends' ? deckTag(c.deck) : ''}<span class="tag">${tag}</span></div>${artHTML(c.name, null, c.kind === 'task' ? 340 : 220)}`;
+  }
   if (c.kind === 'flare') return `<div class="ct-h"><b>${esc(c.name)}</b><span class="tag">Flare</span></div><p><b>Upper</b> (opponent ${c.heroic}+ upgraded pieces ahead): ${esc(c.heroic_effect)}</p><p><b>Lower</b> (opponent ${c.total}+ pieces ahead): ${esc(c.total_effect)}</p>`;
   if (c.kind === 'task') return `<div class="ct-h"><b>${esc(c.name)}</b><span class="tag">Task · ${c.value} pt${c.value === 1 ? '' : 's'}</span></div><div class="small muted">${esc(c.type)}${c.advanced ? ' · advanced' : ''}</div><p>${esc(c.task)}</p>`;
   return `<div class="ct-h" style="--c:var(--${c.deck})"><b>${esc(c.name)}</b>${c.deck === 'Legends' ? '' : deckTag(c.deck)}<span class="tag">${LEVEL[c.level] || ''}</span></div>
