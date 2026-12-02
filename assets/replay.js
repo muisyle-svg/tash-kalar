@@ -3,6 +3,20 @@
 const RP_RED = ['4,2', '5,5', '8,6', '3,8'], RP_GREEN = ['3,3', '7,3', '9,4', '1,5', '6,8'];
 const RP_ON = (c, r) => !((r === 1 || r === 9) && (c < 3 || c > 7)) && !((r === 2 || r === 8) && (c < 2 || c > 8));
 
+/* Log lines that the descriptions built from raw data replace. Other BGA lines (extra turns, conceding, stasis pick-ups, …) are kept as written. */
+const RP_DESCRIBED = new Set(['placed', 'summoned', 'moved', 'destroyed', 'upgraded', 'downgraded', 'converted', 'invoked', 'gained', 'claimed', 'played', 'copied', 'thawed', 'released', 'couldn\'t']);
+async function loadRaw(table) {
+  if (!S.raws) S.raws = {};
+  if (!(table in S.raws)) S.raws[table] = await fetch(`data/raw/${table}.json?t=${Date.now()}`).then(r => r.ok ? r.json() : null).catch(() => null);
+  return S.raws[table];
+}
+const RP_RANK = ['common', 'heroic', 'legendary'];
+/* Square names: column letter A–I left to right, row number 1–9 bottom to top (BGA's x and y). */
+const rpSq = k => { if (!k) return '?'; const [c, r] = k.split(',').map(Number); return 'ABCDEFGHI'[c - 1] + (10 - r); };
+const rpPiece = pc => !pc ? 'piece' : pc.being ? `${pc.being} (${RP_RANK[pc.rank]})` : `${RP_RANK[pc.rank]} piece`;
+/* Swap BGA usernames in a logged line for the players' names. */
+function rpNames(t) { for (const [k, v] of Object.entries(S.players || {})) t = t.split(k).join(v); return t.replace(/\((\d),(\d)\)/g, (m, x, y) => 'ABCDEFGHI'[x - 1] + y); }
+
 function buildReplay(g, raw, log) {
   const ids = raw.players, people = PEOPLE, L = new Set(S.cards.legends.map(c => c.name));
   const pidOf = v => ids[String(v)] || null;
@@ -12,55 +26,148 @@ function buildReplay(g, raw, log) {
   const lineByMove = new Map(); for (const l of log.lines) if (!l[5]) { const a = lineByMove.get(l[0]) || []; a.push(l); lineByMove.set(l[0], a); }
   const sq = a => { if (a.x == null) return null; const c = +a.x, r = 10 - +a.y; return c >= 1 && c <= 9 && r >= 1 && r <= 9 ? `${c},${r}` : null; };
   const cardName = {}, TYPEIDX = { Northern: 0, Southern: 1, Highland: 2, Sylvan: 3, Everfrost: 4, Nethervoid: 5, Etherweave: 6, Legends: 7 };
+  const cardText = n => { const c = allCards().find(x => x.name === n); return c ? c.effect || '' : ''; };
   const steps = []; let turn = 0, cur = null, turnOf = { Alex: 0, Furf: 0 };
-  const snap = (move, lines, marks) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: { ...score }, tasks: [...tasks], nextTask, gateway });
+  const descByMove = new Map();
+  /* What the actions in this turn belong to: null = the player's own actions (placement), or the summon / flare / warp / frozen effect being resolved.
+     ctx.place says whether that effect can place pieces; ctx.done is set when its card is discarded (BGA discards it as the effect finishes). */
+  let ctx = null, ctxPlayer = null, possessed = null;
+  const whose = (owner, actor, own = 'their') => !owner ? 'a' : owner === actor ? own : `${owner}'s`;
+  const via = () => { if (!ctx) return ''; ctx.used = true; return ctx.label; };
+  const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: { ...score }, tasks: [...tasks], nextTask, gateway });
   const moves = raw.moves.filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
-  for (const [mid, , , ns] of moves) {
-    const marks = [];
+  for (const [mid, time, , ns] of moves) {
+    const marks = [], desc = []; let endCtx = false, lastFlare = null;
     for (const [type, , a] of ns) {
       if (!a) continue;
       const p = pidOf(a.player_id), at = sq(a);
+      if (p && p !== ctxPlayer) { ctx = null; possessed = null; ctxPlayer = p; }
+      const killed = (owner, rank, pc) => ` and destroyed ${whose(owner, p, 'their own')} ${pc && pc.being ? rpPiece(pc) : (RP_RANK[+rank] || '') + ' piece'}`.replace('  ', ' ');
       switch (type) {
-        case 'piecePlayed': if (at) { board.set(at, { p: pidOf(a.player || a.player_id), rank: +a.rank || 0 }); marks.push(['place', at]); } break;
-        case 'cardPlayed': if (at) { board.set(at, { p, rank: +a.rank || 0, being: a.being }); marks.push(['summon', at, a.being]); } if (L.has(a.being)) score[p] = (score[p] || 0) + 1; break;
+        case 'piecePlayed': if (at) {
+          const owner = pidOf(a.player || a.player_id), rank = +a.rank || 0;
+          const eff = ctx && ((ctx.place && !ctx.done) || owner !== p); // a piece of the other colour is never a placement action
+          desc.push([p, `placed ${owner === p ? 'a' : owner + "'s"} ${RP_RANK[rank]} piece on ${rpSq(at)}`, eff ? via() : 'placement action']);
+          board.set(at, { p: owner, rank }); marks.push(['place', at]);
+        } break;
+        case 'cardPlayed': {
+          const before = at && board.get(at);
+          const legend = L.has(a.being) || a.deck_id === '7';
+          let t = `summoned ${legend ? 'the legend ' : ''}${a.being} on ${rpSq(at)}`;
+          if (a.color_destroyed || (before && before.p)) t += killed(pidOf(a.color_destroyed) || (before && before.p), before ? before.rank : a.rank_destroyed, before);
+          if (possessed) { t += ` using ${possessed}'s pieces`; possessed = null; }
+          desc.push([p, t, '']);
+          if (at) { board.set(at, { p, rank: +a.rank || 0, being: a.being }); marks.push(['summon', at, a.being]); }
+          if (L.has(a.being)) score[p] = (score[p] || 0) + 1;
+          const txt = a.text || cardText(a.being);
+          ctx = { kind: 'summon', name: a.being, label: `${a.being}'s effect`, place: /\bplace/i.test(txt), card: a.deck_id != null ? `${a.deck_id}_${a.card_id}` : null };
+          break;
+        }
+        case 'possessedSummoning': possessed = people.find(q => q !== p); break;
         case 'pieceMoved': {
           const from = sq({ x: a.from_x, y: a.from_y }); if (!from || !at) break;
-          const pc = board.get(from); board.delete(from);
-          if (a.swap && board.has(at)) board.set(from, board.get(at));
+          const pc = board.get(from), there = board.get(at);
+          let t;
+          if (a.swap && there) t = `swapped ${whose(pc && pc.p, p)} ${rpPiece(pc)} on ${rpSq(from)} with ${whose(there.p, p)} ${rpPiece(there)} on ${rpSq(at)}`;
+          else {
+            t = `moved ${whose(pc && pc.p, p)} ${rpPiece(pc)} from ${rpSq(from)} to ${rpSq(at)}`;
+            if (a.color_destroyed) t += killed(pidOf(a.color_destroyed) || (there && there.p), there ? there.rank : a.rank_destroyed, there);
+          }
+          desc.push([p, t.replace(/\s+/g, ' '), via()]);
+          board.delete(from);
+          if (a.swap && there) board.set(from, there);
           if (pc) board.set(at, pc); marks.push(['move', from, at]); break;
         }
-        case 'pieceDestroyed': if (at) { board.delete(at); marks.push(['kill', at]); } break;
-        case 'pieceUpgraded': case 'pieceDowngraded': if (at && board.has(at)) { board.get(at).rank = +a.rank; marks.push([type === 'pieceUpgraded' ? 'up' : 'down', at]); } break;
-        case 'pieceConverted': if (at) { const old = board.get(at) || {}; board.set(at, { p, rank: +a.newrank || 0, being: old.being }); marks.push(['convert', at]); } break;
+        case 'pieceDestroyed': if (at) {
+          const pc = board.get(at), owner = pidOf(a.color_destroyed) || (pc && pc.p), rank = pc ? pc.rank : +a.rank_destroyed || 0;
+          desc.push([p, `destroyed ${whose(owner, p, 'their own')} ${pc ? rpPiece(pc) : RP_RANK[rank] + ' piece'} on ${rpSq(at)}`, via()]);
+          board.delete(at); marks.push(['kill', at]);
+        } break;
+        case 'pieceUpgraded': case 'pieceDowngraded': if (at) {
+          const pc = board.get(at), up = type === 'pieceUpgraded';
+          desc.push([p, `${up ? 'upgraded' : 'downgraded'} ${whose(pc ? pc.p : pidOf(a.id), p)} ${rpPiece(pc)} on ${rpSq(at)} to ${RP_RANK[+a.rank]}`, via()]);
+          if (pc) { pc.rank = +a.rank; marks.push([up ? 'up' : 'down', at]); }
+        } break;
+        case 'pieceConverted': if (at) {
+          const old = board.get(at) || {};
+          desc.push([p, `converted ${whose(old.p || pidOf(a.color_destroyed), p)} ${old.p ? rpPiece(old) : 'piece'} on ${rpSq(at)} into their own ${RP_RANK[+a.newrank || 0]} piece`, via()]);
+          board.set(at, { p, rank: +a.newrank || 0, being: old.being }); marks.push(['convert', at]);
+        } break;
+        case 'pieceCaptured': if (at) {
+          const pc = board.get(at);
+          desc.push([p, `put ${whose(pc && pc.p, p)} ${pc ? rpPiece(pc) : (a.rank_name || '') + ' piece'} on ${rpSq(at)} into stasis`, via()]);
+          board.delete(at); marks.push(['kill', at]);
+        } break;
+        case 'pieceFreed': if (at) {
+          const owner = pidOf(a.player_freed) || p;
+          let t = `released ${whose(owner, p)} ${a.rank_name || RP_RANK[+a.rank_freed] || ''} piece from stasis onto ${rpSq(at)}`;
+          if (a.color_destroyed) { const there = board.get(at); t += killed(pidOf(a.color_destroyed), there ? there.rank : a.rank_destroyed); }
+          desc.push([p, t, via()]);
+          board.set(at, { p: owner, rank: +a.rank_freed || 0 }); marks.push(['place', at]);
+        } break;
+        case 'piecePicked': if (at) { board.delete(at); marks.push(['move', at]); } break;
+        case 'flarePlayed': {
+          const n = +a.flarenum + 1, part = /upper/.test(a.parts || '') ? 'upper' : /lower/.test(a.parts || '') ? 'lower' : 'both';
+          const txt = part === 'upper' ? a.upgraded : part === 'lower' ? a.pieces : [a.upgraded, a.pieces].filter(Boolean).join(' Then: ');
+          desc.push([p, `played Flare #${n} (${part === 'both' ? 'both effects' : part + ' effect'}): ${txt || ''}`, '']);
+          ctx = { kind: 'flare', label: `Flare #${n}`, place: /\bplace/i.test(txt || ''), card: `flare_${a.flarenum}` };
+          break;
+        }
+        case 'warpPlayed':
+          desc.push([p, `${a.copy ? 'copied' : 'played'} ${a.being}'s warp effect: ${a.warptext || ''}`, a.copy && ctx ? ctx.label : '']);
+          ctx = { kind: 'warp', label: `${a.being}'s warp`, place: /\bplace/i.test(a.warptext || ''), parent: ctx && ctx.kind === 'summon' ? ctx : null };
+          break;
+        case 'frozenPlayed':
+          desc.push([p, `thawed ${a.being}'s frozen effect: ${a.frozentext || ''}`, '']);
+          ctx = { kind: 'frozen', label: `${a.being}'s frozen effect`, place: /\bplace/i.test(a.frozentext || '') };
+          break;
+        case 'flareDiscarded': desc.push([p, `discarded ${lastFlare || 'a flare'} without using it`, via()]); break;
+        case 'actionGained': desc.push([p, 'gained an action', via()]); break;
+        case 'effectSkipped': if (ctx) desc.push([p, ctx.used ? `skipped the rest of ${ctx.label}` : `skipped ${ctx.label} (or couldn't use it)`, '']); break;
         case 'gatewayChanged': gateway = at; break;
         case 'retrieveCards': for (const c of a.retrieve || []) { const pl = pidOf(c.location_arg); if (!pl) continue; if (TYPEIDX[c.type] != null) cardName[`${TYPEIDX[c.type]}_${c.type_arg}`] = c.name; hand[pl].push(c.type === 'Flare' ? `Flare #${+c.type_arg + 1}` : c.name); } break;
         case 'discardCard': {
-          if (String(a.card_id || '').startsWith('flare_')) { const n = `Flare #${+String(a.card_id).slice(6) + 1}`; for (const q of people) { const i = hand[q].indexOf(n); if (i >= 0) { hand[q].splice(i, 1); break; } } break; }
+          if (ctx && (a.card_id === ctx.card || (a.card && ctx.name && a.card.name === ctx.name) || (ctx.parent && a.card && a.card.name === ctx.parent.name))) endCtx = true;
+          if (String(a.card_id || '').startsWith('flare_')) { const n = lastFlare = `Flare #${+String(a.card_id).slice(6) + 1}`; for (const q of people) { const i = hand[q].indexOf(n); if (i >= 0) { hand[q].splice(i, 1); break; } } break; }
           const nm = a.card ? a.card.name : cardName[a.card_id]; const pl = a.card ? pidOf(a.card.location_arg) : cur;
           if (nm && pl) { const i = hand[pl].indexOf(nm); if (i >= 0) hand[pl].splice(i, 1); } break;
         }
+        case 'discardFrozen': if (ctx && ctx.kind === 'frozen') endCtx = true; break;
         case 'piecesDiff': for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) deckLeft[pidOf(m[1])] = +v; } break;
         case 'retrieveTasks': if (a.current) tasks = Object.values(a.current).map(t => t.name).filter(Boolean); if (a.next && a.next.name) nextTask = a.next.name; break;
-        case 'taskClaimed': tasks = tasks.filter(t => t !== a.task_name); if (nextTask) tasks.push(nextTask); nextTask = a.new_task && a.new_task.name || null; if (p) score[p] = (score[p] || 0) + (+a.points || 0); break;
+        case 'taskClaimed': desc.push([p, `claimed the task ${a.task_name} (${a.points} point${+a.points === 1 ? '' : 's'})`, '']); tasks = tasks.filter(t => t !== a.task_name); if (nextTask) tasks.push(nextTask); nextTask = a.new_task && a.new_task.name || null; if (p) score[p] = (score[p] || 0) + (+a.points || 0); break;
         case 'updateScore': if (p) score[p] = (score[p] || 0) + (+a.diff || 0); break;
         case 'legendSummoned': if (p) score[p] = (score[p] || 0) + 1; break;
       }
     }
-    const lines = lineByMove.get(mid);
-    if (lines) {
+    // An effect ends once its card is discarded; from then on placements are the player's own actions again.
+    if (endCtx && ctx) { if (ctx.parent) ctx = ctx.parent; ctx.done = true; }
+    const lines = lineByMove.get(mid) || [];
+    // Keep the BGA lines the descriptions don't cover (extra turns, conceding, card exchanges, …).
+    const items = desc.filter((d, i) => !i || d[1] !== desc[i - 1][1] || d[2] !== desc[i - 1][2]).map(([p, t, how]) => ({ p, text: `${p} ${t}`, how }));
+    const stasis = desc.some(d => /stasis/.test(d[1])), flareGone = desc.some(d => /discarded Flare/.test(d[1]));
+    for (const l of lines) if (!RP_DESCRIBED.has(l[3]) && !(stasis && /stasis/.test(l[6])) && !(flareGone && /discarded a flare/.test(l[6])) || !desc.length) items.push({ p: PEOPLE.includes(l[2]) ? l[2] : null, text: rpNames(l[6]), how: '' });
+    if (items.length) descByMove.set(mid, { time: lines.length ? lines[0][1] : null, items });
+    if (lines.length) {
       for (const l of lines) { const pl = l[2]; if (people.includes(pl) && l[3] !== 'chose_deck' && (pl !== cur || (l[3] === 'takes' && /extra turn/.test(l[6])))) { cur = pl; turn++; turnOf[pl]++; } }
-      snap(mid, lines, marks);
-    } else if (marks.length && steps.length) { // board change with no text: fold into the previous step
-      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.marks.push(...marks);
+      snap(mid, lines, marks, items);
+    } else if ((marks.length || items.length) && steps.length) { // board change with no text: fold into the previous step
+      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.marks.push(...marks); s.desc = s.desc.concat(items);
     }
   }
+  steps.descByMove = descByMove;
   return steps;
 }
+
+/* One log entry: the action, then what it was part of (a placement action, a card's effect, a flare…). */
+function rpItemHTML(it) { return `${esc(it.text)}${it.how ? ` <span class="how">· ${esc(it.how)}</span>` : ''}`; }
 
 function replayBoardSVG(st, size = 468) {
   const cell = size / 9, R = new Set(RP_RED), Gr = new Set(RP_GREEN);
   const mk = new Map(); for (const m of st.marks) for (const k of m.slice(1, m[0] === 'move' ? 3 : 2)) mk.set(k, m[0]);
-  let out = `<svg viewBox="0 0 ${size} ${size}" class="rpboard" role="img" aria-label="Board">`;
+  let out = `<svg viewBox="-16 0 ${size + 16} ${size + 18}" class="rpboard" role="img" aria-label="Board">`;
+  // Square names used in the log: letters A–I along the bottom, numbers 1–9 up the side.
+  for (let i = 1; i <= 9; i++) out += `<text x="${(i - .5) * cell}" y="${size + 13}" text-anchor="middle" font-size="11" fill="var(--muted)">${'ABCDEFGHI'[i - 1]}</text><text x="-8" y="${(9 - i + .5) * cell + 4}" text-anchor="middle" font-size="11" fill="var(--muted)">${i}</text>`;
   for (let r = 1; r <= 9; r++) for (let c = 1; c <= 9; c++) {
     if (!RP_ON(c, r)) continue;
     const k = `${c},${r}`, x = (c - 1) * cell, y = (r - 1) * cell;
@@ -86,7 +193,7 @@ async function pageReplay(n) {
   const g = S.games.find(x => x.n === +n);
   if (!g || !g.table) { $('#app').innerHTML = '<p>Game not found.</p>'; return; }
   $('#app').innerHTML = `<p><a href="#/game/${g.n}">← Game ${g.n}</a></p><p class="muted">Loading replay…</p>`;
-  const [raw, log] = await Promise.all([fetch(`data/raw/${g.table}.json?t=${Date.now()}`).then(r => r.ok ? r.json() : null).catch(() => null), loadLog(g.table)]);
+  const [raw, log] = await Promise.all([loadRaw(g.table), loadLog(g.table)]);
   if (!raw || !log) { $('#app').innerHTML = `<p><a href="#/game/${g.n}">← Game ${g.n}</a></p><p class="muted">No replay for this game yet: it needs to be imported again with the current import tool (Import page → "their table numbers").</p>`; return; }
   const steps = buildReplay(g, raw, log); if (!steps.length) { $('#app').innerHTML = '<p class="muted">Nothing to replay.</p>'; return; }
   const turnStarts = steps.map((s, i) => i === 0 || s.turn !== steps[i - 1].turn ? i : -1).filter(i => i >= 0);
@@ -96,7 +203,7 @@ async function pageReplay(n) {
     <div class="rpctl panel"><div class="rpbtns"><button class="ghost" id="rpT0" title="previous turn (Shift+←)">⏮</button><button class="ghost" id="rpS0" title="previous action (←)">◀</button><button id="rpPlay" title="play / pause (space)">▶</button><button class="ghost" id="rpS1" title="next action (→)">▶</button><button class="ghost" id="rpT1" title="next turn (Shift+→)">⏭</button></div>
       <div class="rpslider"><input type="range" id="rpR" min="0" max="${steps.length - 1}" value="${i}"><div class="rpticks">${turnStarts.map(t => `<i style="left:${100 * t / Math.max(1, steps.length - 1)}%"></i>`).join('')}</div></div><span id="rpPos" class="small muted"></span></div>
     <div class="rpgrid"><div class="panel rpbd" id="rpBoard"></div><div id="rpSide"></div></div>
-    <p class="small muted">Rebuilt from BGA's full data for this game, without undone tries. Blue = Alex, orange = Furf; a white ring marks a heroic piece, gold with an L a legend. Outlined squares changed in this action (red = something was destroyed); the purple dashed square is the Nethervoid Gateway. Hover a summoned piece or any card name to see the card. Keys: ← → step, Shift+← → turn, space play.</p>`;
+    <p class="small muted">Rebuilt from BGA's full data for this game, without undone tries. Blue = Alex, orange = Furf; a white ring marks a heroic piece, gold with an L a legend. Outlined squares changed in this action (red = something was destroyed); the purple dashed square is the Nethervoid Gateway. Squares are named by column letter and row number, as in the log. Hover a summoned piece or any card name to see the card. Keys: ← → step, Shift+← → turn, space play.</p>`;
   const draw = () => {
     const s = steps[i]; sessionStorage.setItem('rp-' + g.n, i);
     $('#rpR').value = i; $('#rpPos').textContent = `Turn ${s.turn} · action ${i + 1} of ${steps.length}`;
@@ -105,7 +212,7 @@ async function pageReplay(n) {
     const handHTML = p => `<div class="rphand"><b class="p-${p}">${p}</b> <span class="small muted">${s.deckLeft[p] != null ? s.deckLeft[p] + ' in deck' : ''}</span><div>${s.hand[p].map(c => /^Flare/.test(c) ? `<span class="tag">${esc(c)}</span>` : `<span class="tag ${S.cards.legends.some(l => l.name === c) ? 'leg' : ''}">${cardSpan(c)}</span>`).join(' ') || '<span class="small muted">empty</span>'}</div></div>`;
     $('#rpSide').innerHTML = `<div class="panel"><div class="rpscore">${PEOPLE.map(p => `<div><span class="p-${p}">${p}</span><b>${s.score[p] || 0}</b></div>`).join('')}</div>
       <p class="small" style="margin:6px 0 0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p></div>
-      <div class="panel"><h4 style="margin:0 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.lines.map(l => `<li class="${x === s ? 'on' : ''}">${esc(l[6])}</li>`).join('')).join('')}</ol></div>
+      <div class="panel"><h4 style="margin:0 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.desc.map(it => `<li class="${x === s ? 'on' : ''}">${rpItemHTML(it)}</li>`).join('')).join('')}</ol></div>
       <div class="panel"><h4 style="margin:0 0 6px">Tasks on offer</h4>${s.tasks.map(t => `<span class="tag">${cardSpan(t)}</span>`).join(' ')}${s.nextTask ? `<div class="small muted" style="margin-top:4px">Next: ${cardSpan(s.nextTask)}</div>` : ''}</div>
       <div class="panel"><h4 style="margin:0 0 6px">Hands</h4>${PEOPLE.map(handHTML).join('')}</div>`;
     const on = document.querySelector('.rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }

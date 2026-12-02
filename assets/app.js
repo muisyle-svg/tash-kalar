@@ -1257,10 +1257,21 @@ async function pageGame(n) {
   $('#app').innerHTML = head + '<p class="muted">Loading log…</p>';
   const log = await loadLog(g.table);
   if (!log) { $('#app').innerHTML = head + '<p class="muted">No log saved for this game.</p>'; return; }
+  const raw = g.exact ? await loadRaw(g.table) : null;
+  let desc = null; if (raw) try { desc = buildReplay(g, raw, log).descByMove; } catch (e) { console.error(e); }
   const lines = log.lines.filter(l => showUndone || !l[5]);
   let html = '', cur = null, buf = '';
   const flush = () => { if (buf) html += `<div class="turn" style="--c:var(--${cur === 'Alex' ? 'alex' : cur === 'Furf' ? 'furf' : 'line'})">${buf}</div>`; buf = ''; };
-  for (const l of lines) { const p = l[2] || null; if (p !== cur) { flush(); cur = p; } buf += `<div class="ln ${l[5] ? 'undone' : ''}"><span class="t">${esc((l[1] || '').slice(11, 16))} #${l[0] ?? ''}</span><span>${esc(l[6])}</span></div>`; }
+  const row = (p, time, mv, body, undone) => { if (p !== cur) { flush(); cur = p; } buf += `<div class="ln ${undone ? 'undone' : ''}"><span class="t">${esc((time || '').slice(11, 16))} #${mv ?? ''}</span><span>${body}</span></div>`; };
+  const done = new Set(), seq = [...lines];
+  if (desc) { const logged = new Set(log.lines.map(l => l[0])); for (const [mv] of desc) if (!logged.has(mv)) seq.push([mv, null, null]); seq.sort((a, b) => a[0] - b[0]); }
+  let lastTime = null;
+  for (const l of seq) {
+    if (l[1]) lastTime = l[1]; else l[1] = lastTime;
+    const d = desc && !l[5] && desc.get(l[0]);
+    if (d) { if (done.has(l[0])) continue; done.add(l[0]); for (const it of d.items) row(it.p || l[2] || null, l[1], l[0], rpItemHTML(it), false); continue; }
+    row(l[2] || null, l[1], l[0], esc(desc ? rpNames(l[6]) : l[6]), l[5]);
+  }
   flush();
   const nUndone = log.lines.filter(l => l[5]).length;
   $('#app').innerHTML = head + `<div class="controls"><h2 style="margin:0;flex:1">Log</h2>

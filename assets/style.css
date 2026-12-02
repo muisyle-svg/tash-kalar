@@ -65,6 +65,7 @@ form .row{display:grid;grid-template-columns:160px 1fr;gap:8px;align-items:cente
 .log{font-size:13.5px}
 .log .turn{border-left:3px solid var(--c,#ccc);padding:2px 10px;margin:6px 0;background:var(--panel);border-radius:0 6px 6px 0}
 .log .ln{display:flex;gap:10px} .log .ln .t{color:var(--muted);font-variant-numeric:tabular-nums;min-width:64px}
+.log .ln .how,.rplog .how{color:var(--muted);font-weight:400;font-size:.92em}
 .log .ln.undone{color:#a8a8a8;text-decoration:line-through}
 .trk{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
 .tc{border:1px solid var(--line);border-left:5px solid var(--c,#999);background:#fff;border-radius:8px;padding:8px 10px;cursor:pointer;user-select:none}
