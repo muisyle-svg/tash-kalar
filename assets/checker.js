@@ -7,7 +7,7 @@ const CK_LIMITS = [['Quick', 500000], ['Normal', 2000000], ['Thorough', 8000000]
 const ckName = k => { const [x, y] = k.split(',').map(Number); return 'ABCDEFGHI'[x - 1] + (10 - y); };
 const ckKeyOf = name => { const m = /^\s*([A-Ia-i])\s*([1-9])\s*$/.exec(name || ''); if (!m) return null; const k = `${'ABCDEFGHI'.indexOf(m[1].toUpperCase()) + 1},${10 - +m[2]}`; return RP_ON(...k.split(',').map(Number)) ? k : null; };
 const CK_BRUSHES = [[1, 'Your common'], [2, 'Your heroic'], [3, 'Your legendary'], [-1, 'Opponent common'], [-2, 'Opponent heroic'], [-3, 'Opponent legendary'], [0, 'Empty'], ['gw', 'Your Gateway']];
-function ckDefault() { return { board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
+function ckDefault() { return { loadedSig: '', board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
 let CK = null, ckWorker = null;
 
 async function pageChecker(arg, arg2) {
@@ -26,17 +26,19 @@ function ckPos() {
     offer: CK.offer.filter(Boolean), myPoints: +CK.myPoints || 0, oppPoints: +CK.oppPoints || 0, oppPending: !!CK.oppPending, deck: CK.deck === '' || CK.deck == null ? null : +CK.deck };
 }
 
-function ckBoardSVG() {
+function ckBoardSVG(bd = CK.board, mk = null) {
+  const edit = !mk;
   const size = 432, cell = size / 9, R = new Set(RP_RED), G = new Set(RP_GREEN);
   let out = `<svg viewBox="-16 0 ${size + 16} ${size + 18}" class="rpboard ckboard" role="img" aria-label="Board editor">`;
   for (let i = 1; i <= 9; i++) out += `<text x="${(i - .5) * cell}" y="${size + 13}" text-anchor="middle" font-size="11" fill="var(--muted)">${'ABCDEFGHI'[i - 1]}</text><text x="-8" y="${(9 - i + .5) * cell + 4}" text-anchor="middle" font-size="11" fill="var(--muted)">${i}</text>`;
   for (let r = 1; r <= 9; r++) for (let c = 1; c <= 9; c++) {
     if (!RP_ON(c, r)) continue;
-    const k = `${c},${r}`, x = (c - 1) * cell, y = (r - 1) * cell, v = CK.board[k] || 0;
+    const k = `${c},${r}`, x = (c - 1) * cell, y = (r - 1) * cell, v = bd[k] || 0;
     const fill = R.has(k) ? '#e3a596' : G.has(k) ? '#b9d6a3' : ((c + r) % 2 ? '#efe3cf' : '#e8dac2');
-    out += `<g data-k="${k}" style="cursor:pointer"><title>${ckName(k)}</title><rect x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="4" fill="${fill}"/>`;
-    if (CK.summonSq === k) out += `<rect x="${x + 2}" y="${y + 2}" width="${cell - 4}" height="${cell - 4}" rx="4" fill="none" stroke="#1f2328" stroke-width="2.5" stroke-dasharray="5 3"/>`;
-    if (CK.gateway === k) out += `<rect x="${x + 3}" y="${y + 3}" width="${cell - 6}" height="${cell - 6}" rx="4" fill="none" stroke="#6b3fa0" stroke-width="3" stroke-dasharray="4 3"/>`;
+    out += `<g ${edit ? `data-k="${k}" style="cursor:pointer"` : ''}><title>${ckName(k)}</title><rect x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="4" fill="${fill}"/>`;
+    if (mk && mk[k]) out += `<rect x="${x + 2}" y="${y + 2}" width="${cell - 4}" height="${cell - 4}" rx="4" fill="none" stroke="${mk[k] === 'kill' ? '#b23a3a' : '#1f2328'}" stroke-width="2.5"/>`;
+    if (edit && CK.summonSq === k) out += `<rect x="${x + 2}" y="${y + 2}" width="${cell - 4}" height="${cell - 4}" rx="4" fill="none" stroke="#1f2328" stroke-width="2.5" stroke-dasharray="5 3"/>`;
+    if (edit && CK.gateway === k) out += `<rect x="${x + 3}" y="${y + 3}" width="${cell - 6}" height="${cell - 6}" rx="4" fill="none" stroke="#6b3fa0" stroke-width="3" stroke-dasharray="4 3"/>`;
     if (v) {
       const cx = x + cell / 2, cy = y + cell / 2, rad = cell * .34, col = v > 0 ? 'var(--alex)' : 'var(--furf)', rank = Math.abs(v);
       if (rank === 3) out += `<circle cx="${cx}" cy="${cy}" r="${rad + 5}" fill="#d9a520" stroke="#fff" stroke-width="2"/>`;
@@ -55,16 +57,18 @@ const ckPiece = v => `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidde
 const CK_SKINS = ['Northern', 'Southern', 'Highland', 'Sylvan', 'Everfrost', 'Nethervoid', 'Etherweave'];
 const ckMySkin = () => CK.school === 'Imperial' ? (CK.mySkin === 'Southern' ? 'Southern' : 'Northern') : CK.school;
 const ckOppSkin = () => CK.oppSkin && CK.oppSkin !== ckMySkin() ? CK.oppSkin : CK_SKINS.find(k => k !== ckMySkin() && k !== 'Southern');
-function ckBoardArtSVG() {
+function ckBoardArtSVG(bd = CK.board, mk = null) {
+  const edit = !mk;
   const size = 432, cell = size / 9, k0 = cell / 47.6;
   let out = `<svg viewBox="-42 -24 ${size + 66} ${size + 66}" class="rpboard art ckboard" role="img" aria-label="Board editor"><image href="img/board_hf.jpg" x="${-18 * k0}" y="${-18 * k0}" width="${466 * k0}" height="${466 * k0}"/>`;
   for (let i = 1; i <= 9; i++) out += `<text x="${(i - .5) * cell}" y="${size + 36}" text-anchor="middle" font-size="11">${'ABCDEFGHI'[i - 1]}</text><text x="-30" y="${(9 - i + .5) * cell + 4}" text-anchor="middle" font-size="11">${i}</text>`;
   for (let r = 1; r <= 9; r++) for (let c = 1; c <= 9; c++) {
     if (!RP_ON(c, r)) continue;
-    const k = `${c},${r}`, x = (c - 1) * cell, y = (r - 1) * cell, v = CK.board[k] || 0;
-    out += `<g data-k="${k}" style="cursor:pointer"><title>${ckName(k)}</title><rect class="hot" x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="4"/>`;
-    if (CK.summonSq === k) out += `<rect x="${x + 2}" y="${y + 2}" width="${cell - 4}" height="${cell - 4}" rx="4" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="5 3"/>`;
-    if (CK.gateway === k) out += `<rect x="${x + 3}" y="${y + 3}" width="${cell - 6}" height="${cell - 6}" rx="4" fill="none" stroke="#c9a2ff" stroke-width="3" stroke-dasharray="4 3"/>`;
+    const k = `${c},${r}`, x = (c - 1) * cell, y = (r - 1) * cell, v = bd[k] || 0;
+    out += `<g ${edit ? `data-k="${k}" style="cursor:pointer"` : ''}><title>${ckName(k)}</title><rect class="hot" x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="4"/>`;
+    if (mk && mk[k]) out += `<rect x="${x + 2}" y="${y + 2}" width="${cell - 4}" height="${cell - 4}" rx="4" fill="none" stroke="${mk[k] === 'kill' ? '#ff6b5a' : '#fff'}" stroke-width="3"/>`;
+    if (edit && CK.summonSq === k) out += `<rect x="${x + 2}" y="${y + 2}" width="${cell - 4}" height="${cell - 4}" rx="4" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="5 3"/>`;
+    if (edit && CK.gateway === k) out += `<rect x="${x + 3}" y="${y + 3}" width="${cell - 6}" height="${cell - 6}" rx="4" fill="none" stroke="#c9a2ff" stroke-width="3" stroke-dasharray="4 3"/>`;
     if (v) out += artPieceSVG(x + cell / 2, y + cell / 2, cell * .86, v > 0 ? ckMySkin() : ckOppSkin(), Math.abs(v) - 1);
     out += '</g>';
   }
@@ -255,7 +259,66 @@ async function ckLoadGame(n, t) {
     actions: firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2, first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o),
     deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', from: `game ${n}, turn ${t} (${p} to play)`,
     mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '' });
-  ckSave(); return true;
+  CK.loadedSig = ckSig(); ckSave(); return true;
+}
+
+// The position as the solver sees it, for telling whether a loaded game position is still unchanged.
+const ckSig = () => JSON.stringify(ckPos());
+const ckPristine = () => !!CK.loadedSig && CK.loadedSig === ckSig();
+
+/* The winning line, shown only for positions loaded from a game and not changed since. */
+const CK_RANK = ['', 'common', 'heroic', 'legendary'];
+const ckSqOf = i => `${i % 9 + 1},${Math.floor(i / 9) + 1}`;
+const ckWho = v => v > 0 ? 'your' : "the opponent's";
+const ckPc = v => `${ckWho(v)} ${CK_RANK[Math.abs(v)]} piece`;
+// What changed on the board between two states, in words, plus squares to outline.
+function ckDiff(a, b, sumSq) {
+  const out = [], mk = {}, gone = [], added = [], used = new Set();
+  for (let i = 0; i < 81; i++) if (a[i] !== b[i]) { if (a[i] && (!b[i] || Math.sign(b[i]) !== Math.sign(a[i]))) gone.push(i); if (b[i] && Math.sign(b[i]) !== Math.sign(a[i] || 0)) added.push(i); }
+  const nm = i => ckName(ckSqOf(i));
+  // Swaps, then moves (a piece leaves one square and the same piece arrives on another).
+  for (const i of gone) for (const j of gone) if (i < j && !used.has(i) && !used.has(j) && a[i] === b[j] && a[j] === b[i]) { used.add(i); used.add(j); out.push(`${ckPc(a[i])} on ${nm(i)} swaps places with ${ckPc(a[j])} on ${nm(j)}`); mk[ckSqOf(i)] = mk[ckSqOf(j)] = 'move'; }
+  for (const i of gone) { if (used.has(i) || b[i]) continue; const j = added.find(j => !used.has(j) && b[j] === a[i] && j !== sumSq); if (j == null) continue; used.add(i); used.add(j); out.push(`move ${ckPc(a[i])} from ${nm(i)} to ${nm(j)}${a[j] ? `, destroying ${ckPc(a[j])}` : ''}`); mk[ckSqOf(i)] = 'move'; mk[ckSqOf(j)] = a[j] ? 'kill' : 'move'; }
+  for (let i = 0; i < 81; i++) {
+    if (a[i] === b[i] || used.has(i)) continue; const k = ckSqOf(i);
+    if (i === sumSq) { mk[k] = a[i] ? 'kill' : 'move'; if (a[i]) out.push(`(destroying ${ckPc(a[i])} on ${nm(i)})`); continue; }
+    if (!a[i]) { out.push(`place ${ckPc(b[i])} on ${nm(i)}`); mk[k] = 'move'; }
+    else if (!b[i]) { out.push(`destroy ${ckPc(a[i])} on ${nm(i)}`); mk[k] = 'kill'; }
+    else if (Math.sign(a[i]) !== Math.sign(b[i])) { out.push(`${ckPc(a[i])} on ${nm(i)} becomes ${ckPc(b[i])}`); mk[k] = 'kill'; }
+    else { out.push(`${Math.abs(b[i]) > Math.abs(a[i]) ? 'upgrade' : 'downgrade'} ${ckPc(a[i])} on ${nm(i)} to ${CK_RANK[Math.abs(b[i])]}`); mk[k] = 'move'; }
+  }
+  return { out, mk };
+}
+function ckLabel(lab) {
+  const [k, x, y, z] = lab;
+  if (k === 'summon') return `Summon ${x} on ${ckName(ckSqOf(y))}`;
+  if (k === 'place') return `Place a common piece on ${ckName(ckSqOf(x))} (action)`;
+  if (k === 'flare') return `Play Flare #${x + 1} (${y && z ? 'both halves' : y ? 'upper half' : 'lower half'})`;
+  if (k === 'thaw') return `Thaw ${x}'s frozen effect`;
+  if (k === 'warp') return `Play ${x}'s warp effect (${x} becomes your pending being)`;
+  if (k === 'discard') return `Discard action: discard ${x}`;
+  return k;
+}
+function ckSolutionHTML(tr, goal) {
+  const st = tr.steps, groups = [];
+  let cur = { head: 'Start of the turn', lines: [], b: st[0].b, mk: {} };
+  for (let n = 1; n < st.length; n++) {
+    const a = st[n - 1], b = st[n];
+    if (b.lab) { groups.push(cur); cur = { head: ckLabel(b.lab), lines: [], b: b.b, mk: {} }; }
+    const d = ckDiff(a.b, b.b, b.lab && b.lab[0] === 'summon' ? b.lab[2] : -1);
+    if (b.lab && b.lab[0] === 'summon') d.mk[ckSqOf(b.lab[2])] = d.mk[ckSqOf(b.lab[2])] || 'move';
+    const card = !b.lab && a.eff.length ? a.eff[a.eff.length - 1].slice(1) : null;
+    for (const l of d.out) cur.lines.push(l.charAt(0).toUpperCase() + l.slice(1) + (card && !l.startsWith('(') ? ` (${card})` : ''));
+    if (b.act > a.act && !b.lab) cur.lines.push(`Gain ${b.act - a.act === 1 ? 'an action' : b.act - a.act + ' actions'}${card ? ` (${card})` : ''}`);
+    Object.assign(cur.mk, d.mk); cur.b = b.b;
+  }
+  groups.push(cur);
+  const bd = arr => { const o = {}; arr.forEach((v, i) => { if (v) o[ckSqOf(i)] = v; }); return o; };
+  const board = g => CK.art ? ckBoardArtSVG(bd(g.b), g.mk) : ckBoardSVG(bd(g.b), g.mk);
+  const last = st[st.length - 1];
+  const end = [tr.task && (goal.task || goal.endgame || goal.lead || goal.points != null) ? `Claim ${tr.task}` : '', `${last.act} action${last.act === 1 ? '' : 's'} left over`].filter(Boolean);
+  return `<ol class="cksol">${groups.slice(1).map(g => `<li><div><b>${esc(g.head)}</b>${g.lines.length ? `<ul>${g.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</div><div class="cksolb">${board(g)}</div></li>`).join('')}
+    <li class="end"><div><b>End of the turn</b><ul>${end.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div></li></ol>`;
 }
 
 function ckRun() {
@@ -276,7 +339,9 @@ function ckRun() {
   if (ckWorker) ckWorker.terminate();
   const v = (([...document.scripts].map(s => s.src).find(s => /app\.js\?v=/.test(s)) || '').match(/v=(\d+)/) || [])[1] || Date.now();
   ckWorker = new Worker('assets/solver.js?v=' + v);
-  $('#ckOut').innerHTML = `<ul class="ckres">${goals.map((g, i) => `<li id="ckR${i}"><span>${esc(g.label)}</span><span class="run muted">${i ? 'waiting' : 'checking…'}</span></li>`).join('')}</ul>`;
+  const trace = ckPristine();
+  $('#ckOut').innerHTML = `<ul class="ckres">${goals.map((g, i) => `<li id="ckR${i}"><div class="ckrow"><span>${esc(g.label)}</span><span class="run muted">${i ? 'waiting' : 'checking…'}</span></div></li>`).join('')}</ul>
+    <p class="small muted">${trace ? 'This position is unchanged from the game it was loaded from, so the way to do it can be shown.' : 'The way to do it is only shown for positions loaded from a game and not changed since.'}</p>`;
   $('#ckGo').disabled = true; $('#ckStop').hidden = false;
   const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1e3) + 'k';
   ckWorker.onmessage = e => {
@@ -287,8 +352,9 @@ function ckRun() {
     if (m.progress) { r.textContent = `checking… ${fmt(m.progress)} positions`; return; }
     r.className = 'run'; li.className = m.ok === true ? 'yes' : m.ok === false ? 'no' : 'unk';
     r.innerHTML = m.ok === true ? '<b>Possible</b>' : m.ok === false ? `<b>Not possible</b> <span class="small muted">(all ${fmt(m.nodes)} positions tried)</span>` : `<b>Couldn't tell</b> <span class="small muted">(no way found in ${fmt(m.nodes)} positions; try a longer search)</span>`;
+    if (m.ok === true && m.trace) { const d = document.createElement('details'); d.className = 'cksolw'; d.innerHTML = `<summary>Show how</summary>${ckSolutionHTML(m.trace, goals[m.i])}`; li.appendChild(d); }
     const nx = $('#ckR' + (m.i + 1)); if (nx) nx.querySelector('.run').textContent = 'checking…';
   };
   ckWorker.onerror = e => { $('#ckOut').innerHTML += `<p class="bad small">Error: ${esc(e.message)}</p>`; $('#ckGo').disabled = false; $('#ckStop').hidden = true; };
-  ckWorker.postMessage({ cards: S.cards, pos, goals: goals.map(({ label, ...g }) => g), limit: CK.limit });
+  ckWorker.postMessage({ cards: S.cards, pos, goals: goals.map(({ label, ...g }) => g), limit: CK.limit, trace });
 }

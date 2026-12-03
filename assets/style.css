@@ -193,8 +193,8 @@ main:has(.cards),main:has(.artgrid),main:has(.trkgrid){max-width:2400px}
 .ckflare p{margin:4px 0}.ckflare p.off{color:var(--muted)}
 .tag.ok{background:#d8ecd9;color:#235c35}
 .ckres{list-style:none;padding:0;margin:12px 0 0}
-.ckres li{display:flex;justify-content:space-between;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
-.ckres li.yes{background:#e6f3e8;border-color:#b6d9bd}.ckres li.no{background:#f8e6e4;border-color:#e6bdb7}.ckres li.unk{background:#f3efe6}
+.ckres>li{display:flex;justify-content:space-between;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+.ckres>li.yes{background:#e6f3e8;border-color:#b6d9bd}.ckres>li.no{background:#f8e6e4;border-color:#e6bdb7}.ckres>li.unk{background:#f3efe6}
 /* Task checker, artwork view */
 .ckview{display:inline-flex;gap:0;margin:0 0 12px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .ckview button{border:none;border-radius:0;padding:5px 14px}.ckview button.on{background:var(--ink);color:#fff}
@@ -217,3 +217,9 @@ main:has(.cards),main:has(.artgrid),main:has(.trkgrid){max-width:2400px}
 .cktaskart:has(input:checked)::after{content:"✓";position:absolute;top:4px;right:6px;background:#d9a520;color:#fff;border-radius:50%;width:20px;height:20px;font-size:13px;line-height:20px;text-align:center;font-weight:700}
 .cktaskart input:focus-visible+.art{outline:2px solid var(--ink);outline-offset:2px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ckres>li{display:block}.ckrow{display:flex;justify-content:space-between;gap:12px}
+.cksolw{margin-top:8px}.cksolw summary{cursor:pointer;font-weight:600}
+.cksol{padding-left:22px;margin:8px 0 0}.cksol>li{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:12px;align-items:start;padding:8px 0;border-top:1px solid var(--line)}
+.cksol>li.end{grid-template-columns:1fr}.cksol ul{margin:4px 0 0;padding-left:18px;font-size:14px}
+.cksolb svg{width:100%;display:block}
+@media (max-width:560px){.cksol>li{grid-template-columns:1fr}.cksolb{max-width:260px}}

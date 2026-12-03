@@ -243,6 +243,7 @@ const SV = (() => {
     t.sm[0]++; if (RED[sq]) t.sm[1]++; if (GREEN[sq]) t.sm[2]++; if (RED[sq] || GREEN[sq]) t.sm[3]++; if (c.legend) t.sm[4]++;
     if (c.deck === 'Nethervoid' && (t.gw < 0 || t.gw === sq || r > R(t.b[t.gw]))) t.gw = sq; // the Gateway (rulebook)
     if (goal && goal.summon === name && (goal.sq == null || goal.sq === sq)) t.hit = 1;
+    t.lab = ['summon', name, sq];
     // After the effect: the card goes to the discard pile, or its frozen effect is put into play.
     t.q.push(c.frozen ? { k: 'frz', c: name } : { k: 'disc', c: name });
     t.q.push({ k: '@' + name, sq, v: vi, u: used, des: des ? 1 : 0 });
@@ -536,12 +537,12 @@ const SV = (() => {
     // Flare: not an action; criteria checked when it is invoked; upper effect first.
     if (s.flare >= 0) {
       const [up, low, nh, nt] = FLARES[s.flare], c = counts(s), u = c.ou - c.mu >= nh, l = c.on - c.mn >= nt;
-      if (u || l) { const t = clone(s); t.flare = -1; if (l) t.q.push(...low.slice().reverse()); if (u) t.q.push(...up.slice().reverse()); out.push(t); }
+      if (u || l) { const t = clone(s); t.lab = ['flare', s.flare, u ? 1 : 0, l ? 1 : 0]; t.flare = -1; if (l) t.q.push(...low.slice().reverse()); if (u) t.q.push(...up.slice().reverse()); out.push(t); }
     }
     // Thaw the frozen effect in play.
-    if (s.frozen && F[s.frozen]) { const t = clone(s); t.disc = addDisc(t.disc, t.frozen); t.q.push({ k: '*' + t.frozen }); t.frozen = null; out.push(t); }
+    if (s.frozen && F[s.frozen]) { const t = clone(s); t.lab = ['thaw', s.frozen]; t.disc = addDisc(t.disc, t.frozen); t.q.push({ k: '*' + t.frozen }); t.frozen = null; out.push(t); }
     // Play a warp effect from hand (not on your first turn, not while you have a pending being).
-    if (!s.first && !s.pend) for (const c of new Set(s.hand)) if (W[c]) { const t = clone(s); const h = t.hand.slice(); h.splice(h.indexOf(c), 1); t.hand = h; t.pend = c; if (c === 'Eternal Emperor') t.ee = 1; t.q.push({ k: '~' + c }); out.push(t); }
+    if (!s.first && !s.pend) for (const c of new Set(s.hand)) if (W[c]) { const t = clone(s); t.lab = ['warp', c]; const h = t.hand.slice(); h.splice(h.indexOf(c), 1); t.hand = h; t.pend = c; if (c === 'Eternal Emperor') t.ee = 1; t.q.push({ k: '~' + c }); out.push(t); }
     if (s.act > 0) {
       const base = clone(s); fireBomb(base);
       // Summon a being (hand or pending being).
@@ -550,10 +551,10 @@ const SV = (() => {
         for (const [sq, vi, used] of placements(base, name)) { const t = summon(base, name, sq, vi, used, goal); if (t.hit && goal.pure) return [t]; out.push(t); }
       }
       // Place a common piece.
-      if (base.sup[0] > 0) for (const i of placeSquares(base)) { const t = clone(base); t.act--; place(t, i, 1, 1); out.push(t); }
+      if (base.sup[0] > 0) for (const i of placeSquares(base)) { const t = clone(base); t.act--; place(t, i, 1, 1); t.lab = ['place', i]; out.push(t); }
       // Discard action: matters for cards that use the discard pile, and for ending the game by drawing your last card
       // (one card fewer in hand = one more card drawn at the end of the turn; cards returned to the deck cancel out).
-      if (!s.du && (DISC_ANY || NEEDS_DISC(s))) for (const c of new Set(s.hand)) if (!CARD[c].legend) { const t = clone(base); t.act--; t.du = 1; const h = t.hand.slice(); h.splice(h.indexOf(c), 1); t.hand = h; t.disc = addDisc(t.disc, c); out.push(t); }
+      if (!s.du && (DISC_ANY || NEEDS_DISC(s))) for (const c of new Set(s.hand)) if (!CARD[c].legend) { const t = clone(base); t.act--; t.du = 1; t.lab = ['discard', c]; const h = t.hand.slice(); h.splice(h.indexOf(c), 1); t.hand = h; t.disc = addDisc(t.disc, c); out.push(t); }
     }
     return out;
   }
@@ -689,6 +690,10 @@ const SV = (() => {
     return s;
   }
   // goal: any of { task, summon (+ sq), legend: true, endgame: true, lead: true, points: X }, all required together. Returns { ok: true | false | null (search limit reached), nodes }.
+  // The winning line, for the checker to show (only when asked): every state on the path with what started it.
+  function traceOf(trail, goal, task) {
+    return { task, steps: trail.map(t => ({ lab: t.lab || null, b: Array.from(t.b), act: t.act, hand: t.hand.slice(), pend: t.pend, frozen: t.frozen, flare: t.flare, eff: t.q.filter(x => x.k[0] === '@' || x.k[0] === '~' || x.k[0] === '*').map(x => x.k) })) };
+  }
   function solve(pos, goal, opts = {}) {
     const limit = opts.limit || 2e6, t0 = Date.now(); let seen, nodes0 = 0, passLimit = 0;
     if (goal.sq != null && typeof goal.sq === 'string') { const [x, y] = goal.sq.split(',').map(Number); goal = { ...goal, sq: at(x, y) }; }
@@ -715,7 +720,7 @@ const SV = (() => {
     };
     const scoreOk = s => { if (!goal.lead && goal.points == null) return true; const [me, op] = scores(s); return (!goal.lead || me > op) && (goal.points == null || me >= goal.points); };
     const done = s => (!taskOk || taskOk(s)) && (!goal.summon || s.hit) && (!goal.legend || s.sm[4] > 0) && (!goal.endgame || endgame(s)) && scoreOk(s);
-    let nodes = 0; const LIMIT = {};
+    let nodes = 0, trail = null; const LIMIT = {};
     const tprog = goal.task && PROGRESS[goal.task];
     const scoring = goal.endgame || goal.lead || goal.points != null;
     const prog = tprog || goal.legend || scoring ? (s => (tprog ? tprog(s) : 0) + (goal.legend ? 3 * s.sm[4] : 0) + (scoring ? 2 * cnt(s, (i, v) => v === 3) - (goal.lead ? 2 * cnt(s, (i, v) => v === -3) : 0) : 0)) : null;
@@ -733,7 +738,7 @@ const SV = (() => {
         const sc = kids.map((t, i) => { let v = (prog ? 10 * prog(t) : 0) + t.act + (t.hit ? 1e6 : 0); if (pr) { const b = t.b; for (let j = 0; j < 81; j++) if (b[j] > 0 && b[j] !== b0[j]) v += pr[j]; } return [v, i]; });
         sc.sort((a, b) => b[0] - a[0] || a[1] - b[1]); kids = sc.map(x => kids[x[1]]);
       }
-      for (const t of kids) if ((goal.pure && t.hit) || seen.add(hash(t))) { if (dfs(t)) return true; }
+      for (const t of kids) if ((goal.pure && t.hit) || seen.add(hash(t))) { if (trail) trail.push(t); if (dfs(t)) return true; if (trail) trail.pop(); }
       return false;
     };
     // Pass 1: placements limited to useful squares (finds most "yes" answers fast). Pass 2: everything.
@@ -746,7 +751,8 @@ const SV = (() => {
     let reachedLimit = false;
     for (const [rel, lim] of passes) {
       REL = rel; seen = new Seen(opts.bits || 23); nodes0 = nodes; passLimit = nodes + (rel ? lim : limit - nodes);
-      try { seen.add(hash(s0)); if (dfs(s0)) { REL = null; return { ok: true, nodes, ms: Date.now() - t0 }; } }
+      if (opts.trace) trail = [s0];
+      try { seen.add(hash(s0)); if (dfs(s0)) { REL = null; return { ok: true, nodes, ms: Date.now() - t0, ...(trail ? { trace: traceOf(trail, goal, taskOk ? goal.task : offer.find(t => TASKS[t](trail[trail.length - 1])) || null) } : {}) }; } }
       catch (e) { if (e !== LIMIT) { REL = null; throw e; } if (!rel) reachedLimit = true; }
     }
     REL = null;
@@ -762,10 +768,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SV;
 else if (typeof importScripts === 'function' && typeof document === 'undefined') {
   // Web Worker: {cards, pos, goals: [goal...], limit} -> one {i, ok, nodes} message per goal, then {done:true}.
   self.onmessage = e => {
-    const { cards, pos, goals, limit } = e.data;
+    const { cards, pos, goals, limit, trace } = e.data;
     try {
       SV.setCards(cards);
-      goals.forEach((g, i) => { const r = SV.solve(pos, g, { limit, progress: n => self.postMessage({ i, progress: n }) }); self.postMessage({ i, ...r }); });
+      goals.forEach((g, i) => { const r = SV.solve(pos, g, { limit, trace, progress: n => self.postMessage({ i, progress: n }) }); self.postMessage({ i, ...r }); });
       self.postMessage({ done: true });
     } catch (err) { self.postMessage({ error: String(err && err.message || err) }); }
   };
