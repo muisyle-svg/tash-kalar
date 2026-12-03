@@ -551,11 +551,13 @@ const SV = (() => {
       }
       // Place a common piece.
       if (base.sup[0] > 0) for (const i of placeSquares(base)) { const t = clone(base); t.act--; place(t, i, 1, 1); out.push(t); }
-      // Discard action (only matters for cards that use the discard pile).
-      if (!s.du && s.disc && NEEDS_DISC(s)) for (const c of new Set(s.hand)) if (!CARD[c].legend) { const t = clone(base); t.act--; t.du = 1; const h = t.hand.slice(); h.splice(h.indexOf(c), 1); t.hand = h; t.disc = addDisc(t.disc, c); out.push(t); }
+      // Discard action: matters for cards that use the discard pile, and for ending the game by drawing your last card
+      // (one card fewer in hand = one more card drawn at the end of the turn; cards returned to the deck cancel out).
+      if (!s.du && (DISC_ANY || NEEDS_DISC(s))) for (const c of new Set(s.hand)) if (!CARD[c].legend) { const t = clone(base); t.act--; t.du = 1; const h = t.hand.slice(); h.splice(h.indexOf(c), 1); t.hand = h; t.disc = addDisc(t.disc, c); out.push(t); }
     }
     return out;
   }
+  let DISC_ANY = false;
   const NEEDS_DISC = s => [...s.hand, s.pend, s.frozen].some(c => c === 'Ziggurat Sentinel' || c === 'Frozen Chest' || /Shadow Twin/.test(c || ''));
 
   /* ---------- tasks (checked at the end of the turn) ---------- */
@@ -694,6 +696,7 @@ const SV = (() => {
     if (goal.summon && !CARD[goal.summon]) throw new Error('Unknown card ' + goal.summon);
     if (goal.points != null) goal = { ...goal, points: Number(goal.points) };
     goal = { ...goal, pure: !!goal.summon && !goal.task && !goal.legend && !goal.endgame && !goal.lead && goal.points == null };
+    DISC_ANY = !!(goal.endgame && pos.deck != null && pos.deck > 0);
     const s0 = initState(pos);
     // End of the game (High Form): at the end of this turn either player has 9+ points (tasks + legendary pieces − 2 for a
     // pending being), or you draw the last card of your deck. The task you claim this turn counts toward your points.
