@@ -296,7 +296,8 @@ function mountReplay(el, g, steps) {
     for (const p of PEOPLE) $('#rpP-' + p).innerHTML = playerHTML(p);
     $('#rpSide').innerHTML = `<div class="panel"><p class="small" style="margin:0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p>
       <h4 style="margin:8px 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.desc.map(it => `<li class="${x === s ? 'on' : ''}">${rpItemHTML(it)}</li>`).join('')).join('')}</ol></div>
-      <div class="panel"><h4 style="margin:0 0 6px">Tasks on offer</h4><div class="rptasks" data-nocard>${s.tasks.map(t => taskBox(t)).join('')}</div>${s.nextTask ? `<div class="small muted" style="margin-top:6px">Next up: ${cardSpan(s.nextTask)}</div>` : ''}</div>`;
+      <div class="panel"><h4 style="margin:0 0 6px">Tasks on offer</h4><div class="rptasks" data-nocard>${s.tasks.map(t => taskBox(t)).join('')}</div>${s.nextTask ? `<div class="small muted" style="margin-top:6px">Next up: ${cardSpan(s.nextTask)}</div>` : ''}</div>
+      ${s.turn >= 1 ? `<p class="small"><a href="#/checker/${g.n}/${s.turn}">Open the start of this turn in the task checker</a></p>` : ''}`;
     const on = document.querySelector('.rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
   };
   const go = k => { i = Math.max(0, Math.min(steps.length - 1, k)); draw(); };

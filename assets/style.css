@@ -176,3 +176,22 @@ main:has(.cards),main:has(.artgrid),main:has(.trkgrid){max-width:2400px}
 .trkgrid{display:grid;grid-template-columns:1fr;gap:0 28px;align-items:start}
 @media(min-width:1800px){.trkgrid{grid-template-columns:1fr 1fr}}
 .cards:has(.art){grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+
+/* Task checker */
+.ckgrid{display:grid;grid-template-columns:minmax(0,480px) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:900px){.ckgrid{grid-template-columns:minmax(0,1fr)}}
+.ckboard{width:100%;max-width:470px;display:block;margin:0 auto;user-select:none}
+.ckbrushes{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+.ckbrushes button{display:flex;align-items:center;gap:4px;padding:3px 8px 3px 4px;font-size:12px}
+.ckbrushes button.on{background:var(--ink);color:#fff}
+.ckform{display:flex;flex-direction:column;gap:8px}
+.ckform label{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.ckform select{max-width:100%}
+.ckchecks,.cktasks{display:flex;flex-wrap:wrap;gap:4px 14px}
+.cktasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.cktasks label,.ckchecks label{display:flex;gap:6px;align-items:center;font-size:14px}
+.ckflare p{margin:4px 0}.ckflare p.off{color:var(--muted)}
+.tag.ok{background:#d8ecd9;color:#235c35}
+.ckres{list-style:none;padding:0;margin:12px 0 0}
+.ckres li{display:flex;justify-content:space-between;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+.ckres li.yes{background:#e6f3e8;border-color:#b6d9bd}.ckres li.no{background:#f8e6e4;border-color:#e6bdb7}.ckres li.unk{background:#f3efe6}

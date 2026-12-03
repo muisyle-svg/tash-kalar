@@ -1586,11 +1586,11 @@ function pageSettings() {
 
 /* ---------------- router ---------------- */
 function route() {
-  const [, page, arg] = (location.hash || '#/stats').split('/');
+  const [, page, arg, arg2] = (location.hash || '#/stats').split('/');
   document.querySelectorAll('#nav a, #more a').forEach(a => a.classList.toggle('on', a.getAttribute('href').split('/')[1] === page));
   const more = document.getElementById('more'); if (more) { more.open = false; more.classList.toggle('on', ['add', 'import', 'settings'].includes(page)); }
   window.scrollTo(0, 0);
-  ({ stats: pageStats, analysis: pageAnalysis, games: pageGames, game: () => pageGame(arg), replay: () => pageReplay(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
+  ({ stats: pageStats, analysis: pageAnalysis, games: pageGames, game: () => pageGame(arg), replay: () => pageReplay(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, checker: () => pageChecker(arg, arg2), add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
 }
 /* ---------- hover cards: any card, legend or task name on the page shows the card ---------- */
 let cardIndex = null, cardRe = null;
