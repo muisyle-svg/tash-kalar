@@ -241,3 +241,10 @@ main:has(.ckgrid){max-width:2000px}
   .ckright>details{grid-column:1/-1}
 }
 @media (min-width:1300px) and (max-height:760px){.ckgrid>div:first-child{position:static}}
+/* Task checker game bar */
+.ckgame{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px 14px}
+.ckgame-g,.ckgame-t{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ckgame-t{flex:1 1 420px}.ckgame-t input[type=range]{flex:1 1 200px;min-width:120px}
+.ckgame button{padding:3px 10px;font-size:15px;line-height:1.2}
+.ckgame select{max-width:min(100%,320px)}
+.ckturnl{min-width:170px;font-size:14px}
