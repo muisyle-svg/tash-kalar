@@ -75,4 +75,12 @@ const HELP = {
   'Ended': ['Points = played to the end; concession = someone resigned.'],
   'TE': ['Whether the Time Elemental player won (W) or lost (L); N/A if nobody summoned it.'],
   'Trigger': ['Who triggered the end of the game.'],
+  'Chances': ['Turns that started with this card in hand (or as the pending being) while the opponent had at least one legendary piece on the board. Counted once per card, so a turn with two legend killers in hand counts twice.', 'A card that sits in hand for three turns next to an enemy legend gives three chances.'],
+  'Played': ['Chances where the card was summoned that turn (whether or not it then killed a legend; the table above has the kill rates).'],
+  'Killer discarded': ['Chances where the card left the hand that turn without being summoned: thrown away with the discard action, returned to the deck, or removed by an effect.'],
+  'Held': ['Chances where the card was still in hand (or pending) at the end of the turn. The next four columns split these by what the solver found was possible from the start of that turn.'],
+  "Couldn't summon": ['Held, and no legal line of play that turn summoned the card at all: its pattern could not be completed, even using both actions, flares and other effects.', 'This is the "I had it but couldn\'t get it out" case.'],
+  'No legend kill': ['Held, and the card could have been summoned, but in no line of play did its effect destroy an enemy legend (the legend was out of reach of where it could land, or the kill condition failed).'],
+  'Could kill': ['Held, although some line of play summoned the card and its effect destroyed an enemy legend. That may still have been the wrong play if something else that turn mattered more, such as a task.', 'The list under the table links each case to the task checker.'],
+  "Couldn't tell": ['The search ran out of its limit before settling the question, usually on turns with many pieces and long effects.'],
 };

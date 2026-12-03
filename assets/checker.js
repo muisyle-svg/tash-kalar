@@ -7,12 +7,13 @@ const CK_LIMITS = [['Quick', 500000], ['Normal', 2000000], ['Thorough', 8000000]
 const ckName = k => { const [x, y] = k.split(',').map(Number); return 'ABCDEFGHI'[x - 1] + (10 - y); };
 const ckKeyOf = name => { const m = /^\s*([A-Ia-i])\s*([1-9])\s*$/.exec(name || ''); if (!m) return null; const k = `${'ABCDEFGHI'.indexOf(m[1].toUpperCase()) + 1},${10 - +m[2]}`; return RP_ON(...k.split(',').map(Number)) ? k : null; };
 const CK_BRUSHES = [[1, 'Your common'], [2, 'Your heroic'], [3, 'Your legendary'], [-1, 'Opponent common'], [-2, 'Opponent heroic'], [-3, 'Opponent legendary'], [0, 'Empty'], ['gw', 'Your Gateway']];
-function ckDefault() { return { oppDeck: '', me: '', opp: '', endTrig: false, game: null, turn: null, loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
+function ckDefault() { return { oppDeck: '', me: '', opp: '', endTrig: false, game: null, turn: null, loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', killLeg: false, legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
 let CK = null, ckWorker = null;
 
-async function pageChecker(arg, arg2) {
+async function pageChecker(arg, arg2, arg3) {
   CK = Object.assign(ckDefault(), store.get(CK_KEY, {}));
-  if (arg && arg2) { await ckLoadGame(+arg, +arg2); history.replaceState(null, '', '#/checker'); }
+  // #/checker/<game>/<turn>[/<card>]: with a card, the goal is set to summoning it and destroying an enemy legend with its effect.
+  if (arg && arg2) { if (await ckLoadGame(+arg, +arg2) && arg3) { CK.summon = decodeURIComponent(arg3); CK.killLeg = true; ckSave(); } history.replaceState(null, '', '#/checker'); }
   ckRender();
 }
 const ckStateHTML = () => CK.game == null ? '' : ckPristine() ? '<span class="tag ok" title="Unchanged from the game: Show how is available">unchanged</span>' : '<span class="tag" title="Edited: Show how is not available">edited</span>';
@@ -190,7 +191,7 @@ function ckRender() {
       <div class="panel">
         <h3 style="margin-top:0">Can you claim…</h3>
         <div class="cktasks ${CK.art ? 'art' : ''}">${Object.entries(groups).map(([type, ts]) => `<div><div class="small muted">${esc(type)}</div>${ts.map(t => CK.art ? `<label class="cktaskart" title="${esc(t.name)}"><input type="checkbox" data-task="${esc(t.name)}" ${CK.tasks.includes(t.name) ? 'checked' : ''}>${artHTML(t.name)}<span class="sr">${esc(t.name)}</span></label>` : `<label><input type="checkbox" data-task="${esc(t.name)}" ${CK.tasks.includes(t.name) ? 'checked' : ''}>${esc(t.name)}</label>`).join('')}</div>`).join('')}</div>
-        <div class="controls" style="margin:10px 0 0"><label>…summon ${sel('ckSummon', summonOpts, CK.summon, '(no being)')}</label><label>on square <input id="ckSq" placeholder="any" style="width:60px" value="${CK.summonSq ? ckName(CK.summonSq) : ''}"></label></div>
+        <div class="controls" style="margin:10px 0 0"><label>…summon ${sel('ckSummon', summonOpts, CK.summon, '(no being)')}</label><label>on square <input id="ckSq" placeholder="any" style="width:60px" value="${CK.summonSq ? ckName(CK.summonSq) : ''}"></label><label title="Only counts if the being's own effect destroys an enemy legendary piece"><input type="checkbox" id="ckKillLeg" ${CK.killLeg ? 'checked' : ''}> and destroy an enemy legend with its effect</label></div>
         <div class="ckchecks" style="margin:8px 0 0"><label><input type="checkbox" id="ckLegend" ${CK.legend ? 'checked' : ''}>…summon any legend</label><label><input type="checkbox" id="ckEnd" ${CK.endgame ? 'checked' : ''}>…trigger the end of the game</label><label><input type="checkbox" id="ckLead" ${CK.lead ? 'checked' : ''}>…${CK.lastTurn ? 'win the game (including tiebreakers)' : 'take the lead'}</label><label><input type="checkbox" id="ckReach" ${CK.reach ? 'checked' : ''}>…reach <input type="number" id="ckReachPts" min="1" max="30" value="${CK.reachPts ?? 9}" style="width:3.5em"> points</label></div>
         <div class="ckchecks" style="margin:10px 0 0"><label><input type="radio" name="ckMode" value="0" ${CK.together ? '' : 'checked'}>Check each one separately</label><label><input type="radio" name="ckMode" value="1" ${CK.together ? 'checked' : ''}>All of them in the same turn</label></div>
         <div class="controls" style="margin:12px 0 0"><button id="ckGo">Check</button><button class="ghost" id="ckStop" hidden>Stop</button>
@@ -238,6 +239,7 @@ function ckWire() {
   $('#ckFirst').onchange = e => { CK.first = e.target.checked; if (CK.first) { CK.actions = 1; $('#ckAct').value = 1; } ckSave(); };
   for (const cb of document.querySelectorAll('[data-task]')) cb.onchange = () => { CK.tasks = [...document.querySelectorAll('[data-task]:checked')].map(x => x.dataset.task); ckSave(); };
   $('#ckSummon').onchange = e => { CK.summon = e.target.value; ckSave(); };
+  $('#ckKillLeg').onchange = e => { CK.killLeg = e.target.checked; ckSave(); };
   $('#ckLegend').onchange = e => { CK.legend = e.target.checked; ckSave(); };
   $('#ckEnd').onchange = e => { CK.endgame = e.target.checked; ckSave(); };
   $('#ckLead').onchange = e => { CK.lead = e.target.checked; ckSave(); };
@@ -326,7 +328,7 @@ async function ckLoadGame(n, t) {
   Object.assign(CK, { board, school, hand: [0, 1, 2].map(k => beings[k] || ''), legends: [0, 1].map(k => legs[k] || ''), flare: fl ? +fl.replace(/\D/g, '') - 1 : -1,
     pending: (st.pending && st.pending[p]) || '', frozen: ((st.frozen && st.frozen[p]) || [])[0] || '', discard: [], gateway: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === p ? st.gateway : null,
     actions: firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2, first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), me: p, opp: o, endTrig: trig.length > 0,
-    deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', from: `game ${n}, turn ${t} (${p} to play)`,
+    deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', killLeg: false, from: `game ${n}, turn ${t} (${p} to play)`,
     mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '' });
   CK.game = n; CK.turn = t; store.set('tk-ck-game', n); store.set('tk-ck-turn', t);
   CK.loadedSig = ckSig(); ckSave(); return true;
@@ -416,7 +418,7 @@ function ckEndHTML(e, boardSVG) {
 
 function ckRun() {
   let goals = [...CK.tasks.map(t => ({ task: t, label: `Claim ${t}` }))];
-  if (CK.summon) goals.push({ summon: CK.summon, sq: CK.summonSq || null, label: `Summon ${CK.summon}${CK.summonSq ? ' on ' + ckName(CK.summonSq) : ''}` });
+  if (CK.summon) goals.push({ summon: CK.summon, sq: CK.summonSq || null, ...(CK.killLeg ? { killLeg: true } : {}), label: `Summon ${CK.summon}${CK.summonSq ? ' on ' + ckName(CK.summonSq) : ''}${CK.killLeg ? ' and destroy an enemy legend with it' : ''}` });
   if (CK.legend) goals.push({ legend: true, label: 'Summon a legend' });
   if (CK.endgame) goals.push({ endgame: true, label: 'Trigger the end of the game' });
   if (CK.lead) goals.push({ lead: true, label: CK.lastTurn ? 'Win the game (take the lead; ties broken by upgraded pieces, then by total pieces)' : 'Take the lead' });

@@ -194,12 +194,13 @@ const SV = (() => {
   const leaps = (s, a, m, to) => { const out = []; if (a < 0 || !s.b[a]) return out; for (const b of SQS) if ((m === 's' ? canStd : canCmb)(s, a, b) && (!to || to(b))) { const t = clone(s); moveP(t, a, b); out.push(t); } return out; };
   // Frozen effect choice after a summon: keep the new one or the one already in play.
   H.frz = (s, st) => {
+    if (st.kd != null && s.d[2] > st.kd) s.hit = 1;
     if (!s.frozen) { s.frozen = st.c; return [s]; }
     const a = clone(s), b = clone(s);
     a.disc = addDisc(a.disc, a.frozen); a.frozen = st.c; b.disc = addDisc(b.disc, st.c);
     return [a, b];
   };
-  H.disc = (s, st) => { s.disc = addDisc(s.disc, st.c); return [s]; };
+  H.disc = (s, st) => { if (st.kd != null && s.d[2] > st.kd) s.hit = 1; s.disc = addDisc(s.disc, st.c); return [s]; };
   const addDisc = (d, c) => DISC_MATTERS(c) || /Shadow Twin/.test(c) ? [...d, c].sort() : d;
 
   /* ---------- the summon action ---------- */
@@ -242,10 +243,12 @@ const SV = (() => {
     t.b[sq] = r;
     t.sm[0]++; if (RED[sq]) t.sm[1]++; if (GREEN[sq]) t.sm[2]++; if (RED[sq] || GREEN[sq]) t.sm[3]++; if (c.legend) t.sm[4]++;
     if (c.deck === 'Nethervoid' && (t.gw < 0 || t.gw === sq || r > R(t.b[t.gw]))) t.gw = sq; // the Gateway (rulebook)
-    if (goal && goal.summon === name && (goal.sq == null || goal.sq === sq)) t.hit = 1;
+    // With goal.killLeg the goal is only met once this being's effect has destroyed an enemy legendary piece (checked when it ends).
+    const kl = goal && goal.killLeg && goal.summon === name && (goal.sq == null || goal.sq === sq);
+    if (goal && goal.summon === name && (goal.sq == null || goal.sq === sq) && !kl) t.hit = 1;
     t.lab = ['summon', name, sq];
     // After the effect: the card goes to the discard pile, or its frozen effect is put into play.
-    t.q.push(c.frozen ? { k: 'frz', c: name } : { k: 'disc', c: name });
+    t.q.push(c.frozen ? { k: 'frz', c: name, ...(kl ? { kd: t.d[2] } : {}) } : { k: 'disc', c: name, ...(kl ? { kd: t.d[2] } : {}) });
     t.q.push({ k: '@' + name, sq, v: vi, u: used, des: des ? 1 : 0 });
     return t;
   }
@@ -689,7 +692,7 @@ const SV = (() => {
     s.sup = [sp.myNL ?? Math.max(0, 17 - c.m[0]), sp.myL ?? Math.max(0, 3 - c.m[1]), sp.opNL ?? Math.max(0, 17 - c.o[0]), sp.opL ?? Math.max(0, 3 - c.o[1])];
     return s;
   }
-  // goal: any of { task, summon (+ sq), legend: true, endgame: true, lead: true, points: X }, all required together. Returns { ok: true | false | null (search limit reached), nodes }.
+  // goal: any of { task, summon (+ sq, + killLeg: its effect destroys an enemy legendary piece), legend: true, endgame: true, lead: true, points: X }, all required together. Returns { ok: true | false | null (search limit reached), nodes }.
   // The winning line, for the checker to show (only when asked): every state on the path with what started it.
   function traceOf(trail, goal, end) {
     return { task: end.task, end, steps: trail.map(t => ({ lab: t.lab || null, b: Array.from(t.b), act: t.act, hand: t.hand.slice(), pend: t.pend, frozen: t.frozen, flare: t.flare, eff: t.q.filter(x => x.k[0] === '@' || x.k[0] === '~' || x.k[0] === '*').map(x => x.k) })) };

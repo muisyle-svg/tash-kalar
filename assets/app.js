@@ -23,6 +23,8 @@ async function loadData() {
   const bust = '?t=' + Date.now();
   const [g, c] = await Promise.all([fetch('data/games.json' + bust).then(r => r.json()), fetch('data/cards.json' + bust).then(r => r.json())]);
   S.games = g.games; S.players = g.players || {}; S.cards = c;
+  // Optional: solver verdicts on held legend killers (tools/held-killers.js).
+  S.held = await fetch('data/held_killers.json' + bust).then(r => r.ok ? r.json() : null).catch(() => null);
 }
 async function loadLog(table) {
   if (!S.logs[table]) S.logs[table] = await fetch(`data/logs/${table}.json?t=${Date.now()}`).then(r => r.ok ? r.json() : null);
@@ -996,6 +998,47 @@ function legendKillerSection(gs) {
   <p class="small muted">Legend kills come from the log ("destroyed a legendary piece") credited to the card whose effect it followed; whose legend it was isn't logged, so a few may be your own. Each figure rests on a handful of kills per card.</p>`;
 }
 
+/* ---- legend killers held while an enemy legend was on the board (solver verdicts from data/held_killers.json) ---- */
+const HK_KINDS = [['no', "Couldn't summon"], ['summon', 'No legend kill'], ['kill', 'Could kill'], ['?', "Couldn't tell"]];
+const hkKind = r => r.res === 'summon?' ? '?' : r.res;
+function hkRows(recs, keyOf, labelOf) {
+  const by = new Map(); for (const r of recs) { const k = keyOf(r); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+  return [...by].map(([k, rs]) => {
+    const n = rs.length, played = rs.filter(r => r.res === 'played').length, disc = rs.filter(r => r.res === 'discarded').length, held = rs.filter(r => !['played', 'discarded'].includes(r.res));
+    const c = kind => held.filter(r => hkKind(r) === kind).length;
+    return `<tr>${labelOf(k)}<td class="num">${n}</td><td class="num">${played} <span class="pm">${pct(played, n)}</span></td><td class="num">${disc}</td><td class="num">${held.length} <span class="pm">${pct(held.length, n)}</span></td>
+      ${HK_KINDS.map(([kind]) => numCell(held.length ? c(kind) / held.length : null, `${c(kind)} <span class="pm">${pct(c(kind), held.length)}</span>`, kind === 'kill' && c(kind) ? 'down' : '')).join('')}</tr>`;
+  }).join('');
+}
+const HK_HEAD = first => `<thead><tr>${first}<th class="num" data-help="Chances">Chances</th><th class="num" data-help="Played">Played</th><th class="num" data-help="Killer discarded">Discarded</th><th class="num" data-help="Held">Held</th>${HK_KINDS.map(([, l]) => `<th class="num" data-help="${l}">${l}</th>`).join('')}</tr></thead>`;
+function hkCardTable(who) {
+  const recs = (window.HK_RECS || []).filter(r => who === 'both' || r.p === who), all = allCards();
+  return `<table class="sortable">${HK_HEAD('<th data-help="Card">Card</th><th data-help="Deck">Deck</th>')}<tbody>${hkRows(recs, r => r.card, k => { const c = all.find(x => x.name === k); return `<td>${cardSpan(k)}</td><td>${c ? deckTag(c.deck) : ''}</td>`; })}</tbody></table>`;
+}
+function hkWho(v) { const el = $('#hkCards'); if (!el) return; el.innerHTML = hkCardTable(v); bindSortable(el); }
+function heldKillerSection(gs) {
+  const H = S.held; if (!H || !H.recs) return '';
+  const ns = new Set(gs.map(g => g.n)), recs = H.recs.filter(r => ns.has(r.n)), covered = gs.filter(g => H.games.includes(g.n)).length;
+  if (!recs.length) return '';
+  window.HK_RECS = recs;
+  const held = recs.filter(r => !['played', 'discarded'].includes(r.res)), k = kind => held.filter(r => hkKind(r) === kind).length;
+  const kills = held.filter(r => r.res === 'kill');
+  const sq = r => `<a href="#/checker/${r.n}/${r.turn}/${encodeURIComponent(r.card)}">game ${r.n}, turn ${r.turn}</a>`;
+  return `<h3>Holding a legend killer</h3>
+  <p>Each time a player started a turn with one of these cards in hand (or as their pending being) while the opponent had a legend on the board, counted once per card. If the card wasn't summoned or discarded that turn, the task checker's solver replayed the position and searched every legal line of play to see whether the card could have been summoned, and whether its effect could then have destroyed an enemy legend. It works from the start of the turn, so it also finds lines that needed both actions, a flare or a frozen effect to set up.</p>
+  <div class="grid g4">
+    <div class="kpi"><div class="v">${recs.length}</div><div class="l">chances: a legend killer in hand with an enemy legend on the board (${covered} games checked)</div></div>
+    <div class="kpi"><div class="v">${pct(held.length, recs.length)}</div><div class="l">of them the card was held (${held.length}); ${pct(recs.filter(r => r.res === 'played').length, recs.length)} it was summoned</div></div>
+    <div class="kpi"><div class="v">${pct(k('no'), held.length)}</div><div class="l">of the held cards couldn't be summoned at all that turn; another ${pct(k('summon'), held.length)} could, but not to kill a legend</div></div>
+    <div class="kpi"><div class="v">${pct(k('kill'), held.length)}</div><div class="l">could have killed a legend and were held anyway (${k('kill')} times)${k('?') ? `; ${k('?')} too complex to settle` : ''}</div></div>
+  </div>
+  <div class="tablewrap" style="margin-top:12px"><table class="sortable">${HK_HEAD('<th>Player</th>')}<tbody>${hkRows(recs, r => r.p, p => `<td><b class="p-${p}">${p}</b></td>`)}${hkRows(recs, () => 'Both', () => '<td>Both</td>')}</tbody></table></div>
+  <div class="controls" style="margin-top:12px"><b style="flex:1">By card</b><select id="hkWhoSel" onchange="hkWho(this.value)">${[['both', 'Both players'], ...PEOPLE.map(p => [p, p])].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
+  <div class="tablewrap" id="hkCards">${hkCardTable('both')}</div>
+  ${kills.length ? `<details style="margin-top:10px"><summary>The ${kills.length} times a legend kill was there and the card was held</summary><ul class="small">${kills.map(r => `<li>${sq(r)}: <b class="p-${r.p}">${r.p}</b> held ${cardSpan(r.card)} (${r.legs} enemy legend${r.legs > 1 ? 's' : ''} on the board)</li>`).join('')}</ul><p class="small muted">Each link opens the start of that turn in the task checker with the goal set to summoning the card and destroying an enemy legend with it; "Show how" then gives one line that works. A kill can still have been the wrong play: it may have cost the task or the summon that mattered more that turn.</p></details>` : ''}
+  <p class="small muted">"Discarded" means the card left the hand that turn without being summoned (the discard action or an effect). "Couldn't tell" means the search hit its limit (up to ${(H.limit / 1e6).toFixed(0)} million positions) before settling it. The solver's card readings are the checker's: see the Task checker page for its interpretations.</p>`;
+}
+
 /* ---- key cards by deck: a combined score built from the qualities that make a card "key" ---- */
 const YOUR_KEY = ['Summoner', 'Ritual Master', 'Forest Ancient', 'Everfrost Sentinel', 'Demon of Greed', 'Possessed Summoner', 'Translocationist', 'Time Elemental'];
 function keyCardScores(gs) {
@@ -1305,7 +1348,7 @@ function pageAnalysis() {
   ${te.granted ? `<div class="panel"><h3 style="margin-top:0">${cardSpan('Time Elemental')}</h3><p>Its own turn adds little, but the extra turn it grants is worth a lot: on average ${(te.summons / te.granted).toFixed(1)} more summons and ${(te.pts / te.granted).toFixed(1)} task points, and about ${sgn(100 * (te.wpaOwn + te.wpaExtra) / te.granted)} points of win chance in total, several times a normal summon. Played as a closer after the end was triggered, it won ${pct(te.closerWins, te.closer)} of ${te.closer} times; it is often the play of whoever is behind.</p></div>` : ''}
 
 `],
-    ['key', 'Key cards', 'Cards measured by what they do over two turns, the combined key-card score per deck, and legend killers.', () => keyCardsSection(gs) + keyCardsByDeckSection(gs) + legendKillerSection(gs)],
+    ['key', 'Key cards', 'Cards measured by what they do over two turns, the combined key-card score per deck, and legend killers.', () => keyCardsSection(gs) + keyCardsByDeckSection(gs) + legendKillerSection(gs) + heldKillerSection(gs)],
     ['players', 'Alex vs Furf', 'Which cards work for each player.', () => perPlayerHTML],
     ['hands', 'Draws and hands', 'Missing a card against drawing it and not getting it out.', () => handSection(gs)],
     ['openings', 'Openings', 'Where to start, discarding early, and how soon the first summon comes.', () => openingSection(gs)],
@@ -1654,11 +1697,11 @@ function pageSettings() {
 
 /* ---------------- router ---------------- */
 function route() {
-  const [, page, arg, arg2] = (location.hash || '#/stats').split('/');
+  const [, page, arg, arg2, arg3] = (location.hash || '#/stats').split('/');
   document.querySelectorAll('#nav a, #more a').forEach(a => a.classList.toggle('on', a.getAttribute('href').split('/')[1] === page));
   const more = document.getElementById('more'); if (more) { more.open = false; more.classList.toggle('on', ['add', 'import', 'settings'].includes(page)); }
   window.scrollTo(0, 0);
-  ({ stats: pageStats, analysis: pageAnalysis, games: pageGames, game: () => pageGame(arg), replay: () => pageReplay(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, checker: () => pageChecker(arg, arg2), add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
+  ({ stats: pageStats, analysis: pageAnalysis, games: pageGames, game: () => pageGame(arg), replay: () => pageReplay(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, checker: () => pageChecker(arg, arg2, arg3), add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
 }
 /* ---------- hover cards: any card, legend or task name on the page shows the card ---------- */
 let cardIndex = null, cardRe = null;
