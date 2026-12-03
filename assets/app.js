@@ -1138,6 +1138,73 @@ function undoSection(gs) {
   </div>`;
 }
 
+/* Openings: where the first pieces go, discarding in the first turns, how soon the first summon comes, and the early board.
+   Uses g.opening (derive.js, games with BGA's full data). Win rates are compared with each player's expected rate for that deck. */
+function openingSection(gs) {
+  const G = gs.filter(g => g.opening && g.first); if (G.length < 30) return '';
+  const pg = playerGames(G, 'both'), op = x => x.g.opening[x.p];
+  const col = (x, sub, tip) => { const r = cardRow(sub), [lo, hi] = wilson(r.w, r.n); return { x, v: r.wr || 0, lo, hi, n: r.n, r, tip: `${tip || x}: won ${r.w} of ${r.n} (95% range ${Math.round(100 * lo)}–${Math.round(100 * hi)}%; ${r.n ? pp(r.ew) : '–'} expected from the player and deck)` }; };
+  const vs = c => c.r.n ? `${sgn(100 * (c.r.wr - c.r.ew), 0)} against expected` : '–';
+  const w = c => `${pp(c.v)} (${c.r.w} of ${c.r.n})`;
+  // 1. Going second: how close the first piece went to the first player's pieces
+  const sec = pg.filter(x => x.g.first !== x.p && op(x).d != null);
+  const near = [col('Touching', sec.filter(x => op(x).d === 1)), col('2 squares away', sec.filter(x => op(x).d === 2)), col('3 or more', sec.filter(x => op(x).d >= 3))];
+  const adjBy = PEOPLE.map(p => [p, col(p, sec.filter(x => x.p === p && op(x).d === 1)), col(p, sec.filter(x => x.p === p && op(x).d > 1))]);
+  const early = (g, p) => (g.summon_turn[p] || []).filter(t => t <= 3).length;
+  const oppEarly = k => avg(sec.filter(x => k ? op(x).d === 1 : op(x).d > 1).map(x => early(x.g, other(x.p))));
+  // 2. Centre or edge (distance of the first piece from the centre square)
+  const cd = x => { const s = op(x).sq; return s ? Math.max(Math.abs(s[0] - 5), Math.abs(s[1] - 5)) : null; };
+  const cen = [col('Centre or next to it', pg.filter(x => cd(x) != null && cd(x) <= 1)), col('2 away', pg.filter(x => cd(x) === 2)), col('3 or more away', pg.filter(x => cd(x) >= 3))];
+  // 3. Discarding in the first 3 turns, by how hard the opening hand was (fewest pieces any of its beings needs)
+  const pat = Object.fromEntries(allCards().filter(c => c.pattern && c.deck !== 'Legends').map(c => [c.name, [...c.pattern.join('')].filter(ch => ch === '1' || ch === 'X').length]));
+  const need = x => { const h = (x.g.hand && x.g.hand[x.p] || []).filter(c => c[1] === 0 && pat[c[0]] != null).map(c => pat[c[0]]); return h.length ? Math.min(...h) : null; };
+  const disc = x => op(x).disc.some(t => t <= 3);
+  const hp = pg.filter(x => need(x) != null), hard = x => need(x) >= 4;
+  const dsc = [col('Kept', pg.filter(x => !disc(x)), 'Kept their cards'), col('Discarded', pg.filter(disc), 'Used the discard action in their first 3 turns'),
+    col('Hard, kept', hp.filter(x => hard(x) && !disc(x)), 'Hard opening hand (every being needs 4+ pieces), kept'), col('Hard, discarded', hp.filter(x => hard(x) && disc(x)), 'Hard opening hand, discarded')];
+  const first1 = pg.filter(x => x.g.first === x.p && op(x).disc.includes(1)), f1 = col('', first1);
+  const fs = x => (x.g.summon_turn[x.p] || [])[0];
+  const fsAvg = f => { const a = hp.filter(f).map(fs).filter(t => t != null); return a.length ? avg(a).toFixed(1) : '–'; };
+  const rateP = p => pct(pg.filter(x => x.p === p && disc(x)).length, pg.filter(x => x.p === p).length);
+  // 4. How soon the first summon came, and summons in the first 3 turns
+  const sumT = [col('Turn 2 or earlier', pg.filter(x => fs(x) != null && fs(x) <= 2)), col('Turn 3', pg.filter(x => fs(x) === 3)), col('Turn 4', pg.filter(x => fs(x) === 4)), col('Turn 5 or later', pg.filter(x => fs(x) == null || fs(x) >= 5))];
+  const sum3 = [0, 1, 2, 3].map(k => col(k === 3 ? '3 or more' : String(k), pg.filter(x => k === 3 ? early(x.g, x.p) >= 3 : early(x.g, x.p) === k)));
+  // 5. The board after round 3 (6 turns)
+  const L3 = pg.filter(x => op(x).lead3), ld = x => op(x).lead3[0];
+  const lead = [col('2+ behind', L3.filter(x => ld(x) <= -2)), col('1 behind', L3.filter(x => ld(x) === -1)), col('Level', L3.filter(x => ld(x) === 0)), col('1 ahead', L3.filter(x => ld(x) === 1)), col('2+ ahead', L3.filter(x => ld(x) >= 2))];
+  const firstLead = avg(L3.filter(x => x.g.first === x.p).map(ld)), fw = G.filter(g => g.first === g.winner).length;
+  const nearGap = near[0].v - avg([near[1], near[2]].filter(c => c.n).map(c => c.v));
+  return `<h2>Openings</h2>
+  <p>The first few turns of the ${G.length} games imported with BGA's full data. Each bar is a win rate with its 95% range; hover for the count and the rate expected from the player and their deck, which takes out who was playing and with what. These are patterns in past games, not proof that a choice causes the result, and the ranges are wide.</p>
+  <h3>Going second: near the opponent or far away?</h3>
+  <div class="grid g2"><div>${svgColumns(near, { label: "second player's first piece: distance to the nearest piece of the first player", W: 470 })}</div>
+  <div><ul class="luck">
+    <li><b>${nearGap >= .08 ? 'Opening right next to the first player pays.' : nearGap <= -.08 ? 'Keeping your distance does better.' : 'Distance makes little difference.'}</b> Going second, a first piece touching the opponent's won ${w(near[0])}, ${vs(near[0])}; 2 squares away ${w(near[1])}; 3 or more ${w(near[2])}.</li>
+    <li><b>Both players:</b> ${adjBy.map(([p, a, b]) => `${p} ${pp(a.v)} touching against ${pp(b.v)} further away`).join('; ')}.</li>
+    <li><b>Why it might work:</b> when the second player opens touching, the first player gets ${oppEarly(1).toFixed(1)} summons out in their first 3 turns, against ${oppEarly(0).toFixed(1)} otherwise. Crowding their first pieces seems to get in the way of their patterns.</li>
+  </ul></div></div>
+  <h3>Centre or edge?</h3>
+  <div class="grid g2"><div>${svgColumns(cen, { label: 'first piece: distance from the centre square (both players)', W: 470 })}</div>
+  <div><ul class="luck"><li><b>${cen[2].v < cen[0].v - .08 ? 'A slight lean toward the centre.' : 'No clear difference.'}</b> First pieces on or next to the centre won ${w(cen[0])}, 2 away ${w(cen[1])}, 3 or more away ${w(cen[2])}. Few openings go far out, so the last bar is the least certain.</li></ul></div></div>
+  <h3>Discarding a tough hand</h3>
+  <div class="grid g2"><div>${svgColumns(dsc, { label: 'discard action in the first 3 turns (hard: every being needs 4+ pieces)', W: 470 })}</div>
+  <div><ul class="luck">
+    <li><b>${Math.abs(dsc[1].v - dsc[0].v) < .06 ? 'Roughly break-even.' : dsc[1].v > dsc[0].v ? 'Discarding has done a little better.' : 'Discarding has done a little worse.'}</b> Players who discarded in their first 3 turns won ${w(dsc[1])} (${vs(dsc[1])}); those who kept won ${w(dsc[0])} (${vs(dsc[0])}).</li>
+    <li><b>Hard hands:</b> discarding won ${w(dsc[3])}, keeping ${w(dsc[2])}. Discarders got their first summon out on their own turn ${fsAvg(x => hard(x) && disc(x))} on average, keepers on turn ${fsAvg(x => hard(x) && !disc(x))}, so the action spent seems to be won back.</li>
+    <li><b>Discarding on the very first turn</b> as first player costs the whole turn; it still won ${w(f1)}.</li>
+    <li><b>Habit:</b> Alex discards early in ${rateP('Alex')} of games, Furf in ${rateP('Furf')}.</li>
+  </ul></div></div>
+  <h3>Summon early</h3>
+  <div class="grid g2"><div>${svgColumns(sumT, { label: 'own turn of the first summon', W: 470 })}</div><div>${svgColumns(sum3, { label: 'summons in the first 3 own turns', W: 470 })}</div></div>
+  <p class="small">The first summon matters more than anything else in the opening: on turn 2 or earlier ${w(sumT[0])}, turn 4 ${w(sumT[2])}, turn 5 or later ${w(sumT[3])}. Part of this is the luck of the draw, since an early summon needs a being whose pattern fits.</p>
+  <h3>The board after round 3</h3>
+  <div class="grid g2"><div>${svgColumns(lead, { label: 'your pieces minus the opponent\'s after both players have had 3 turns', W: 470 })}</div>
+  <div><ul class="luck">
+    <li><b>Going first:</b> the first player won ${fw} of ${G.length} games (${pct(fw, G.length)}), with no measurable advantage.</li>
+    <li><b>A small early deficit is normal for the first player:</b> they have one action less, and after round 3 they average ${sgn(firstLead)} pieces against the second player, yet win as often. Beyond that, each extra piece on the board helps a little.</li>
+  </ul></div></div>`;
+}
+
 function pageAnalysis() {
   const allG = S.games.filter(g => PEOPLE.includes(g.winner));
   const gs = cleanGames(S.games.filter(g => g.type === 'bga' && g.summons && PEOPLE.includes(g.winner)));
@@ -1241,6 +1308,7 @@ function pageAnalysis() {
     ['key', 'Key cards', 'Cards measured by what they do over two turns, the combined key-card score per deck, and legend killers.', () => keyCardsSection(gs) + keyCardsByDeckSection(gs) + legendKillerSection(gs)],
     ['players', 'Alex vs Furf', 'Which cards work for each player.', () => perPlayerHTML],
     ['hands', 'Draws and hands', 'Missing a card against drawing it and not getting it out.', () => handSection(gs)],
+    ['openings', 'Openings', 'Where to start, discarding early, and how soon the first summon comes.', () => openingSection(gs)],
     ['flow', 'How games unfold', 'Leads, comebacks and the endgame trigger.', () => flowSection(gs) + endgameSection(gs)],
     ['undos', 'Undos', 'How often each player undoes, and whether it goes with winning.', () => undoSection(gs)],
     ['luck', 'Luck and reliability', 'How much chance is in these numbers, and which ones to trust.', () => `  <h2>How much is luck?</h2>
@@ -1472,7 +1540,7 @@ function buildFromBGA(raw) {
     duration_min: raw.info.duration_min ?? null, first: PEOPLE.find(p => +by[p].play_order === 1) || null, decks: { Alex: deck.Alex || null, Furf: deck.Furf || null },
     winner: winner || (+by.Alex.score > +by.Furf.score ? 'Alex' : 'Furf'), scores: { Alex: +by.Alex.score, Furf: +by.Furf.score },
     ended_by: raw.info.endgame_reason === 'normal_concede_end' ? 'concession' : 'points', trigger: trigBy || 'N/A',
-    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, trigger_turn: ex.trigger_turn, leg_seq: ex.leg_seq, fx: ex.fx, summon_fx: ex.summon_fx, ...(ex.exact ? { score_seq: ex.score_seq, deck_seq: ex.deck_seq, trigger_reason: ex.trigger_reason, exact: ex.exact, ...(ex.hand ? { hand: ex.hand, flare_ids: ex.flare_ids, flare_parts: ex.flare_parts } : {}), ...(ex.undos ? { undos: ex.undos, undo_seq: ex.undo_seq } : {}) } : {}), ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
+    te: te ? (te[2] === winner ? 'W' : 'L') : 'N/A', undo_checked: true, log_lines: kept.length, summons, summon_turn: ex.summon_turn, tasks: ex.tasks, task_turn: ex.task_turn, flares: ex.flares, first_legend: ex.first_legend, turns: ex.turns, turn_seq: ex.turn_seq, trigger_turn: ex.trigger_turn, leg_seq: ex.leg_seq, fx: ex.fx, summon_fx: ex.summon_fx, ...(ex.exact ? { score_seq: ex.score_seq, deck_seq: ex.deck_seq, trigger_reason: ex.trigger_reason, exact: ex.exact, ...(ex.hand ? { hand: ex.hand, flare_ids: ex.flare_ids, flare_parts: ex.flare_parts } : {}), ...(ex.undos ? { undos: ex.undos, undo_seq: ex.undo_seq } : {}), ...(ex.opening ? { opening: ex.opening } : {}) } : {}), ...(raw.tasks_seen && raw.tasks_seen.length ? { tasks_seen: raw.tasks_seen } : {}) };
   return { game, log: { table: String(raw.table), undo_checked: true, lines }, cards: raw.cards || [], raw: raw.raw && raw.raw.length ? { table: String(raw.table), players: Object.fromEntries((raw.info.players || []).filter(p => p.id).map(p => [p.id, S.players[p.name] || S.players[String(p.name).toLowerCase()] || p.name])), moves: raw.raw } : null };
 }
 function pageImport() {
