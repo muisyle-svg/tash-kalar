@@ -195,3 +195,25 @@ main:has(.cards),main:has(.artgrid),main:has(.trkgrid){max-width:2400px}
 .ckres{list-style:none;padding:0;margin:12px 0 0}
 .ckres li{display:flex;justify-content:space-between;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
 .ckres li.yes{background:#e6f3e8;border-color:#b6d9bd}.ckres li.no{background:#f8e6e4;border-color:#e6bdb7}.ckres li.unk{background:#f3efe6}
+/* Task checker, artwork view */
+.ckview{display:inline-flex;gap:0;margin:0 0 12px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.ckview button{border:none;border-radius:0;padding:5px 14px}.ckview button.on{background:var(--ink);color:#fff}
+.ckboard.art .hot{fill:#fff;fill-opacity:0;transition:fill-opacity .1s}.ckboard.art g:hover .hot{fill-opacity:.28}
+.ckslots{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:4px}
+.ckslots.task{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
+.ckslot{padding:0;border:none;background:none;border-radius:10px;cursor:pointer;display:flex;flex-direction:column;align-items:stretch;gap:3px;font:inherit;color:inherit;text-align:center}
+.ckslot .art{width:100%;transition:transform .1s,box-shadow .1s}.ckslot:hover .art{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.25)}
+.ckslot.empty{border:2px dashed var(--line);aspect-ratio:250/420;align-items:center;justify-content:center;color:var(--muted);font-size:12px}
+.ckslot.task.empty{aspect-ratio:406/240}.ckslot.empty:hover{border-color:var(--ink);color:var(--ink)}
+.ckslot.on .art{box-shadow:0 0 0 3px #d9a520}.ckslot small{font-size:11px;color:var(--muted);line-height:1.2}
+.ckpick{position:fixed;inset:0;background:rgba(20,16,10,.55);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto}
+.ckpick-in{max-width:980px;width:100%;margin:0}
+.ckpick-h{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.ckpick-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}.ckpick-g.task{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.cktasks.art{grid-template-columns:1fr}.cktasks.art>div{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}.cktasks.art>div>.small{grid-column:1/-1}
+.cktaskart{position:relative;display:block!important;cursor:pointer}.cktaskart input{position:absolute;opacity:0;pointer-events:none}
+.cktaskart .art{width:100%;opacity:.6;filter:saturate(.6);transition:opacity .1s,box-shadow .1s}.cktaskart:hover .art{opacity:.9}
+.cktaskart:has(input:checked) .art{opacity:1;filter:none;box-shadow:0 0 0 3px #d9a520}
+.cktaskart:has(input:checked)::after{content:"✓";position:absolute;top:4px;right:6px;background:#d9a520;color:#fff;border-radius:50%;width:20px;height:20px;font-size:13px;line-height:20px;text-align:center;font-weight:700}
+.cktaskart input:focus-visible+.art{outline:2px solid var(--ink);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
