@@ -248,3 +248,9 @@ main:has(.ckgrid){max-width:2000px}
 .ckgame button{padding:3px 10px;font-size:15px;line-height:1.2}
 .ckgame select{max-width:min(100%,320px)}
 .ckturnl{min-width:170px;font-size:14px}
+/* Task checker scoreboard */
+.ckscore{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;padding:10px 16px}
+.ckturn{font-size:18px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ckdot{width:14px;height:14px;border-radius:50%;display:inline-block}.ckdot.p-Alex{background:var(--alex)}.ckdot.p-Furf{background:var(--furf)}
+.ckpts{display:flex;align-items:baseline;gap:10px;font-size:18px;flex-wrap:wrap}.ckpts .big{font-size:30px;font-weight:700;line-height:1}
+.ckleadl{font-size:14px;color:var(--muted);margin-left:6px}
