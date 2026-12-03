@@ -1166,7 +1166,6 @@ function pageAnalysis() {
   const lcount = [0, 1, 2, 3].map(k => { const sub = pg.filter(x => k === 3 ? lc(x.g, x.p) >= 3 : lc(x.g, x.p) === k); return { k, r: cardRow(sub) }; });
   // task points lead at the end
   const tv = taskPts(), tp = (g, p) => sum((g.tasks[p] || []).map(t => tv[t] || 0));
-  const td = [[-99, -5, '−5 or less'], [-4, -2, '−4 to −2'], [-1, 1, '−1 to +1'], [2, 4, '+2 to +4'], [5, 99, '+5 or more']].map(([lo0, hi0, x]) => { const sub = pg.filter(x => { const d = tp(x.g, x.p) - tp(x.g, other(x.p)); return d >= lo0 && d <= hi0; }); const w = sum(sub.map(x => x.win)); const [lo, hi] = wilson(w, sub.length); return { x, v: sub.length ? w / sub.length : 0, lo, hi, n: sub.length, tip: `${sub.length} player-games, won ${w}` }; });
   // flares
   const used = x => { const f = x.g.flares && x.g.flares[x.p]; return f ? f.upper + f.lower + f.both : 0; };
   const fl0 = cardRow(pg.filter(x => used(x) <= 1)), fl3 = cardRow(pg.filter(x => used(x) >= 3));
@@ -1213,10 +1212,7 @@ function pageAnalysis() {
   const chapters = [
     ['summary', 'Summary', 'What decides games, in brief.', () => `  <div class="callout">${aw > n - aw ? `Alex leads ${aw}–${n - aw}` : aw < n - aw ? `Furf leads ${n - aw}–${aw}` : `The record is level at ${aw}–${n - aw}`}${Math.abs(aw - n / 2) <= 2 * sdW ? `, within what chance alone produces over ${n} games` : ` over ${n} games, more than chance alone usually produces`}. Going first ${Math.abs(fw / Math.max(1, fg.length) - .5) < .05 ? 'makes no measurable difference' : `wins ${pct(fw, fg.length)} of the time, within the range of chance`}. <b>Legends matter most</b>: whoever gets more of them out usually wins${legends.some(c => c.a.v - c.a.ci > 0) ? `, and ${names(legends.filter(c => c.a.v - c.a.ci > 0))} ${legends.filter(c => c.a.v - c.a.ci > 0).length === 1 ? 'is the only card' : 'are the only cards'} whose effect on winning is clear of chance` : ''}. Differences between ordinary deck cards are still within what luck alone would produce, so card rankings are best read as tendencies.</div>
   <h2>What decides games</h2>
-  <div class="grid g2">
-    <div><h3>Legend advantage</h3>${svgColumns(ld, { label: 'your legends minus your opponent\'s, in a game', W: 470 })}<p class="small">Getting one more legend out than your opponent takes you from about ${pp(ld[3].v)} to ${pp(ld[4].v)}; with no legend at all you win ${pp(lcount[0].r.wr)} of the time. Part of this is the luck of the legend draw, but each legend still needs its pattern built.</p></div>
-    <div><h3>Task points</h3>${svgColumns(td, { label: 'your task points minus your opponent\'s, at the end', W: 470 })}<p class="small">Most points come from tasks, so this tracks the final score closely. A lead of 2–3 task points is already hard to overturn.</p></div>
-  </div>
+  <div style="max-width:760px"><h3>Legend advantage</h3>${svgColumns(ld, { label: 'your legends minus your opponent\'s, in a game', W: 700 })}<p class="small">Getting one more legend out than your opponent takes you from about ${pp(ld[3].v)} to ${pp(ld[4].v)}; with no legend at all you win ${pp(lcount[0].r.wr)} of the time. Part of this is the luck of the legend draw, but each legend still needs its pattern built.</p></div>
   <h3>Decks</h3>
   <div class="grid g2"><div><p class="small muted">Win % when playing each deck (both players):</p>${svgBars(deckBars, { W: 470 })}</div><div><p class="small muted">Win % when facing each deck:</p>${svgBars(vsBars, { W: 470 })}</div></div>
   <p class="small">Some deck differences look large, but almost every range overlaps 50%, and once players and cards are accounted for no deck is clearly stronger. ${(() => { const v = deckW.filter(x => x.vn >= 15).map(x => ({ d: x.d, r: x.vw / x.vn })).sort((a, b) => b.r - a.r); return v.length > 1 ? `The clearest pattern is the opposing deck: players do best against ${v[0].d} (${pp(v[0].r)}) and worst against ${v[v.length - 1].d} (${pp(v[v.length - 1].r)}).` : ''; })()}</p>
