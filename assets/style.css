@@ -223,3 +223,7 @@ main:has(.cards),main:has(.artgrid),main:has(.trkgrid){max-width:2400px}
 .cksol>li.end{grid-template-columns:1fr}.cksol ul{margin:4px 0 0;padding-left:18px;font-size:14px}
 .cksolb svg{width:100%;display:block}
 @media (max-width:560px){.cksol>li{grid-template-columns:1fr}.cksolb{max-width:260px}}
+.ckend{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:14px;align-items:start;margin-top:6px}.ckend p{margin:5px 0;font-size:14px}
+.cksc{margin:2px 0 6px;padding-left:18px;font-size:14px}
+@media (max-width:640px){.ckend{grid-template-columns:1fr}.cksolb.end{max-width:300px}}
+.ckscw{overflow-x:auto;max-width:100%}.cksol>li>div,.ckend>div{min-width:0}

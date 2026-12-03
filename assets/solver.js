@@ -691,8 +691,8 @@ const SV = (() => {
   }
   // goal: any of { task, summon (+ sq), legend: true, endgame: true, lead: true, points: X }, all required together. Returns { ok: true | false | null (search limit reached), nodes }.
   // The winning line, for the checker to show (only when asked): every state on the path with what started it.
-  function traceOf(trail, goal, task) {
-    return { task, steps: trail.map(t => ({ lab: t.lab || null, b: Array.from(t.b), act: t.act, hand: t.hand.slice(), pend: t.pend, frozen: t.frozen, flare: t.flare, eff: t.q.filter(x => x.k[0] === '@' || x.k[0] === '~' || x.k[0] === '*').map(x => x.k) })) };
+  function traceOf(trail, goal, end) {
+    return { task: end.task, end, steps: trail.map(t => ({ lab: t.lab || null, b: Array.from(t.b), act: t.act, hand: t.hand.slice(), pend: t.pend, frozen: t.frozen, flare: t.flare, eff: t.q.filter(x => x.k[0] === '@' || x.k[0] === '~' || x.k[0] === '*').map(x => x.k) })) };
   }
   function solve(pos, goal, opts = {}) {
     const limit = opts.limit || 2e6, t0 = Date.now(); let seen, nodes0 = 0, passLimit = 0;
@@ -717,6 +717,16 @@ const SV = (() => {
       const [me, op] = scores(s); if (me >= 9 || op >= 9) return true;
       if (pos.deck != null && pos.deck > 0) { const kept = s.hand.filter(c => !CARD[c].legend).length + (s.pend ? 1 : 0); if (Math.max(0, 3 - kept) + s.xd >= pos.deck) return true; }
       return false;
+    };
+    // Summary of the end of the turn on the winning line (for "Show how").
+    const endInfo = s => {
+      let mineL = 0, oppL = 0; for (const i of SQS) { if (s.b[i] === 3) mineL++; else if (s.b[i] === -3) oppL++; }
+      const ok = offer.filter(t => TASKS[t](s)).sort((a, b) => (VAL[b] || 0) - (VAL[a] || 0));
+      const task = goal.task || ok[0] || null, [me, op] = scores(s), c = counts(s);
+      const kept = s.hand.filter(x => !CARD[x].legend).length + (s.pend ? 1 : 0), draws = Math.max(0, 3 - kept) + s.xd;
+      return { task, claim: task ? VAL[task] || 0 : 0, myTasks: pos.myPoints || 0, oppTasks: pos.oppPoints || 0, mineL, oppL, myPend: s.pend || null, oppPend: !!pos.oppPending,
+        me, op, deck: pos.deck, draws, deckOut: pos.deck != null && pos.deck > 0 && draws >= pos.deck, ends: endgame(s),
+        met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.slice(), frozen: s.frozen, flare: s.flare, sup: s.sup.slice() };
     };
     const scoreOk = s => { if (!goal.lead && goal.points == null) return true; const [me, op] = scores(s); return (!goal.lead || me > op) && (goal.points == null || me >= goal.points); };
     const done = s => (!taskOk || taskOk(s)) && (!goal.summon || s.hit) && (!goal.legend || s.sm[4] > 0) && (!goal.endgame || endgame(s)) && scoreOk(s);
@@ -752,7 +762,7 @@ const SV = (() => {
     for (const [rel, lim] of passes) {
       REL = rel; seen = new Seen(opts.bits || 23); nodes0 = nodes; passLimit = nodes + (rel ? lim : limit - nodes);
       if (opts.trace) trail = [s0];
-      try { seen.add(hash(s0)); if (dfs(s0)) { REL = null; return { ok: true, nodes, ms: Date.now() - t0, ...(trail ? { trace: traceOf(trail, goal, taskOk ? goal.task : offer.find(t => TASKS[t](trail[trail.length - 1])) || null) } : {}) }; } }
+      try { seen.add(hash(s0)); if (dfs(s0)) { REL = null; return { ok: true, nodes, ms: Date.now() - t0, ...(trail ? { trace: traceOf(trail, goal, endInfo(trail[trail.length - 1])) } : {}) }; } }
       catch (e) { if (e !== LIMIT) { REL = null; throw e; } if (!rel) reachedLimit = true; }
     }
     REL = null;

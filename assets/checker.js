@@ -281,7 +281,7 @@ function ckDiff(a, b, sumSq) {
   for (const i of gone) { if (used.has(i) || b[i]) continue; const j = added.find(j => !used.has(j) && b[j] === a[i] && j !== sumSq); if (j == null) continue; used.add(i); used.add(j); out.push(`move ${ckPc(a[i])} from ${nm(i)} to ${nm(j)}${a[j] ? `, destroying ${ckPc(a[j])}` : ''}`); mk[ckSqOf(i)] = 'move'; mk[ckSqOf(j)] = a[j] ? 'kill' : 'move'; }
   for (let i = 0; i < 81; i++) {
     if (a[i] === b[i] || used.has(i)) continue; const k = ckSqOf(i);
-    if (i === sumSq) { mk[k] = a[i] ? 'kill' : 'move'; if (a[i]) out.push(`(destroying ${ckPc(a[i])} on ${nm(i)})`); continue; }
+    if (i === sumSq) { mk[k] = a[i] ? 'kill' : 'move'; if (a[i]) out.push(`summoned onto ${ckPc(a[i])} on ${nm(i)}, destroying it`); continue; }
     if (!a[i]) { out.push(`place ${ckPc(b[i])} on ${nm(i)}`); mk[k] = 'move'; }
     else if (!b[i]) { out.push(`destroy ${ckPc(a[i])} on ${nm(i)}`); mk[k] = 'kill'; }
     else if (Math.sign(a[i]) !== Math.sign(b[i])) { out.push(`${ckPc(a[i])} on ${nm(i)} becomes ${ckPc(b[i])}`); mk[k] = 'kill'; }
@@ -308,17 +308,39 @@ function ckSolutionHTML(tr, goal) {
     const d = ckDiff(a.b, b.b, b.lab && b.lab[0] === 'summon' ? b.lab[2] : -1);
     if (b.lab && b.lab[0] === 'summon') d.mk[ckSqOf(b.lab[2])] = d.mk[ckSqOf(b.lab[2])] || 'move';
     const card = !b.lab && a.eff.length ? a.eff[a.eff.length - 1].slice(1) : null;
-    for (const l of d.out) cur.lines.push(l.charAt(0).toUpperCase() + l.slice(1) + (card && !l.startsWith('(') ? ` (${card})` : ''));
+    for (const l of d.out) cur.lines.push(l.charAt(0).toUpperCase() + l.slice(1) + (card && !l.startsWith("summoned") ? ` (${card})` : ''));
     if (b.act > a.act && !b.lab) cur.lines.push(`Gain ${b.act - a.act === 1 ? 'an action' : b.act - a.act + ' actions'}${card ? ` (${card})` : ''}`);
     Object.assign(cur.mk, d.mk); cur.b = b.b;
   }
   groups.push(cur);
   const bd = arr => { const o = {}; arr.forEach((v, i) => { if (v) o[ckSqOf(i)] = v; }); return o; };
   const board = g => CK.art ? ckBoardArtSVG(bd(g.b), g.mk) : ckBoardSVG(bd(g.b), g.mk);
-  const last = st[st.length - 1];
-  const end = [tr.task && (goal.task || goal.endgame || goal.lead || goal.points != null) ? `Claim ${tr.task}` : '', `${last.act} action${last.act === 1 ? '' : 's'} left over`].filter(Boolean);
+  const e = tr.end, allMk = Object.assign({}, ...groups.slice(1).map(g => g.mk));
   return `<ol class="cksol">${groups.slice(1).map(g => `<li><div><b>${esc(g.head)}</b>${g.lines.length ? `<ul>${g.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</div><div class="cksolb">${board(g)}</div></li>`).join('')}
-    <li class="end"><div><b>End of the turn</b><ul>${end.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div></li></ol>`;
+    <li class="end">${e ? ckEndHTML(e, board({ b: st[st.length - 1].b, mk: allMk })) : ''}</li></ol>`;
+}
+
+// The state at the end of the turn on the winning line: claim, scores, end-of-game trigger, board and what is left.
+function ckEndHTML(e, boardSVG) {
+  const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, diff = e.me - e.op;
+  const why = [];
+  if (e.me >= 9) why.push(`you have ${e.me} points (9 or more)`);
+  if (e.op >= 9) why.push(`the opponent has ${e.op} points (9 or more)`);
+  if (e.deckOut) why.push(`you draw your last card (${pl(e.draws, 'card')} to draw, ${e.deck} left in your deck)`);
+  const deckLine = e.deck == null ? 'cards left in your deck not set' : `you draw ${pl(e.draws, 'card')}, ${pl(Math.max(0, e.deck - e.draws), 'card')} left in your deck after`;
+  const c = e.counts, hand = e.hand.filter(Boolean);
+  return `<b>End of the turn</b>
+  <div class="ckend"><div>
+    <p><b>Claim:</b> ${e.task ? `<span class="cn" data-card="${esc(e.task)}">${esc(e.task)}</span> (${pl(e.claim, 'point')})` : 'no task'}${e.offerMet.length > 1 ? ` <span class="small muted">(also met: ${e.offerMet.filter(t => t !== e.task).map(esc).join(', ')}; only one can be claimed)</span>` : ''}</p>
+    <p><b>Score:</b></p><ul class="cksc">
+      <li>You: <b>${e.me}</b> = ${e.myTasks} from tasks${e.claim ? ` + ${e.claim} for this task` : ''} + ${pl(e.mineL, 'legendary piece')}${e.myPend ? ' − 2 for your pending being' : ''}</li>
+      <li>Opponent: <b>${e.op}</b> = ${e.oppTasks} from tasks + ${pl(e.oppL, 'legendary piece')}${e.oppPend ? ' − 2 for their pending being' : ''}</li></ul>
+    <p><b>Lead:</b> ${diff > 0 ? `you lead by ${pl(diff, 'point')}` : diff < 0 ? `the opponent leads by ${pl(-diff, 'point')}` : 'tied'}</p>
+    <p><b>End of the game:</b> ${e.ends ? `<span class="tag ok">triggered</span> because ${why.join(' and ')}. The opponent gets one last turn, then you get one more.` : `not triggered (no one has 9 points; ${deckLine}).`}</p>
+    <p><b>Board:</b> your ${pl(c.mn, 'piece')} (${c.mu} upgraded) · the opponent's ${c.on} (${c.ou} upgraded). Left in your supply: ${e.sup[0]} common/heroic, ${e.sup[1]} legendary.</p>
+    <p><b>Left over:</b> ${pl(e.act, 'action')}; in hand ${hand.length ? hand.map(n => `<span class="cn" data-card="${esc(n)}">${esc(n)}</span>`).join(', ') : 'nothing'}${e.myPend ? `; pending being ${esc(e.myPend)}` : ''}${e.frozen ? `; frozen effect ${esc(e.frozen)}` : ''}${e.flare >= 0 ? `; Flare #${e.flare + 1} still in hand` : ''}.</p>
+    ${e.met.length ? `<p><b>Tasks met at the end:</b> ${e.met.map(t => `${esc(t)}${e.offerMet.includes(t) ? '' : ' <span class="small muted">(not on offer)</span>'}`).join(', ')}</p>` : ''}
+  </div><div class="cksolb end">${boardSVG}</div></div>`;
 }
 
 function ckRun() {
