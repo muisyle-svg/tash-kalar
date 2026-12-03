@@ -124,7 +124,7 @@ function ckRender() {
   const groups = {}; for (const t of S.cards.tasks) (groups[t.type] = groups[t.type] || []).push(t);
   const summonOpts = [...new Set([...CK.hand, ...CK.legends, CK.school === 'Etherweave' ? CK.pending : ''].filter(Boolean))];
   $('#app').innerHTML = `<h1>Task checker</h1>
-  <p class="muted" style="max-width:820px">Set up a position, then ask whether you can claim a task or summon a being this turn. The checker tries every legal sequence: placing pieces, summoning, every choice inside each card's effect, extra actions, your flare (also when your own moves make it usable), warp and frozen effects. It only answers yes or no and never shows how.</p>
+  <p class="muted" style="max-width:820px">Set up a position, then ask whether you can claim a task or summon a being this turn. The checker tries every legal sequence: placing pieces, summoning, every choice inside each card's effect, extra actions, your flare (also when your own moves make it usable), warp and frozen effects. It answers yes or no. Only for a turn loaded from a game and left unchanged can it also show how.</p>
   <div class="ckview" role="group" aria-label="View"><button class="ghost ${CK.art ? '' : 'on'}" data-view="0">Simple</button><button class="ghost ${CK.art ? 'on' : ''}" data-view="1">Artwork</button></div>
   <div class="ckgrid ${CK.art ? 'art' : ''}">
     <div>
@@ -139,7 +139,7 @@ function ckRender() {
         <div class="controls"><label>Game ${sel('ckGame', games.map(g => [g.n, `Game ${g.n}${g.date ? ' · ' + g.date : ''}`]), store.get('tk-ck-game', games[0] && games[0].n), null)}</label><label>Turn <input id="ckTurn" type="number" min="1" style="width:70px" value="${store.get('tk-ck-turn', 1)}"></label><button id="ckLoad">Load</button></div>
       </details>
     </div>
-    <div>
+    <div class="ckright">
       <div class="panel">
         <h3 style="margin-top:0">Your cards</h3>
         <div class="ckform">
@@ -165,7 +165,7 @@ function ckRender() {
           <label>Your points from tasks <input id="ckMyPts" type="number" min="0" max="30" style="width:70px" value="${CK.myPoints}"></label>
           <label>Opponent's points from tasks <input id="ckOppPts" type="number" min="0" max="30" style="width:70px" value="${CK.oppPoints}"></label>
           <label><input type="checkbox" id="ckOppPend" ${CK.oppPending ? 'checked' : ''}> Opponent has a pending being (−2)</label>
-          <label><input type="checkbox" id="ckLast" ${CK.lastTurn ? 'checked' : ''}> This is the last turn of the game (a tie goes to more upgraded pieces, then to more pieces on the board)</label>
+          <label title="A tie in points goes to more upgraded pieces, then to more pieces on the board"><input type="checkbox" id="ckLast" ${CK.lastTurn ? 'checked' : ''}> This is the last turn of the game</label>
           <label>Cards left in your deck <input id="ckDeck" type="number" min="0" max="30" style="width:70px" placeholder="?" value="${CK.deck}"></label>
           ${CK.art ? `<div><span class="small muted">Tasks on offer</span><div class="ckslots task">${[0, 1, 2].map(i => ckSlot('offer', i, CK.offer[i], 'Task on offer')).join('')}</div></div>` : `<label>Tasks on offer ${[0, 1, 2].map(i => sel('ckOffer' + i, S.cards.tasks.map(t => t.name), CK.offer[i])).join(' ')}</label>`}
           <p class="small muted" style="margin:0">Points on the board (legendary pieces, −2 for your pending being) are counted from the position. The game ends when either player has 9 or more points at the end of your turn (the task you claim this turn counts), or when you draw the last card of your deck.</p>

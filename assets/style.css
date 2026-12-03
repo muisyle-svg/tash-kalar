@@ -227,3 +227,17 @@ main:has(.cards),main:has(.artgrid),main:has(.trkgrid){max-width:2400px}
 .cksc{margin:2px 0 6px;padding-left:18px;font-size:14px}
 @media (max-width:640px){.ckend{grid-template-columns:1fr}.cksolb.end{max-width:300px}}
 .ckscw{overflow-x:auto;max-width:100%}.cksol>li>div,.ckend>div{min-width:0}
+/* Task checker on wide screens: wider page, bigger board, cards and goals side by side */
+main:has(.ckgrid){max-width:2000px}
+@media (min-width:1300px){
+  .ckgrid{grid-template-columns:minmax(440px,560px) minmax(0,1fr)}
+  .ckgrid .ckboard{max-width:560px}
+  .ckgrid>div:first-child{position:sticky;top:64px}
+}
+@media (min-width:1550px){
+  .ckgrid{grid-template-columns:minmax(480px,620px) minmax(0,1fr)}
+  .ckgrid .ckboard{max-width:620px}
+  .ckright{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:0 16px;align-items:start}
+  .ckright>details{grid-column:1/-1}
+}
+@media (min-width:1300px) and (max-height:760px){.ckgrid>div:first-child{position:static}}
