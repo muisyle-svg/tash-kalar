@@ -32,7 +32,9 @@ const SV = (() => {
   let CARD = {}, CID = {};
   const TRANS = [(x, y) => [x, y], (x, y) => [-x, y], (x, y) => [x, -y], (x, y) => [-x, -y], (x, y) => [y, x], (x, y) => [-y, x], (x, y) => [y, -x], (x, y) => [-y, -x]];
   const sgn = v => v > 0 ? 1 : v < 0 ? -1 : 0;
+  let TASK_LIST = [];
   function setCards(cards) {
+    TASK_LIST = cards.tasks;
     CARD = {}; CID = {};
     const add = (c, deck) => {
       const rows = c.pattern || [], cells = [];
@@ -90,7 +92,7 @@ const SV = (() => {
   // s: { b, act, hand[], pend, frozen, flare, disc[], gw, sup[myNL,myL,opNL,opL], d[c,h,l], sm[n,red,green,col,leg],
   //      en, poss, vd, mult, du (discard used), bomb, ee, first, mot, q[] (effect steps still to resolve, last = next), hit }
   const clone = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
-    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, pr: s.pr });
+    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr });
   // 64-bit hash of a state (two 32-bit FNV-style lanes), fed with numbers rather than a string key.
   let H1 = 0, H2 = 0;
   const feed = c => { H1 = Math.imul(H1 ^ c, 0x01000193); H2 = Math.imul(H2 ^ c, 0x5bd1e995); H2 ^= H2 >>> 15; };
@@ -101,7 +103,7 @@ const SV = (() => {
     feed(s.act + 100); for (const c of s.hand) feed(cid(c)); feed(1000); feed(cid(s.pend)); feed(cid(s.frozen)); feed(s.flare + 2000);
     for (const c of s.disc) feed(cid(c)); feed(1001); feed(s.gw + 3000);
     for (const x of s.sup) feed(x); for (const x of s.d) feed(Math.min(x, 9)); for (const x of s.sm) feed(Math.min(x, 3));
-    feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000);
+    feed(s.hit); feed(s.xd); feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000);
     if (s.q.length) { const k = JSON.stringify(s.q); for (let i = 0; i < k.length; i++) feed(k.charCodeAt(i)); }
     return [(H1 >>> 0) || 1, H2 >>> 0];
   }
@@ -333,7 +335,9 @@ const SV = (() => {
   };
   E['Naiad'] = (s, st) => H.naiad(s, { c: NEI[st.sq].filter(j => s.b[j] > 0), n: 2 });
   H.naiad = (s, st) => { const out = [s]; for (const a of st.c) if (s.b[a] > 0) for (const b of NEI[a]) if (canStd(s, a, b)) { const t = clone(s); moveP(t, a, b); if (st.n > 1) push(t, { k: 'naiad', c: st.c.filter(j => j !== a && j !== b), n: st.n - 1 }); out.push(t); } return out; };
-  E['Kiskin Spirit'] = E['Forest Mystic'] = s => [s]; // card draws only
+  // Card draws only matter for the end-of-game check (drawing the last card of your deck).
+  E['Kiskin Spirit'] = s => [s, withT(s, t => { t.xd++; })[0]];
+  E['Forest Mystic'] = s => { s.xd++; return [s]; };
   E['Dryad'] = (s, st) => opt(s, NEI[st.sq].filter(j => s.b[j] < 0 && s.b[j] > -3).map(j => withT(s, t => convert(t, j, 1, 1))).flat());
   E['Centaur Spearman'] = (s, st) => opt(s, each([0, 1, 2, 3, 4, 5, 6, 7], d => { const b = STEP[st.sq][d]; if (!canCmb(s, st.sq, b)) return []; const t = clone(s); moveP(t, st.sq, b); const n = ray(b, d).find(j => t.b[j]); if (n != null && R(t.b[n]) < 3) kill(t, n); return [t]; }));
   E['Centaur Chieftain'] = (s, st) => opt(s, each([0, 1, 2, 3, 4, 5, 6, 7], d => { const b = STEP[st.sq][d]; if (!canCmb(s, st.sq, b)) return []; const t = clone(s); moveP(t, st.sq, b); return [push(t, { k: 'chief', d, x: b, n: 3 })]; }));
@@ -543,7 +547,7 @@ const SV = (() => {
       // Summon a being (hand or pending being).
       for (const name of new Set([...s.hand, ...(s.pend ? [s.pend] : [])])) {
         if (!CARD[name]) continue;
-        for (const [sq, vi, used] of placements(base, name)) { const t = summon(base, name, sq, vi, used, goal); if (t.hit) return [t]; out.push(t); }
+        for (const [sq, vi, used] of placements(base, name)) { const t = summon(base, name, sq, vi, used, goal); if (t.hit && goal.pure) return [t]; out.push(t); }
       }
       // Place a common piece.
       if (base.sup[0] > 0) for (const i of placeSquares(base)) { const t = clone(base); t.act--; place(t, i, 1, 1); out.push(t); }
@@ -674,7 +678,7 @@ const SV = (() => {
     const b = new Int8Array(81);
     for (const [k, v] of Object.entries(pos.board || {})) { const [x, y] = k.split(',').map(Number); const i = at(x, y); if (i >= 0) b[i] = v; }
     const s = { b, act: pos.actions ?? 2, hand: (pos.hand || []).filter(c => CARD[c]).sort(), pend: pos.pending && CARD[pos.pending] ? pos.pending : null, frozen: pos.frozen && CARD[pos.frozen] ? pos.frozen : null,
-      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: 0, q: [], hit: 0, pr: null };
+      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: 0, q: [], hit: 0, xd: 0, pr: null };
     for (const c of pos.discard || []) s.disc = addDisc(s.disc, c);
     if (pos.gateway) { const [x, y] = pos.gateway.split(',').map(Number); const i = at(x, y); if (i >= 0 && b[i] > 0 && b[i] < 3) s.gw = i; }
     const c = { m: [0, 0], o: [0, 0] }; for (const i of SQS) { const v = b[i]; if (v) (v > 0 ? c.m : c.o)[R(v) === 3 ? 1 : 0]++; }
@@ -682,19 +686,41 @@ const SV = (() => {
     s.sup = [sp.myNL ?? Math.max(0, 17 - c.m[0]), sp.myL ?? Math.max(0, 3 - c.m[1]), sp.opNL ?? Math.max(0, 17 - c.o[0]), sp.opL ?? Math.max(0, 3 - c.o[1])];
     return s;
   }
-  // goal: { task: name } or { summon: card name, sq: index or null }. Returns { ok: true | false | null (search limit reached), nodes }.
+  // goal: any of { task, summon (+ sq), legend: true, endgame: true, lead: true, points: X }, all required together. Returns { ok: true | false | null (search limit reached), nodes }.
   function solve(pos, goal, opts = {}) {
     const limit = opts.limit || 2e6, t0 = Date.now(); let seen, nodes0 = 0, passLimit = 0;
     if (goal.sq != null && typeof goal.sq === 'string') { const [x, y] = goal.sq.split(',').map(Number); goal = { ...goal, sq: at(x, y) }; }
-    const check = goal.task ? TASKS[goal.task] : null; if (goal.task && !check) throw new Error('Unknown task ' + goal.task);
+    const taskOk = goal.task ? TASKS[goal.task] : null; if (goal.task && !taskOk) throw new Error('Unknown task ' + goal.task);
     if (goal.summon && !CARD[goal.summon]) throw new Error('Unknown card ' + goal.summon);
-    let nodes = 0; const LIMIT = {}; const prog = goal.task && PROGRESS[goal.task];
+    if (goal.points != null) goal = { ...goal, points: Number(goal.points) };
+    goal = { ...goal, pure: !!goal.summon && !goal.task && !goal.legend && !goal.endgame && !goal.lead && goal.points == null };
     const s0 = initState(pos);
+    // End of the game (High Form): at the end of this turn either player has 9+ points (tasks + legendary pieces − 2 for a
+    // pending being), or you draw the last card of your deck. The task you claim this turn counts toward your points.
+    const VAL = {}; for (const t of TASK_LIST) VAL[t.name] = t.value;
+    const offer = (pos.offer || []).filter(t => TASKS[t]);
+    // End-of-turn scores: [yours (incl. the best task you could claim now, or the goal task), opponent's].
+    const scores = s => {
+      let mineL = 0, oppL = 0; for (const i of SQS) { if (s.b[i] === 3) mineL++; else if (s.b[i] === -3) oppL++; }
+      const claim = goal.task ? VAL[goal.task] : Math.max(0, ...offer.filter(t => TASKS[t](s)).map(t => VAL[t] || 0));
+      return [(pos.myPoints || 0) + claim + mineL - (s.pend ? 2 : 0), (pos.oppPoints || 0) + oppL - (pos.oppPending ? 2 : 0)];
+    };
+    const endgame = s => {
+      const [me, op] = scores(s); if (me >= 9 || op >= 9) return true;
+      if (pos.deck != null && pos.deck > 0) { const kept = s.hand.filter(c => !CARD[c].legend).length + (s.pend ? 1 : 0); if (Math.max(0, 3 - kept) + s.xd >= pos.deck) return true; }
+      return false;
+    };
+    const scoreOk = s => { if (!goal.lead && goal.points == null) return true; const [me, op] = scores(s); return (!goal.lead || me > op) && (goal.points == null || me >= goal.points); };
+    const done = s => (!taskOk || taskOk(s)) && (!goal.summon || s.hit) && (!goal.legend || s.sm[4] > 0) && (!goal.endgame || endgame(s)) && scoreOk(s);
+    let nodes = 0; const LIMIT = {};
+    const tprog = goal.task && PROGRESS[goal.task];
+    const scoring = goal.endgame || goal.lead || goal.points != null;
+    const prog = tprog || goal.legend || scoring ? (s => (tprog ? tprog(s) : 0) + (goal.legend ? 3 * s.sm[4] : 0) + (scoring ? 2 * cnt(s, (i, v) => v === 3) - (goal.lead ? 2 * cnt(s, (i, v) => v === -3) : 0) : 0)) : null;
     const dfs = s => {
       if (++nodes > passLimit) throw LIMIT;
       if (opts.progress && !(nodes & 0xffff)) opts.progress(nodes);
-      if (s.hit) return true;
-      if (!s.q.length && check && check(s)) return true;
+      if (goal.pure && s.hit) return true;
+      if (!s.q.length && !goal.pure && done(s)) return true;
       if (seen.size > seen.n * 0.7) throw LIMIT;
       if (REL && !s.q.length) s.pr = computeRel(s);
       let kids = successors(s, goal);
@@ -704,7 +730,7 @@ const SV = (() => {
         const sc = kids.map((t, i) => { let v = (prog ? 10 * prog(t) : 0) + t.act + (t.hit ? 1e6 : 0); if (pr) { const b = t.b; for (let j = 0; j < 81; j++) if (b[j] > 0 && b[j] !== b0[j]) v += pr[j]; } return [v, i]; });
         sc.sort((a, b) => b[0] - a[0] || a[1] - b[1]); kids = sc.map(x => kids[x[1]]);
       }
-      for (const t of kids) if (t.hit || seen.add(hash(t))) { if (dfs(t)) return true; }
+      for (const t of kids) if ((goal.pure && t.hit) || seen.add(hash(t))) { if (dfs(t)) return true; }
       return false;
     };
     // Pass 1: placements limited to useful squares (finds most "yes" answers fast). Pass 2: everything.
