@@ -7,7 +7,7 @@ const CK_LIMITS = [['Quick', 500000], ['Normal', 2000000], ['Thorough', 8000000]
 const ckName = k => { const [x, y] = k.split(',').map(Number); return 'ABCDEFGHI'[x - 1] + (10 - y); };
 const ckKeyOf = name => { const m = /^\s*([A-Ia-i])\s*([1-9])\s*$/.exec(name || ''); if (!m) return null; const k = `${'ABCDEFGHI'.indexOf(m[1].toUpperCase()) + 1},${10 - +m[2]}`; return RP_ON(...k.split(',').map(Number)) ? k : null; };
 const CK_BRUSHES = [[1, 'Your common'], [2, 'Your heroic'], [3, 'Your legendary'], [-1, 'Opponent common'], [-2, 'Opponent heroic'], [-3, 'Opponent legendary'], [0, 'Empty'], ['gw', 'Your Gateway']];
-function ckDefault() { return { loadedSig: '', board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
+function ckDefault() { return { loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
 let CK = null, ckWorker = null;
 
 async function pageChecker(arg, arg2) {
@@ -23,7 +23,7 @@ function ckPos() {
   const hand = [...CK.hand, ...CK.legends].filter(Boolean);
   return { board: CK.board, gateway: CK.gateway, hand, pending: CK.school === 'Etherweave' ? CK.pending || null : null, frozen: CK.school === 'Everfrost' ? CK.frozen || null : null,
     discard: CK.discard, flare: CK.flare, actions: CK.actions, first: CK.first,
-    offer: CK.offer.filter(Boolean), myPoints: +CK.myPoints || 0, oppPoints: +CK.oppPoints || 0, oppPending: !!CK.oppPending, deck: CK.deck === '' || CK.deck == null ? null : +CK.deck };
+    offer: CK.offer.filter(Boolean), myPoints: +CK.myPoints || 0, oppPoints: +CK.oppPoints || 0, oppPending: !!CK.oppPending, lastTurn: !!CK.lastTurn, deck: CK.deck === '' || CK.deck == null ? null : +CK.deck };
 }
 
 function ckBoardSVG(bd = CK.board, mk = null) {
@@ -165,6 +165,7 @@ function ckRender() {
           <label>Your points from tasks <input id="ckMyPts" type="number" min="0" max="30" style="width:70px" value="${CK.myPoints}"></label>
           <label>Opponent's points from tasks <input id="ckOppPts" type="number" min="0" max="30" style="width:70px" value="${CK.oppPoints}"></label>
           <label><input type="checkbox" id="ckOppPend" ${CK.oppPending ? 'checked' : ''}> Opponent has a pending being (−2)</label>
+          <label><input type="checkbox" id="ckLast" ${CK.lastTurn ? 'checked' : ''}> This is the last turn of the game (a tie goes to more upgraded pieces, then to you as the last player)</label>
           <label>Cards left in your deck <input id="ckDeck" type="number" min="0" max="30" style="width:70px" placeholder="?" value="${CK.deck}"></label>
           ${CK.art ? `<div><span class="small muted">Tasks on offer</span><div class="ckslots task">${[0, 1, 2].map(i => ckSlot('offer', i, CK.offer[i], 'Task on offer')).join('')}</div></div>` : `<label>Tasks on offer ${[0, 1, 2].map(i => sel('ckOffer' + i, S.cards.tasks.map(t => t.name), CK.offer[i])).join(' ')}</label>`}
           <p class="small muted" style="margin:0">Points on the board (legendary pieces, −2 for your pending being) are counted from the position. The game ends when either player has 9 or more points at the end of your turn (the task you claim this turn counts), or when you draw the last card of your deck.</p>
@@ -174,7 +175,7 @@ function ckRender() {
         <h3 style="margin-top:0">Can you claim…</h3>
         <div class="cktasks ${CK.art ? 'art' : ''}">${Object.entries(groups).map(([type, ts]) => `<div><div class="small muted">${esc(type)}</div>${ts.map(t => CK.art ? `<label class="cktaskart" title="${esc(t.name)}"><input type="checkbox" data-task="${esc(t.name)}" ${CK.tasks.includes(t.name) ? 'checked' : ''}>${artHTML(t.name)}<span class="sr">${esc(t.name)}</span></label>` : `<label><input type="checkbox" data-task="${esc(t.name)}" ${CK.tasks.includes(t.name) ? 'checked' : ''}>${esc(t.name)}</label>`).join('')}</div>`).join('')}</div>
         <div class="controls" style="margin:10px 0 0"><label>…summon ${sel('ckSummon', summonOpts, CK.summon, '(no being)')}</label><label>on square <input id="ckSq" placeholder="any" style="width:60px" value="${CK.summonSq ? ckName(CK.summonSq) : ''}"></label></div>
-        <div class="ckchecks" style="margin:8px 0 0"><label><input type="checkbox" id="ckLegend" ${CK.legend ? 'checked' : ''}>…summon any legend</label><label><input type="checkbox" id="ckEnd" ${CK.endgame ? 'checked' : ''}>…trigger the end of the game</label><label><input type="checkbox" id="ckLead" ${CK.lead ? 'checked' : ''}>…take the lead</label><label><input type="checkbox" id="ckReach" ${CK.reach ? 'checked' : ''}>…reach <input type="number" id="ckReachPts" min="1" max="30" value="${CK.reachPts ?? 9}" style="width:3.5em"> points</label></div>
+        <div class="ckchecks" style="margin:8px 0 0"><label><input type="checkbox" id="ckLegend" ${CK.legend ? 'checked' : ''}>…summon any legend</label><label><input type="checkbox" id="ckEnd" ${CK.endgame ? 'checked' : ''}>…trigger the end of the game</label><label><input type="checkbox" id="ckLead" ${CK.lead ? 'checked' : ''}>…${CK.lastTurn ? 'win the game (including tiebreakers)' : 'take the lead'}</label><label><input type="checkbox" id="ckReach" ${CK.reach ? 'checked' : ''}>…reach <input type="number" id="ckReachPts" min="1" max="30" value="${CK.reachPts ?? 9}" style="width:3.5em"> points</label></div>
         <div class="ckchecks" style="margin:10px 0 0"><label><input type="radio" name="ckMode" value="0" ${CK.together ? '' : 'checked'}>Check each one separately</label><label><input type="radio" name="ckMode" value="1" ${CK.together ? 'checked' : ''}>All of them in the same turn</label></div>
         <div class="controls" style="margin:12px 0 0"><button id="ckGo">Check</button><button class="ghost" id="ckStop" hidden>Stop</button>
           <label class="small">Search ${sel('ckLimit', CK_LIMITS.map(([l, n]) => [n, `${l} (${n / 1e6}M positions)`]), CK.limit, null)}</label></div>
@@ -186,7 +187,7 @@ function ckRender() {
           <li>Tasks are checked at the end of the turn; destroyed pieces count when they are the opponent's (converting counts, Titan's do not; Gate of Oblivion and Deathbringer count extra).</li>
           <li>Piece supply: 17 common/heroic and 3 legendary pieces each, minus those on the board. Effects that need a piece fail when none is left.</li>
           <li>The Bomb explodes when you take your next action. Distance counts diagonal steps as 1. Centaur Spearman hits the first piece beyond him in his direction.</li>
-          <li>Scores (end of game, take the lead, reach X points) are worked out at the end of the turn: task points + 1 per legendary piece on the board − 2 for a pending Etherweave being. The best task you could claim (from the tasks on offer, or the task goal ticked) is counted. Taking the lead means strictly ahead.</li>
+          <li>Scores (end of game, take the lead, reach X points) are worked out at the end of the turn: task points + 1 per legendary piece on the board − 2 for a pending Etherweave being. The best task you could claim (from the tasks on offer, or the task goal ticked) is counted. Taking the lead means strictly ahead, except on the last turn of the game, where it means winning the game: a tie in points goes to the player with more upgraded pieces (heroic or legendary) on the board, and if that is tied too, to the player taking the last turn (you). Every tied game in the site's data ended this way.</li>
           <li>"Not possible" means every sequence was tried. If the search limit is reached first, it says it could not tell.</li>
         </ul>
       </details>
@@ -229,6 +230,7 @@ function ckWire() {
   $('#ckMyPts').onchange = e => { CK.myPoints = Math.max(0, +e.target.value || 0); ckSave(); };
   $('#ckOppPts').onchange = e => { CK.oppPoints = Math.max(0, +e.target.value || 0); ckSave(); };
   $('#ckOppPend').onchange = e => { CK.oppPending = e.target.checked; ckSave(); };
+  $('#ckLast').onchange = e => { CK.lastTurn = e.target.checked; rerender(); };
   $('#ckDeck').onchange = e => { CK.deck = e.target.value === '' ? '' : Math.max(0, +e.target.value || 0); ckSave(); };
   [0, 1, 2].forEach(i => { if ($('#ckOffer' + i)) $('#ckOffer' + i).onchange = e => { CK.offer[i] = e.target.value; ckSave(); }; });
   $('#ckSq').onchange = e => { const v = e.target.value.trim(); const k = v ? ckKeyOf(v) : ''; if (v && !k) { toast('Write a square like E5 (column A–I, row 1–9).'); e.target.value = ''; } CK.summonSq = k || ''; rerender(); };
@@ -256,7 +258,7 @@ async function ckLoadGame(n, t) {
   const offer = (st.tasks || []).filter(x => S.cards.tasks.some(k => k.name === x));
   Object.assign(CK, { board, school, hand: [0, 1, 2].map(k => beings[k] || ''), legends: [0, 1].map(k => legs[k] || ''), flare: fl ? +fl.replace(/\D/g, '') - 1 : -1,
     pending: (st.pending && st.pending[p]) || '', frozen: ((st.frozen && st.frozen[p]) || [])[0] || '', discard: [], gateway: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === p ? st.gateway : null,
-    actions: firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2, first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o),
+    actions: firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2, first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: !steps.slice(i).some(x => x.p && x.turn > t),
     deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', from: `game ${n}, turn ${t} (${p} to play)`,
     mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '' });
   CK.loadedSig = ckSig(); ckSave(); return true;
@@ -335,8 +337,9 @@ function ckEndHTML(e, boardSVG) {
     <p><b>Score:</b></p><ul class="cksc">
       <li>You: <b>${e.me}</b> = ${e.myTasks} from tasks${e.claim ? ` + ${e.claim} for this task` : ''} + ${pl(e.mineL, 'legendary piece')}${e.myPend ? ' − 2 for your pending being' : ''}</li>
       <li>Opponent: <b>${e.op}</b> = ${e.oppTasks} from tasks + ${pl(e.oppL, 'legendary piece')}${e.oppPend ? ' − 2 for their pending being' : ''}</li></ul>
-    <p><b>Lead:</b> ${diff > 0 ? `you lead by ${pl(diff, 'point')}` : diff < 0 ? `the opponent leads by ${pl(-diff, 'point')}` : 'tied'}</p>
-    <p><b>End of the game:</b> ${e.ends ? `<span class="tag ok">triggered</span> because ${why.join(' and ')}. The opponent gets one last turn, then you get one more.` : `not triggered (no one has 9 points; ${deckLine}).`}</p>
+    <p><b>Lead:</b> ${diff > 0 ? `you lead by ${pl(diff, 'point')}` : diff < 0 ? `the opponent leads by ${pl(-diff, 'point')}` : `tied; upgraded pieces ${c.mu} (you) to ${c.ou} (opponent)`}</p>
+    ${e.lastTurn ? `<p><b>Last turn of the game:</b> ${e.win ? '<span class="tag ok">you win</span>' : 'the opponent wins'}${diff === 0 ? (c.mu === c.ou ? ' (tied on points and upgraded pieces, so the last player wins)' : ' (decided on upgraded pieces)') : ''}.</p>` : ''}
+    ${e.lastTurn ? '' : `<p><b>End of the game:</b> ${e.ends ? `<span class="tag ok">triggered</span> because ${why.join(' and ')}. The opponent gets one last turn, then you get one more.` : `not triggered (no one has 9 points; ${deckLine}).`}</p>`}
     <p><b>Board:</b> your ${pl(c.mn, 'piece')} (${c.mu} upgraded) · the opponent's ${c.on} (${c.ou} upgraded). Left in your supply: ${e.sup[0]} common/heroic, ${e.sup[1]} legendary.</p>
     <p><b>Left over:</b> ${pl(e.act, 'action')}; in hand ${hand.length ? hand.map(n => `<span class="cn" data-card="${esc(n)}">${esc(n)}</span>`).join(', ') : 'nothing'}${e.myPend ? `; pending being ${esc(e.myPend)}` : ''}${e.frozen ? `; frozen effect ${esc(e.frozen)}` : ''}${e.flare >= 0 ? `; Flare #${e.flare + 1} still in hand` : ''}.</p>
     ${e.met.length ? `<p><b>Tasks met at the end:</b> ${e.met.map(t => `${esc(t)}${e.offerMet.includes(t) ? '' : ' <span class="small muted">(not on offer)</span>'}`).join(', ')}</p>` : ''}
@@ -348,7 +351,7 @@ function ckRun() {
   if (CK.summon) goals.push({ summon: CK.summon, sq: CK.summonSq || null, label: `Summon ${CK.summon}${CK.summonSq ? ' on ' + ckName(CK.summonSq) : ''}` });
   if (CK.legend) goals.push({ legend: true, label: 'Summon a legend' });
   if (CK.endgame) goals.push({ endgame: true, label: 'Trigger the end of the game' });
-  if (CK.lead) goals.push({ lead: true, label: 'Take the lead' });
+  if (CK.lead) goals.push({ lead: true, label: CK.lastTurn ? 'Win the game (take the lead; ties broken by upgraded pieces, then by playing last)' : 'Take the lead' });
   if (CK.reach) goals.push({ points: CK.reachPts ?? 9, label: `Reach ${CK.reachPts ?? 9} points` });
   if (!goals.length) { $('#ckOut').innerHTML = '<p class="small muted">Tick at least one goal.</p>'; return; }
   if (CK.together && goals.length > 1) {

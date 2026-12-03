@@ -725,10 +725,13 @@ const SV = (() => {
       const task = goal.task || ok[0] || null, [me, op] = scores(s), c = counts(s);
       const kept = s.hand.filter(x => !CARD[x].legend).length + (s.pend ? 1 : 0), draws = Math.max(0, 3 - kept) + s.xd;
       return { task, claim: task ? VAL[task] || 0 : 0, myTasks: pos.myPoints || 0, oppTasks: pos.oppPoints || 0, mineL, oppL, myPend: s.pend || null, oppPend: !!pos.oppPending,
-        me, op, deck: pos.deck, draws, deckOut: pos.deck != null && pos.deck > 0 && draws >= pos.deck, ends: endgame(s),
+        me, op, lastTurn: !!pos.lastTurn, win: ahead(s), deck: pos.deck, draws, deckOut: pos.deck != null && pos.deck > 0 && draws >= pos.deck, ends: endgame(s),
         met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.slice(), frozen: s.frozen, flare: s.flare, sup: s.sup.slice() };
     };
-    const scoreOk = s => { if (!goal.lead && goal.points == null) return true; const [me, op] = scores(s); return (!goal.lead || me > op) && (goal.points == null || me >= goal.points); };
+    // On the last turn of the game "take the lead" means winning: a points tie goes to more upgraded pieces on the board, and if that is
+    // tied too, to the player taking the last turn (you). All 16 tied games in the data follow this (6 of them tied on upgraded pieces too).
+    const ahead = s => { const [me, op] = scores(s); if (me !== op) return me > op; if (!pos.lastTurn) return false; const c = counts(s); return c.mu >= c.ou; };
+    const scoreOk = s => { if (!goal.lead && goal.points == null) return true; const [me] = scores(s); return (!goal.lead || ahead(s)) && (goal.points == null || me >= goal.points); };
     const done = s => (!taskOk || taskOk(s)) && (!goal.summon || s.hit) && (!goal.legend || s.sm[4] > 0) && (!goal.endgame || endgame(s)) && scoreOk(s);
     let nodes = 0, trail = null; const LIMIT = {};
     const tprog = goal.task && PROGRESS[goal.task];
