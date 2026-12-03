@@ -728,9 +728,9 @@ const SV = (() => {
         me, op, lastTurn: !!pos.lastTurn, win: ahead(s), deck: pos.deck, draws, deckOut: pos.deck != null && pos.deck > 0 && draws >= pos.deck, ends: endgame(s),
         met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.slice(), frozen: s.frozen, flare: s.flare, sup: s.sup.slice() };
     };
-    // On the last turn of the game "take the lead" means winning: a points tie goes to more upgraded pieces on the board, and if that is
-    // tied too, to the player taking the last turn (you). All 16 tied games in the data follow this (6 of them tied on upgraded pieces too).
-    const ahead = s => { const [me, op] = scores(s); if (me !== op) return me > op; if (!pos.lastTurn) return false; const c = counts(s); return c.mu >= c.ou; };
+    // On the last turn of the game "take the lead" means winning: a points tie goes to more upgraded pieces on the board, then to more
+    // pieces on the board (all 16 tied games in the data follow this; 6 were tied on upgraded pieces). A full tie is not counted as a win.
+    const ahead = s => { const [me, op] = scores(s); if (me !== op) return me > op; if (!pos.lastTurn) return false; const c = counts(s); return c.mu !== c.ou ? c.mu > c.ou : c.mn > c.on; };
     const scoreOk = s => { if (!goal.lead && goal.points == null) return true; const [me] = scores(s); return (!goal.lead || ahead(s)) && (goal.points == null || me >= goal.points); };
     const done = s => (!taskOk || taskOk(s)) && (!goal.summon || s.hit) && (!goal.legend || s.sm[4] > 0) && (!goal.endgame || endgame(s)) && scoreOk(s);
     let nodes = 0, trail = null; const LIMIT = {};

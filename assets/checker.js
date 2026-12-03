@@ -165,7 +165,7 @@ function ckRender() {
           <label>Your points from tasks <input id="ckMyPts" type="number" min="0" max="30" style="width:70px" value="${CK.myPoints}"></label>
           <label>Opponent's points from tasks <input id="ckOppPts" type="number" min="0" max="30" style="width:70px" value="${CK.oppPoints}"></label>
           <label><input type="checkbox" id="ckOppPend" ${CK.oppPending ? 'checked' : ''}> Opponent has a pending being (−2)</label>
-          <label><input type="checkbox" id="ckLast" ${CK.lastTurn ? 'checked' : ''}> This is the last turn of the game (a tie goes to more upgraded pieces, then to you as the last player)</label>
+          <label><input type="checkbox" id="ckLast" ${CK.lastTurn ? 'checked' : ''}> This is the last turn of the game (a tie goes to more upgraded pieces, then to more pieces on the board)</label>
           <label>Cards left in your deck <input id="ckDeck" type="number" min="0" max="30" style="width:70px" placeholder="?" value="${CK.deck}"></label>
           ${CK.art ? `<div><span class="small muted">Tasks on offer</span><div class="ckslots task">${[0, 1, 2].map(i => ckSlot('offer', i, CK.offer[i], 'Task on offer')).join('')}</div></div>` : `<label>Tasks on offer ${[0, 1, 2].map(i => sel('ckOffer' + i, S.cards.tasks.map(t => t.name), CK.offer[i])).join(' ')}</label>`}
           <p class="small muted" style="margin:0">Points on the board (legendary pieces, −2 for your pending being) are counted from the position. The game ends when either player has 9 or more points at the end of your turn (the task you claim this turn counts), or when you draw the last card of your deck.</p>
@@ -187,7 +187,7 @@ function ckRender() {
           <li>Tasks are checked at the end of the turn; destroyed pieces count when they are the opponent's (converting counts, Titan's do not; Gate of Oblivion and Deathbringer count extra).</li>
           <li>Piece supply: 17 common/heroic and 3 legendary pieces each, minus those on the board. Effects that need a piece fail when none is left.</li>
           <li>The Bomb explodes when you take your next action. Distance counts diagonal steps as 1. Centaur Spearman hits the first piece beyond him in his direction.</li>
-          <li>Scores (end of game, take the lead, reach X points) are worked out at the end of the turn: task points + 1 per legendary piece on the board − 2 for a pending Etherweave being. The best task you could claim (from the tasks on offer, or the task goal ticked) is counted. Taking the lead means strictly ahead, except on the last turn of the game, where it means winning the game: a tie in points goes to the player with more upgraded pieces (heroic or legendary) on the board, and if that is tied too, to the player taking the last turn (you). Every tied game in the site's data ended this way.</li>
+          <li>Scores (end of game, take the lead, reach X points) are worked out at the end of the turn: task points + 1 per legendary piece on the board − 2 for a pending Etherweave being. The best task you could claim (from the tasks on offer, or the task goal ticked) is counted. Taking the lead means strictly ahead, except on the last turn of the game, where it means winning the game: a tie in points goes to the player with more upgraded pieces (heroic or legendary) on the board, and if that is tied too, to the player with more pieces on the board. Every tied game in the site's data ended this way. A tie on all three does not count as a win.</li>
           <li>"Not possible" means every sequence was tried. If the search limit is reached first, it says it could not tell.</li>
         </ul>
       </details>
@@ -338,7 +338,7 @@ function ckEndHTML(e, boardSVG) {
       <li>You: <b>${e.me}</b> = ${e.myTasks} from tasks${e.claim ? ` + ${e.claim} for this task` : ''} + ${pl(e.mineL, 'legendary piece')}${e.myPend ? ' − 2 for your pending being' : ''}</li>
       <li>Opponent: <b>${e.op}</b> = ${e.oppTasks} from tasks + ${pl(e.oppL, 'legendary piece')}${e.oppPend ? ' − 2 for their pending being' : ''}</li></ul>
     <p><b>Lead:</b> ${diff > 0 ? `you lead by ${pl(diff, 'point')}` : diff < 0 ? `the opponent leads by ${pl(-diff, 'point')}` : `tied; upgraded pieces ${c.mu} (you) to ${c.ou} (opponent)`}</p>
-    ${e.lastTurn ? `<p><b>Last turn of the game:</b> ${e.win ? '<span class="tag ok">you win</span>' : 'the opponent wins'}${diff === 0 ? (c.mu === c.ou ? ' (tied on points and upgraded pieces, so the last player wins)' : ' (decided on upgraded pieces)') : ''}.</p>` : ''}
+    ${e.lastTurn ? `<p><b>Last turn of the game:</b> ${e.win ? '<span class="tag ok">you win</span>' : diff === 0 && c.mu === c.ou && c.mn === c.on ? 'a complete tie' : 'the opponent wins'}${diff === 0 ? (c.mu !== c.ou ? ' (decided on upgraded pieces)' : c.mn !== c.on ? ` (tied on points and upgraded pieces; decided on total pieces, ${c.mn} to ${c.on})` : ' (tied on points, upgraded pieces and total pieces)') : ''}.</p>` : ''}
     ${e.lastTurn ? '' : `<p><b>End of the game:</b> ${e.ends ? `<span class="tag ok">triggered</span> because ${why.join(' and ')}. The opponent gets one last turn, then you get one more.` : `not triggered (no one has 9 points; ${deckLine}).`}</p>`}
     <p><b>Board:</b> your ${pl(c.mn, 'piece')} (${c.mu} upgraded) · the opponent's ${c.on} (${c.ou} upgraded). Left in your supply: ${e.sup[0]} common/heroic, ${e.sup[1]} legendary.</p>
     <p><b>Left over:</b> ${pl(e.act, 'action')}; in hand ${hand.length ? hand.map(n => `<span class="cn" data-card="${esc(n)}">${esc(n)}</span>`).join(', ') : 'nothing'}${e.myPend ? `; pending being ${esc(e.myPend)}` : ''}${e.frozen ? `; frozen effect ${esc(e.frozen)}` : ''}${e.flare >= 0 ? `; Flare #${e.flare + 1} still in hand` : ''}.</p>
@@ -351,7 +351,7 @@ function ckRun() {
   if (CK.summon) goals.push({ summon: CK.summon, sq: CK.summonSq || null, label: `Summon ${CK.summon}${CK.summonSq ? ' on ' + ckName(CK.summonSq) : ''}` });
   if (CK.legend) goals.push({ legend: true, label: 'Summon a legend' });
   if (CK.endgame) goals.push({ endgame: true, label: 'Trigger the end of the game' });
-  if (CK.lead) goals.push({ lead: true, label: CK.lastTurn ? 'Win the game (take the lead; ties broken by upgraded pieces, then by playing last)' : 'Take the lead' });
+  if (CK.lead) goals.push({ lead: true, label: CK.lastTurn ? 'Win the game (take the lead; ties broken by upgraded pieces, then by total pieces)' : 'Take the lead' });
   if (CK.reach) goals.push({ points: CK.reachPts ?? 9, label: `Reach ${CK.reachPts ?? 9} points` });
   if (!goals.length) { $('#ckOut').innerHTML = '<p class="small muted">Tick at least one goal.</p>'; return; }
   if (CK.together && goals.length > 1) {
