@@ -254,3 +254,5 @@ main:has(.ckgrid){max-width:2000px}
 .ckdot{width:14px;height:14px;border-radius:50%;display:inline-block}.ckdot.p-Alex{background:var(--alex)}.ckdot.p-Furf{background:var(--furf)}
 .ckpts{display:flex;align-items:baseline;gap:10px;font-size:18px;flex-wrap:wrap}.ckpts .big{font-size:30px;font-weight:700;line-height:1}
 .ckleadl{font-size:14px;color:var(--muted);margin-left:6px}
+.ckside{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px}.ckside.r{align-items:flex-end}.ckside small{font-size:12px;color:var(--muted)}
+.ckpts{align-items:center}
