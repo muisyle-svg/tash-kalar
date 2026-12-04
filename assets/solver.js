@@ -236,19 +236,20 @@ const SV = (() => {
     t.act--;
     if (t.pend === name) t.pend = null; else { const h = t.hand.slice(); h.splice(h.indexOf(name), 1); t.hand = h; }
     t.en = 0; t.poss = 0; t.vd = 0;
-    const des = t.b[sq] < 0;
+    const des = t.b[sq] < 0, kd0 = t.d[2];
     if (t.b[sq]) kill(t, sq);
     const r = c.rank, k = r === 3 ? 1 : 0;
     if (t.sup[k] > 0) t.sup[k]--; // (with no piece left in the supply the summon still happens)
     t.b[sq] = r;
     t.sm[0]++; if (RED[sq]) t.sm[1]++; if (GREEN[sq]) t.sm[2]++; if (RED[sq] || GREEN[sq]) t.sm[3]++; if (c.legend) t.sm[4]++;
     if (c.deck === 'Nethervoid' && (t.gw < 0 || t.gw === sq || r > R(t.b[t.gw]))) t.gw = sq; // the Gateway (rulebook)
-    // With goal.killLeg the goal is only met once this being's effect has destroyed an enemy legendary piece (checked when it ends).
-    const kl = goal && goal.killLeg && goal.summon === name && (goal.sq == null || goal.sq === sq);
+    // With goal.killLeg the goal is only met once this being has destroyed an enemy legendary piece: by being summoned on top of it
+    // or with its effect (checked when the effect ends). Without goal.summon any being counts (any legend when goal.legend is set too).
+    const kl = goal && goal.killLeg && (goal.summon ? goal.summon === name && (goal.sq == null || goal.sq === sq) : !goal.legend || c.legend);
     if (goal && goal.summon === name && (goal.sq == null || goal.sq === sq) && !kl) t.hit = 1;
     t.lab = ['summon', name, sq];
     // After the effect: the card goes to the discard pile, or its frozen effect is put into play.
-    t.q.push(c.frozen ? { k: 'frz', c: name, ...(kl ? { kd: t.d[2] } : {}) } : { k: 'disc', c: name, ...(kl ? { kd: t.d[2] } : {}) });
+    t.q.push(c.frozen ? { k: 'frz', c: name, ...(kl ? { kd: kd0 } : {}) } : { k: 'disc', c: name, ...(kl ? { kd: kd0 } : {}) });
     t.q.push({ k: '@' + name, sq, v: vi, u: used, des: des ? 1 : 0 });
     return t;
   }
@@ -692,12 +693,25 @@ const SV = (() => {
     s.sup = [sp.myNL ?? Math.max(0, 17 - c.m[0]), sp.myL ?? Math.max(0, 3 - c.m[1]), sp.opNL ?? Math.max(0, 17 - c.o[0]), sp.opL ?? Math.max(0, 3 - c.o[1])];
     return s;
   }
-  // goal: any of { task, summon (+ sq, + killLeg: its effect destroys an enemy legendary piece), legend: true, endgame: true, lead: true, points: X }, all required together. Returns { ok: true | false | null (search limit reached), nodes }.
+  // goal: any of { task, summon (+ sq), killLeg (the summoned being, or any being / any legend without summon, destroys an enemy legendary piece by being summoned on it or with its effect), legend: true, endgame: true, lead: true, points: X }, all required together. Returns { ok: true | false | null (search limit reached), nodes }.
   // The winning line, for the checker to show (only when asked): every state on the path with what started it.
   function traceOf(trail, goal, end) {
     return { task: end.task, end, steps: trail.map(t => ({ lab: t.lab || null, b: Array.from(t.b), act: t.act, hand: t.hand.slice(), pend: t.pend, frozen: t.frozen, flare: t.flare, eff: t.q.filter(x => x.k[0] === '@' || x.k[0] === '~' || x.k[0] === '*').map(x => x.k) })) };
   }
   function solve(pos, goal, opts = {}) {
+    // "Destroy an enemy legend" with no being named: try each being in hand (or pending) in turn, legends first.
+    if (goal.killLeg && !goal.summon) {
+      const t0 = Date.now(), cands = [...new Set([...(pos.hand || []), ...(pos.pending ? [pos.pending] : [])])].filter(c => CARD[c] && (!goal.legend || CARD[c].legend))
+        .sort((a, b) => CARD[b].rank - CARD[a].rank);
+      let nodes = 0, unsure = false;
+      for (const c of cands) {
+        const g = { ...goal, summon: c }; if (CARD[c].legend) delete g.legend; // a legend that kills meets "summon a legend" too
+        const r = solve(pos, g, { ...opts, progress: opts.progress && (n => opts.progress(nodes + n)) }); nodes += r.nodes;
+        if (r.ok) return { ...r, nodes, ms: Date.now() - t0 };
+        if (r.ok === null) unsure = true;
+      }
+      return { ok: unsure ? null : false, nodes, ms: Date.now() - t0 };
+    }
     const limit = opts.limit || 2e6, t0 = Date.now(); let seen, nodes0 = 0, passLimit = 0;
     if (goal.sq != null && typeof goal.sq === 'string') { const [x, y] = goal.sq.split(',').map(Number); goal = { ...goal, sq: at(x, y) }; }
     const taskOk = goal.task ? TASKS[goal.task] : null; if (goal.task && !taskOk) throw new Error('Unknown task ' + goal.task);
@@ -735,11 +749,11 @@ const SV = (() => {
     // pieces on the board (all 16 tied games in the data follow this; 6 were tied on upgraded pieces). A full tie is not counted as a win.
     const ahead = s => { const [me, op] = scores(s); if (me !== op) return me > op; if (!pos.lastTurn) return false; const c = counts(s); return c.mu !== c.ou ? c.mu > c.ou : c.mn > c.on; };
     const scoreOk = s => { if (!goal.lead && goal.points == null) return true; const [me] = scores(s); return (!goal.lead || ahead(s)) && (goal.points == null || me >= goal.points); };
-    const done = s => (!taskOk || taskOk(s)) && (!goal.summon || s.hit) && (!goal.legend || s.sm[4] > 0) && (!goal.endgame || endgame(s)) && scoreOk(s);
+    const done = s => (!taskOk || taskOk(s)) && ((!goal.summon && !goal.killLeg) || s.hit) && (!goal.legend || s.sm[4] > 0) && (!goal.endgame || endgame(s)) && scoreOk(s);
     let nodes = 0, trail = null; const LIMIT = {};
     const tprog = goal.task && PROGRESS[goal.task];
     const scoring = goal.endgame || goal.lead || goal.points != null;
-    const prog = tprog || goal.legend || scoring ? (s => (tprog ? tprog(s) : 0) + (goal.legend ? 3 * s.sm[4] : 0) + (scoring ? 2 * cnt(s, (i, v) => v === 3) - (goal.lead ? 2 * cnt(s, (i, v) => v === -3) : 0) : 0)) : null;
+    const prog = tprog || goal.legend || goal.killLeg || scoring ? (s => (tprog ? tprog(s) : 0) + (goal.legend ? 3 * s.sm[4] : 0) + (goal.killLeg ? 5 * s.d[2] : 0) + (scoring ? 2 * cnt(s, (i, v) => v === 3) - (goal.lead ? 2 * cnt(s, (i, v) => v === -3) : 0) : 0)) : null;
     const dfs = s => {
       if (++nodes > passLimit) throw LIMIT;
       if (opts.progress && !(nodes & 0xffff)) opts.progress(nodes);
@@ -762,7 +776,7 @@ const SV = (() => {
     for (const i of SQS) taskSq[i] = (/Red|Color|Rainbow/.test(T) && RED[i]) || (/Green|Color|Rainbow/.test(T) && GREEN[i]) || (T === 'Central Dominance' && CENTRAL[i])
       || (T === 'Center Cross' && (PLUS.includes(i) || CROSS.includes(i))) || (T === 'Line Dominance' && LINES.some(l => l.includes(i))) || (T === 'Diagonals' && (DIAG1.includes(i) || DIAG2.includes(i)))
       || /Chain|Isolation/.test(T) ? 1 : 0;
-    let passes = [[{ only: goal.summon || null, sq: taskSq, adjEnemy: /Imprisonment|Envelopment/.test(T) }, Math.max(1, Math.floor(limit * 0.3))], [null, limit]];
+    let passes = [[{ only: goal.summon || null, sq: taskSq, adjEnemy: /Imprisonment|Envelopment/.test(T) }, Math.max(1, Math.floor(limit * (goal.killLeg ? 0.6 : 0.3)))], [null, limit]];
     if (opts.pass1) passes = [[passes[0][0], limit]];
     let reachedLimit = false;
     for (const [rel, lim] of passes) {
