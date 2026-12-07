@@ -41,8 +41,10 @@ function allCards() {
 function repoInfo() {
   const s = store.get('tk-repo', null);
   if (s && s.owner && s.repo) return s;
-  const owner = location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : 'muisyle-svg';
-  const repo = location.pathname.split('/').filter(x => x && !x.includes('.'))[0] || 'tash-kalar';
+  // On <owner>.github.io/<repo>/ the address names the repo; elsewhere (garagegames.org/tash/) it's the default.
+  const pages = location.hostname.endsWith('.github.io');
+  const owner = pages ? location.hostname.split('.')[0] : 'muisyle-svg';
+  const repo = (pages && location.pathname.split('/').filter(x => x && !x.includes('.'))[0]) || 'tash-kalar';
   return { owner, repo, branch: 'main' };
 }
 async function gh(path, opt = {}) {
@@ -1606,13 +1608,16 @@ function pageImport() {
   <div class="panel"><h3>Or paste an import</h3><textarea id="paste" rows="3" style="width:100%" placeholder="Paste the text the import tool copied, if it couldn't open this page"></textarea><button class="ghost" id="pp">Load pasted import</button></div>
   <div id="prev"></div>`;
   const copy = async t => { try { await navigator.clipboard.writeText(t); toast('Copied'); } catch (e) { prompt('Copy this:', t); } };
-  fetch('bga-import.js?t=' + Date.now()).then(r => r.text()).then(code => {
+  // The import tool sends games to whichever address of the site made the bookmark.
+  const here = location.origin + location.pathname;
+  const tool = () => fetch('bga-import.js?t=' + Date.now()).then(r => r.text()).then(code => code.replace(/const SITE = '[^']*'/, `const SITE = ${JSON.stringify(here)}`));
+  tool().then(code => {
     const body = code.replace(/^\/\*[\s\S]*?\*\/\s*/, '').replace(/^\s*\/\/.*$/gm, '').replace(/\n\s*\n/g, '\n');
     bm = 'javascript:' + encodeURIComponent(body);
     const a = $('#bmlink'); if (a) { a.href = bm; $('#bmstat').textContent = `ready (${Math.round(bm.length / 1024)} KB)`; }
   }).catch(() => { const st = $('#bmstat'); if (st) st.textContent = "couldn't load the tool; use the console method below"; });
   $('#cbm').onclick = () => copy(bm);
-  $('#ccs').onclick = async () => copy(await fetch('bga-import.js?t=' + Date.now()).then(r => r.text()));
+  $('#ccs').onclick = async () => copy(await tool());
   const cp = $('#cpend'); if (cp) cp.onclick = () => copy(pending.join('\n'));
   const cf = $('#cfull'); if (cf) cf.onclick = () => copy(S.games.filter(g => g.type === 'bga' && g.undo_checked !== false && !g.exact).sort((a, b) => b.n - a.n).map(g => g.table).join('\n'));
   $('#bkfile').onchange = async e => {

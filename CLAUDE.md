@@ -1,7 +1,8 @@
 # Tash-Kalar stats site — notes for Claude
 
 Static GitHub Pages site tracking Tash-Kalar games (High Form only) between **Alex** (BGA "apeters", blue `--alex:#2f6fb3`) and **Furf** (BGA "furf", orange `--furf:#c0532a`).
-Live: https://muisyle-svg.github.io/tash-kalar/ · Repo: muisyle-svg/tash-kalar (push to `main`).
+Live: https://muisyle-svg.github.io/tash-kalar/ and https://garagegames.org/tash/ · Repo: muisyle-svg/tash-kalar (push to `main`).
+garagegames.org/tash/ is a copy deployed by the muisyle-svg/garage-games-guide repo's Pages workflow; `.github/workflows/garagegames.yml` here starts that deploy on every push to main (secret `GARAGEGAMES_DEPLOY_TOKEN`). Keep all paths relative. The two addresses have separate localStorage (token, settings); `repoInfo()` only reads the repo name from the path on github.io, and the Import page's bookmarklet sends games to whichever address built it.
 Google Sheet log: `1e0MXLjcWXx7ArNL_Vg4X1_vLFbzIDVcovoxzUxP_g68`, tab "Furf" (sheetId 0).
 
 ## Ground rules

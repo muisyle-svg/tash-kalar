@@ -1,0 +1,23 @@
+# Tells the garage-games-guide repo to redeploy, so its copy of this site at
+# https://garagegames.org/tash/ picks up every push to main (imports included).
+# Needs the GARAGEGAMES_DEPLOY_TOKEN secret: a fine-grained token with
+# "Contents: Read and write" on muisyle-svg/garage-games-guide.
+name: Update garagegames.org/tash
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Start the garagegames.org deploy
+        env:
+          TOKEN: ${{ secrets.GARAGEGAMES_DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "GARAGEGAMES_DEPLOY_TOKEN is not set; skipping."; exit 0; fi
+          curl -fsS -X POST https://api.github.com/repos/muisyle-svg/garage-games-guide/dispatches \
+            -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            -d '{"event_type":"tash-kalar-updated"}'
