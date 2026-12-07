@@ -1643,7 +1643,9 @@ function receiveImport(payload) {
   if (!S.cards) { queuedImport = payload; return; }
   const built = payload.games.map(buildFromBGA);
   pendingImport = { built, at: Date.now() };
-  if (location.hash.startsWith('#/import')) showImportPreview(); else location.hash = '#/import';
+  if (!location.hash.startsWith('#/import')) location.hash = '#/import';
+  else if (!adminUnlocked()) route();
+  else showImportPreview();
 }
 function showImportPreview() {
   const ok = pendingImport.built.filter(b => !b.error), bad = pendingImport.built.filter(b => b.error);
@@ -1690,14 +1692,38 @@ function pageSettings() {
   $('#app').innerHTML = `<h1>Settings</h1>
   <div class="panel"><h3>GitHub token (needed to save games)</h3>
    <p class="small">Saving writes to <code>${esc(r.owner)}/${esc(r.repo)}</code>. Create a token once at GitHub → Settings → Developer settings → <b>Fine-grained tokens</b> → Generate new token: Repository access = only <code>${esc(r.repo)}</code>, Permissions → Repository → <b>Contents: Read and write</b>. Paste it here. It's stored only in this browser.</p>
-   <p><input id="tk" type="password" style="width:min(100%,420px)" placeholder="${has ? 'Token saved. Paste a new one to replace it' : 'github_pat_…'}"> <button id="tks">Save token</button> ${has ? '<button class="ghost" id="tkc">Remove</button>' : ''}</p>
+   <p><input id="tk" type="password" style="width:min(100%,420px)" placeholder="${has ? 'Token saved. Paste a new one to replace it' : 'github_pat_…'}"> <button id="tks">Save token</button> ${has ? '<button class="ghost" id="tkc">Remove (locks Add game, Import and Settings here)</button>' : ''}</p>
    <p class="small" id="tkt"></p></div>
   <div class="panel"><h3>Artwork</h3><p class="small">How cards, pieces and the board look on this device.</p>
    <p><label><input type="radio" name="art" value="art" ${artOn() ? 'checked' : ''}> Game artwork</label> &nbsp; <label><input type="radio" name="art" value="icons" ${artOn() ? '' : 'checked'}> Simple icons and text</label></p></div>
   <div class="panel"><h3>Player names</h3><p class="small">BGA usernames that count as Alex and Furf: ${Object.entries(S.players).map(([k, v]) => `<code>${esc(k)}</code> → ${who(v)}`).join(', ')}. To add another BGA account, edit <code>players</code> at the top of <code>data/games.json</code> in the repo.</p></div>`;
   $('#tks').onclick = async () => { const v = $('#tk').value.trim(); if (!v) return; store.set('tk-token', v); try { await gh(''); $('#tkt').innerHTML = '<span class="ok">Token works.</span>'; } catch (e) { $('#tkt').innerHTML = `<span class="bad">${esc(e.message)}</span>`; } };
-  const c = $('#tkc'); if (c) c.onclick = () => { localStorage.removeItem('tk-token'); pageSettings(); };
+  const c = $('#tkc'); if (c) c.onclick = () => { localStorage.removeItem('tk-token'); route(); };
   for (const r of document.querySelectorAll('input[name=art]')) r.onchange = () => { store.set('tk-art', r.value); toast(r.value === 'art' ? 'Artwork on.' : 'Simple icons on.'); };
+}
+
+/* ---------------- editor lock: Add game / Import / Settings ---------------- */
+// These pages open only in a browser holding a GitHub token that GitHub confirms can write
+// to the repo (the same token that saving needs), so the lock can't be skipped by reading the code.
+const adminUnlocked = () => !!store.get('tk-token', '');
+function pageLocked() {
+  const r = repoInfo();
+  $('#app').innerHTML = `<h1>Editors only</h1>
+  <div class="panel"><p class="small">Adding and importing games and the settings need a GitHub token that can write to <code>${esc(r.owner)}/${esc(r.repo)}</code>. It's checked with GitHub and stored only in this browser.</p>
+   <form id="unlock"><input id="pw" type="password" autocomplete="off" placeholder="github_pat_…" style="width:min(100%,420px)"> <button>Unlock</button></form>
+   <p class="small" id="pwt"></p>
+   <p class="small muted">To make a token: GitHub → Settings → Developer settings → <b>Fine-grained tokens</b> → Generate new token: Repository access = only <code>${esc(r.repo)}</code>, Permissions → Repository → <b>Contents: Read and write</b>.</p></div>`;
+  $('#pw').focus();
+  $('#unlock').onsubmit = async e => {
+    e.preventDefault();
+    const v = $('#pw').value.trim(); if (!v) return;
+    $('#pwt').textContent = 'Checking with GitHub…';
+    store.set('tk-token', v);
+    let ok = false;
+    try { ok = !!(await gh('')).permissions?.push; } catch (err) {}
+    if (ok) route();
+    else { localStorage.removeItem('tk-token'); $('#pwt').innerHTML = "<span class=\"bad\">GitHub didn't accept that token for saving to this site.</span>"; }
+  };
 }
 
 /* ---------------- router ---------------- */
@@ -1706,6 +1732,7 @@ function route() {
   document.querySelectorAll('#nav a, #more a').forEach(a => a.classList.toggle('on', a.getAttribute('href').split('/')[1] === page));
   const more = document.getElementById('more'); if (more) { more.open = false; more.classList.toggle('on', ['add', 'import', 'settings'].includes(page)); }
   window.scrollTo(0, 0);
+  if (['add', 'import', 'settings'].includes(page) && !adminUnlocked()) return pageLocked();
   ({ stats: pageStats, analysis: pageAnalysis, games: pageGames, game: () => pageGame(arg), replay: () => pageReplay(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, checker: () => pageChecker(arg, arg2, arg3), add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
 }
 /* ---------- hover cards: any card, legend or task name on the page shows the card ---------- */
