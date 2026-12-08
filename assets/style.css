@@ -281,3 +281,14 @@ main:has(.ckgrid){max-width:2000px}
 .ckother{margin-top:10px}.ckother summary,.ckdisc summary{cursor:pointer}.ckother .cktasks{margin-top:8px}
 .ckdisc .ckchecks{margin-top:6px}
 button.cklink{padding:1px 8px;font-size:12px}
+/* Task checker: who is "you" (player to move) and who is the opponent */
+.ckwho{display:inline-flex;align-items:center;gap:5px;font-weight:700}
+.ckyou{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:1px 6px;border-radius:4px;background:currentColor}
+.ckyou{color:inherit;background:none;border:1.5px solid currentColor}.ckyou.opp{opacity:.75}
+.ckbrushes{flex-direction:column;gap:6px}
+.ckbrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:4px 6px;border-radius:8px;border-left:4px solid}
+.ckbrow.p-Alex{border-color:var(--alex);background:#eef3f9}.ckbrow.p-Furf{border-color:var(--furf);background:#f9efea}
+.ckbrow>.ckwho{min-width:118px;margin-right:4px;font-size:14px}
+.ckbrow button{font-weight:400}
+h3 .ckh{color:var(--ink)}
+.ckmine{border-left:5px solid}.ckmine.p-Alex{border-left-color:var(--alex)}.ckmine.p-Furf{border-left-color:var(--furf)}.ckmine{font-weight:400}.ckmine.p-Alex,.ckmine.p-Furf{color:inherit}

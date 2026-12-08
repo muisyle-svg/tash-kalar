@@ -6,7 +6,17 @@ const CK_LIMITS = [['Quick', 500000], ['Normal', 2000000], ['Thorough', 8000000]
 // Squares: key "x,y" (x = column 1–9 = A–I, y = BGA row from the top); shown as letter + (10 − y).
 const ckName = k => { const [x, y] = k.split(',').map(Number); return 'ABCDEFGHI'[x - 1] + (10 - y); };
 const ckKeyOf = name => { const m = /^\s*([A-Ia-i])\s*([1-9])\s*$/.exec(name || ''); if (!m) return null; const k = `${'ABCDEFGHI'.indexOf(m[1].toUpperCase()) + 1},${10 - +m[2]}`; return RP_ON(...k.split(',').map(Number)) ? k : null; };
-const CK_BRUSHES = [[1, 'Your common'], [2, 'Your heroic'], [3, 'Your legendary'], [-1, 'Opponent common'], [-2, 'Opponent heroic'], [-3, 'Opponent legendary'], [0, 'Empty'], ['gw', 'Your Gateway']];
+// Who is who: the player to move is "you". Names and colours come from the loaded game; a hand-made position has you in blue.
+const ckMeCls = () => CK.me === 'Furf' ? 'p-Furf' : 'p-Alex', ckOppCls = () => CK.me === 'Furf' ? 'p-Alex' : 'p-Furf';
+const ckMeName = () => CK.me || 'You', ckOppName = () => CK.opp || 'Opponent';
+const ckMeHTML = (you = true) => `<span class="ckwho ${ckMeCls()}"><span class="ckdot ${ckMeCls()}"></span>${esc(ckMeName())}${CK.me && you ? ' <span class="ckyou">you</span>' : ''}</span>`;
+const ckOppHTML = () => `<span class="ckwho ${ckOppCls()}"><span class="ckdot ${ckOppCls()}"></span>${esc(ckOppName())}${CK.opp ? ' <span class="ckyou opp">opponent</span>' : ''}</span>`;
+function ckBrushesHTML() {
+  const b = (v, l) => `<button class="ghost ${CK.brush === v ? 'on' : ''}" data-brush="${v}" title="${esc(typeof v === 'number' && v < 0 ? ckOppName() : ckMeName())} ${l.toLowerCase()}">${(CK.art ? ckPieceArt : ckPiece)(v)}<span>${l}</span></button>`;
+  return `<div class="ckbrushes" role="toolbar" aria-label="Piece to place">
+    <div class="ckbrow ${ckMeCls()}">${ckMeHTML()}${b(1, 'Common')}${b(2, 'Heroic')}${b(3, 'Legendary')}${CK.school === 'Nethervoid' ? b('gw', 'Gateway') : ''}</div>
+    <div class="ckbrow ${ckOppCls()}">${ckOppHTML()}${b(-1, 'Common')}${b(-2, 'Heroic')}${b(-3, 'Legendary')}${b(0, 'Empty')}</div></div>`;
+}
 function ckDefault() { return { oppDeck: '', me: '', opp: '', endTrig: false, game: null, turn: null, loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', killLeg: false, legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], next: '', myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
 let CK = null, ckWorker = null;
 
@@ -30,7 +40,7 @@ function ckScoreboard() {
   const tags = [CK.first ? 'first turn' : '', CK.endTrig ? (CK.lastTurn ? `last turn of the game (end triggered${trigTxt})` : `end of the game triggered${trigTxt}`) : CK.lastTurn ? 'last turn of the game' : ''].filter(Boolean);
   return `<div class="panel ckscore" id="ckScore">
     <div class="ckturn"><span class="ckdot ${ca}"></span><b class="${ca}">${esc(a)}</b> ${CK.me ? 'to play' : 'to play (you)'}${CK.turn && CK.game != null ? ` <span class="muted">· turn ${CK.turn}</span>` : ''}${tags.map(t => ` <span class="tag${/triggered|last turn/.test(t) ? ' trig' : ''}">${esc(t)}</span>`).join('')}</div>
-    <div class="ckpts"><span class="ckside" title="${why(+CK.myPoints || 0, 0, mL, myPend)}"><span><b class="${ca}">${esc(a)}</b> <span class="big">${me}</span></span><small>${deckTxt(CK.deck)}</small></span><span class="muted">–</span><span class="ckside r" title="${why(+CK.oppPoints || 0, 0, oL, CK.oppPending)}"><span><span class="big">${op}</span> <b class="${cb}">${esc(b)}</b></span><small>${deckTxt(CK.oppDeck)}</small></span><span class="ckleadl">${lead}</span></div>
+    <div class="ckpts"><span class="ckside" title="${why(+CK.myPoints || 0, 0, mL, myPend)}"><span><b class="${ca}">${esc(a)}</b>${CK.me ? ' <span class="ckyou">you</span>' : ''} <span class="big">${me}</span></span><small>${deckTxt(CK.deck)}</small></span><span class="muted">–</span><span class="ckside r" title="${why(+CK.oppPoints || 0, 0, oL, CK.oppPending)}"><span><span class="big">${op}</span> <b class="${cb}">${esc(b)}</b></span><small>${deckTxt(CK.oppDeck)}</small></span><span class="ckleadl">${lead}</span></div>
   </div>`;
 }
 
@@ -165,16 +175,16 @@ function ckRender() {
   <div class="ckgrid ${CK.art ? 'art' : ''}">
     <div>
       <div class="panel">
-        <div class="ckbrushes" role="toolbar" aria-label="Piece to place">${CK_BRUSHES.filter(([v]) => v !== 'gw' || CK.school === 'Nethervoid').map(([v, l]) => `<button class="ghost ${CK.brush === v ? 'on' : ''}" data-brush="${v}" title="${l}">${(CK.art ? ckPieceArt : ckPiece)(v)}<span>${l}</span></button>`).join('')}</div>
+        ${ckBrushesHTML()}
         <div id="ckBoard">${CK.art ? ckBoardArtSVG() : ckBoardSVG()}</div>
-        <div class="ckbinfo small muted"><span>Click a square to put the chosen piece there (again to clear it). ${CK.art ? `Your pieces are ${ckMySkin()}, the opponent's ${ckOppSkin()}.` : `${CK.me ? `You are ${esc(CK.me)},` : 'You are'} ${CK.me === 'Furf' ? 'orange' : 'blue'}, the opponent ${CK.me === 'Furf' ? 'blue' : 'orange'}.`} Pieces: yours ${c.mn} (${c.mu} upgraded), the opponent's ${c.on} (${c.ou} upgraded).</span><button class="ghost" id="ckClear">Clear board</button></div>
+        <div class="ckbinfo small muted"><span>Click a square to put the chosen piece there (again to clear it). ${CK.art ? `${esc(ckMeName())}${CK.me ? "'s" : 'r'} pieces are ${ckMySkin()}, ${esc(CK.opp ? CK.opp + "'s" : "the opponent's")} ${ckOppSkin()}.` : ''} Pieces on the board: <b class="${ckMeCls()}">${esc(ckMeName())}</b> ${c.mn} (${c.mu} upgraded), <b class="${ckOppCls()}">${esc(ckOppName())}</b> ${c.on} (${c.ou} upgraded).</span><button class="ghost" id="ckClear">Clear board</button></div>
       </div>
     </div>
     <div class="ckright">
-      <div class="panel">
-        <h3 style="margin-top:0">Your cards</h3>
+      <div class="panel ckmine ${ckMeCls()}">
+        <h3 style="margin-top:0">${CK.me ? `${ckMeHTML(false)}<span class="ckh">'s cards</span> <span class="ckyou ${ckMeCls()}">you</span>` : 'Your cards'}</h3>
         <div class="ckform">
-          <label>School ${sel('ckSchool', CK_SCHOOLS, CK.school, null)}${CK.art && CK.school === 'Imperial' ? ` <span class="small muted">art</span> ${sel('ckMySkin', [['Northern', 'Northern'], ['Southern', 'Southern']], ckMySkin(), null)}` : ''}${CK.art ? ` <span class="small muted">opponent's pieces</span> ${sel('ckOppSkin', CK_SKINS.filter(k => k !== ckMySkin()), ckOppSkin(), null)}` : ''}</label>
+          <label>School ${sel('ckSchool', CK_SCHOOLS, CK.school, null)}${CK.art && CK.school === 'Imperial' ? ` <span class="small muted">art</span> ${sel('ckMySkin', [['Northern', 'Northern'], ['Southern', 'Southern']], ckMySkin(), null)}` : ''}${CK.art ? ` <span class="small muted">${CK.opp ? esc(CK.opp) + "'s" : "opponent's"} pieces</span> ${sel('ckOppSkin', CK_SKINS.filter(k => k !== ckMySkin()), ckOppSkin(), null)}` : ''}</label>
           ${CK.art ? `<div><div class="ckslots">${[0, 1, 2].map(i => ckSlot('hand', i, CK.hand[i], 'Hand card')).join('')}${[0, 1].map(i => ckSlot('leg', i, CK.legends[i], 'Legend')).join('')}${CK.school === 'Etherweave' ? ckSlot('pend', 0, CK.pending, 'Pending being') : ''}${CK.school === 'Everfrost' ? ckSlot('frozen', 0, CK.frozen, 'Frozen effect') : ''}${ckSlot('flare', 0, ckSlotGet('flare', 0), 'Flare')}</div><span class="small muted">Click a card to change it.</span></div>` : `<label>Hand ${[0, 1, 2].map(i => sel('ckHand' + i, cards, CK.hand[i])).join(' ')}</label>
           <label>Legends ${[0, 1].map(i => sel('ckLeg' + i, legends, CK.legends[i])).join(' ')}</label>
           ${CK.school === 'Etherweave' ? `<label>Pending being ${sel('ckPend', cards.filter(n => /🌀/.test((allCards().find(x => x.name === n) || {}).effect || '')), CK.pending)}</label>` : ''}
@@ -185,13 +195,13 @@ function ckRender() {
         </div>
         <h3>Turn and score</h3>
         <div class="ckform">
-          <div class="cknum"><span></span><b class="small">You</b><b class="small">Opponent</b>
+          <div class="cknum"><span></span><b class="small ${ckMeCls()}">${esc(ckMeName())}${CK.me ? ' (you)' : ''}</b><b class="small ${ckOppCls()}">${esc(ckOppName())}</b>
             <span>Points from tasks</span><input id="ckMyPts" type="number" min="0" max="30" value="${CK.myPoints}" aria-label="Your points from tasks"><input id="ckOppPts" type="number" min="0" max="30" value="${CK.oppPoints}" aria-label="Opponent's points from tasks">
             <span>Cards left in deck</span><input id="ckDeck" type="number" min="0" max="30" placeholder="?" value="${CK.deck}" aria-label="Cards left in your deck"><input id="ckOppDeck" type="number" min="0" max="30" placeholder="?" value="${CK.oppDeck}" aria-label="Cards left in the opponent's deck">
             <span>Actions this turn</span><input id="ckAct" type="number" min="0" max="9" value="${CK.actions}" aria-label="Actions this turn"><span></span></div>
           <div class="ckchecks"><label><input type="checkbox" id="ckFirst" ${CK.first ? 'checked' : ''}> My first turn (no warp effects)</label>
             <label title="A tie in points goes to more upgraded pieces, then to more pieces on the board"><input type="checkbox" id="ckLast" ${CK.lastTurn ? 'checked' : ''}> Last turn of the game</label>
-            <label><input type="checkbox" id="ckOppPend" ${CK.oppPending ? 'checked' : ''}> Opponent has a pending being (−2)</label></div>
+            <label><input type="checkbox" id="ckOppPend" ${CK.oppPending ? 'checked' : ''}> ${CK.opp ? `<b class="${ckOppCls()}">${esc(CK.opp)}</b>` : 'Opponent'} has a pending being (−2)</label></div>
           <p class="small muted" style="margin:0">Points on the board (legendary pieces, −2 for a pending being) come from the position.</p>
         </div>
       </div>
@@ -365,7 +375,7 @@ const ckPristine = () => !!CK.loadedSig && CK.loadedSig === ckSig();
 /* The winning line, shown only for positions loaded from a game and not changed since. */
 const CK_RANK = ['', 'common', 'heroic', 'legendary'];
 const ckSqOf = i => `${i % 9 + 1},${Math.floor(i / 9) + 1}`;
-const ckWho = v => v > 0 ? 'your' : "the opponent's";
+const ckWho = v => v > 0 ? (CK.me ? `${CK.me}'s` : 'your') : (CK.opp ? `${CK.opp}'s` : "the opponent's");
 const ckPc = v => `${ckWho(v)} ${CK_RANK[Math.abs(v)]} piece`;
 // What changed on the board between two states, in words, plus squares to outline.
 function ckDiff(a, b, sumSq) {
@@ -429,9 +439,9 @@ function ckEndHTML(e, boardSVG) {
   <div class="ckend"><div>
     <p><b>Claim:</b> ${e.task ? `<span class="cn" data-card="${esc(e.task)}">${esc(e.task)}</span> (${pl(e.claim, 'point')})` : 'no task'}${e.offerMet.length > 1 ? ` <span class="small muted">(also met: ${e.offerMet.filter(t => t !== e.task).map(esc).join(', ')}; only one can be claimed)</span>` : ''}</p>
     <p><b>Score:</b></p><ul class="cksc">
-      <li>You: <b>${e.me}</b> = ${e.myTasks} from tasks${e.claim ? ` + ${e.claim} for this task` : ''} + ${pl(e.mineL, 'legendary piece')}${e.myPend ? ' − 2 for your pending being' : ''}</li>
-      <li>Opponent: <b>${e.op}</b> = ${e.oppTasks} from tasks + ${pl(e.oppL, 'legendary piece')}${e.oppPend ? ' − 2 for their pending being' : ''}</li></ul>
-    <p><b>Lead:</b> ${diff > 0 ? `you lead by ${pl(diff, 'point')}` : diff < 0 ? `the opponent leads by ${pl(-diff, 'point')}` : `tied; upgraded pieces ${c.mu} (you) to ${c.ou} (opponent)`}</p>
+      <li><span class="${ckMeCls()}">${esc(ckMeName())}</span>: <b>${e.me}</b> = ${e.myTasks} from tasks${e.claim ? ` + ${e.claim} for this task` : ''} + ${pl(e.mineL, 'legendary piece')}${e.myPend ? ' − 2 for your pending being' : ''}</li>
+      <li><span class="${ckOppCls()}">${esc(ckOppName())}</span>: <b>${e.op}</b> = ${e.oppTasks} from tasks + ${pl(e.oppL, 'legendary piece')}${e.oppPend ? ' − 2 for their pending being' : ''}</li></ul>
+    <p><b>Lead:</b> ${diff > 0 ? `${CK.me ? esc(CK.me) + ' leads' : 'you lead'} by ${pl(diff, 'point')}` : diff < 0 ? `${CK.opp ? esc(CK.opp) : 'the opponent'} leads by ${pl(-diff, 'point')}` : `tied; upgraded pieces ${c.mu} (${esc(ckMeName())}) to ${c.ou} (${esc(ckOppName())})`}</p>
     ${e.lastTurn ? `<p><b>Last turn of the game:</b> ${e.win ? '<span class="tag ok">you win</span>' : diff === 0 && c.mu === c.ou && c.mn === c.on ? 'a complete tie' : 'the opponent wins'}${diff === 0 ? (c.mu !== c.ou ? ' (decided on upgraded pieces)' : c.mn !== c.on ? ` (tied on points and upgraded pieces; decided on total pieces, ${c.mn} to ${c.on})` : ' (tied on points, upgraded pieces and total pieces)') : ''}.</p>` : ''}
     ${e.lastTurn ? '' : CK.endTrig ? `<p><b>End of the game:</b> <span class="tag ok">already triggered</span> before this turn${CK.endTrigTurn ? ` (turn ${CK.endTrigTurn})` : ''}: the opponent plays the last turn after this one${e.deckOut ? ` (you also draw your last card: ${pl(e.draws, 'card')} to draw, ${e.deck} left in your deck, which changes nothing once the end is triggered)` : ''}.</p>` : `<p><b>End of the game:</b> ${e.ends ? `<span class="tag ok">triggered</span> because ${why.join(' and ')}. The opponent gets one last turn, then you get one more.` : `not triggered (no one has 9 points; ${deckLine}).`}</p>`}
     <p><b>Board:</b> your ${pl(c.mn, 'piece')} (${c.mu} upgraded) · the opponent's ${c.on} (${c.ou} upgraded). Left in your supply: ${e.sup[0]} common/heroic, ${e.sup[1]} legendary.</p>
