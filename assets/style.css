@@ -292,3 +292,18 @@ button.cklink{padding:1px 8px;font-size:12px}
 .ckbrow button{font-weight:400}
 h3 .ckh{color:var(--ink)}
 .ckmine{border-left:5px solid}.ckmine.p-Alex{border-left-color:var(--alex)}.ckmine.p-Furf{border-left-color:var(--furf)}.ckmine{font-weight:400}.ckmine.p-Alex,.ckmine.p-Furf{color:inherit}
+/* Task checker: flare status */
+.ckfhead{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:14px}.ckfsum{font-weight:700}
+.ckfh2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:520px){.ckfh2{grid-template-columns:1fr}}
+.ckfh{border:1.5px solid var(--line);border-radius:8px;padding:7px 9px;background:#f4f1ea;color:var(--muted)}
+.ckfh.on{border-color:#3d9a55;background:#e3f3e6;color:var(--ink);box-shadow:0 0 0 2px #b9dfc2}
+.ckfh-h{display:flex;justify-content:space-between;gap:6px;align-items:center}
+.ckfh-s{font-size:12px;font-weight:700;padding:1px 7px;border-radius:999px;background:#e2ddd2;color:#6b6557;white-space:nowrap}
+.ckfh.on .ckfh-s{background:#3d9a55;color:#fff}
+.ckfh-m{height:6px;border-radius:3px;background:#e2ddd2;margin:6px 0 3px;overflow:hidden}.ckfh-m i{display:block;height:100%;background:#b4ab98}.ckfh.on .ckfh-m i{background:#3d9a55}
+.ckfh-e{font-size:13px;margin-top:4px}.ckfh.on .ckfh-e{font-weight:600}
+.ckflslot{position:relative;display:flex}.ckflslot>.ckslot{width:100%}
+.ckflb{position:absolute;left:4px;right:4px;bottom:4px;background:rgba(0,0,0,.72);color:#fff;font-size:11px;text-align:center;border-radius:6px;padding:2px 4px;pointer-events:none}
+.ckflslot.on .ckflb{background:#2f8a48}.ckflslot.on .ckslot .art{box-shadow:0 0 0 3px #3d9a55}
+.ckflslot:not(.on) .ckslot .art{filter:saturate(.5) brightness(.9)}

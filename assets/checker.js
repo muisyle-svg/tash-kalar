@@ -145,12 +145,29 @@ function ckPick(kind, i) {
   document.addEventListener('keydown', key); document.body.appendChild(el);
 }
 
+// Flare status: which halves are usable on the current board, drawn as two cards (green = usable now).
+function ckFlareSlot() {
+  const st = ckFlareState(), html = ckSlot('flare', 0, ckSlotGet('flare', 0), 'Flare');
+  if (!st) return html;
+  const on = st.up || st.low;
+  return `<div class="ckflslot ${on ? 'on' : ''}">${html}<span class="ckflb">${st.up && st.low ? 'Both usable' : st.up ? 'Upper usable' : st.low ? 'Lower usable' : 'Not usable'}</span></div>`;
+}
+function ckFlareState() {
+  if (CK.flare < 0) return null;
+  const f = S.cards.flares[CK.flare], c = ckCounts(), u = c.ou - c.mu, t = c.on - c.mn;
+  return { f, u, t, up: u >= f.heroic, low: t >= f.total };
+}
 function ckFlareLine() {
-  if (CK.flare < 0) return '<span class="muted">No flare in hand.</span>';
-  const f = S.cards.flares[CK.flare], c = ckCounts(), up = c.ou - c.mu >= f.heroic, low = c.on - c.mn >= f.total;
-  return `<p class="${up ? '' : 'off'}"><b>Upper</b> (opponent ${f.heroic}+ upgraded pieces ahead; now ${c.ou - c.mu}): ${esc(f.heroic_effect)} ${up ? '<span class="tag ok">usable now</span>' : ''}</p>
-    <p class="${low ? '' : 'off'}"><b>Lower</b> (opponent ${f.total}+ pieces ahead; now ${c.on - c.mn}): ${esc(f.total_effect)} ${low ? '<span class="tag ok">usable now</span>' : ''}</p>
-    ${up || low ? '' : '<p class="small muted">Not usable on this board yet. The checker still tries it after every action, in case your moves or destroyed pieces make it usable.</p>'}`;
+  const st = ckFlareState(); if (!st) return '<span class="muted">No flare in hand.</span>';
+  const { f, u, t, up, low } = st, opp = esc(ckOppName());
+  const half = (name, on, now, need, what, eff) => `<div class="ckfh ${on ? 'on' : ''}">
+      <div class="ckfh-h"><b>${name}</b><span class="ckfh-s">${on ? '✓ Usable now' : `Not yet: ${need - now} more`}</span></div>
+      <div class="ckfh-m" title="${opp} is ${now} ${what} ahead; ${need} needed"><i style="width:${Math.max(0, Math.min(100, now / need * 100))}%"></i></div>
+      <div class="small muted">Needs ${opp} ${need}+ ${what} (now ${now >= 0 ? `${now} ahead` : `${-now} behind`})</div>
+      <div class="ckfh-e">${esc(eff)}</div></div>`;
+  return `<div class="ckfhead"><b>Flare #${CK.flare + 1}</b> <span class="tag ${up || low ? 'ok' : ''} ckfsum">${up && low ? 'Both halves usable' : up ? 'Upper half usable' : low ? 'Lower half usable' : 'Not usable yet'}</span></div>
+    <div class="ckfh2">${half('Upper', up, u, f.heroic, 'upgraded pieces', f.heroic_effect)}${half('Lower', low, t, f.total, 'pieces', f.total_effect)}</div>
+    ${up || low ? '' : '<p class="small muted">The checker still tries it after every action, in case your moves or destroyed pieces make it usable.</p>'}`;
 }
 
 function ckRender() {
@@ -185,7 +202,7 @@ function ckRender() {
         <h3 style="margin-top:0">${CK.me ? `${ckMeHTML(false)}<span class="ckh">'s cards</span> <span class="ckyou ${ckMeCls()}">you</span>` : 'Your cards'}</h3>
         <div class="ckform">
           <label>School ${sel('ckSchool', CK_SCHOOLS, CK.school, null)}${CK.art && CK.school === 'Imperial' ? ` <span class="small muted">art</span> ${sel('ckMySkin', [['Northern', 'Northern'], ['Southern', 'Southern']], ckMySkin(), null)}` : ''}${CK.art ? ` <span class="small muted">${CK.opp ? esc(CK.opp) + "'s" : "opponent's"} pieces</span> ${sel('ckOppSkin', CK_SKINS.filter(k => k !== ckMySkin()), ckOppSkin(), null)}` : ''}</label>
-          ${CK.art ? `<div><div class="ckslots">${[0, 1, 2].map(i => ckSlot('hand', i, CK.hand[i], 'Hand card')).join('')}${[0, 1].map(i => ckSlot('leg', i, CK.legends[i], 'Legend')).join('')}${CK.school === 'Etherweave' ? ckSlot('pend', 0, CK.pending, 'Pending being') : ''}${CK.school === 'Everfrost' ? ckSlot('frozen', 0, CK.frozen, 'Frozen effect') : ''}${ckSlot('flare', 0, ckSlotGet('flare', 0), 'Flare')}</div><span class="small muted">Click a card to change it.</span></div>` : `<label>Hand ${[0, 1, 2].map(i => sel('ckHand' + i, cards, CK.hand[i])).join(' ')}</label>
+          ${CK.art ? `<div><div class="ckslots">${[0, 1, 2].map(i => ckSlot('hand', i, CK.hand[i], 'Hand card')).join('')}${[0, 1].map(i => ckSlot('leg', i, CK.legends[i], 'Legend')).join('')}${CK.school === 'Etherweave' ? ckSlot('pend', 0, CK.pending, 'Pending being') : ''}${CK.school === 'Everfrost' ? ckSlot('frozen', 0, CK.frozen, 'Frozen effect') : ''}${ckFlareSlot()}</div><span class="small muted">Click a card to change it.</span></div>` : `<label>Hand ${[0, 1, 2].map(i => sel('ckHand' + i, cards, CK.hand[i])).join(' ')}</label>
           <label>Legends ${[0, 1].map(i => sel('ckLeg' + i, legends, CK.legends[i])).join(' ')}</label>
           ${CK.school === 'Etherweave' ? `<label>Pending being ${sel('ckPend', cards.filter(n => /🌀/.test((allCards().find(x => x.name === n) || {}).effect || '')), CK.pending)}</label>` : ''}
           ${CK.school === 'Everfrost' ? `<label>Frozen effect in play ${sel('ckFrozen', cards.filter(n => /❄/.test((allCards().find(x => x.name === n) || {}).effect || '')), CK.frozen)}</label>` : ''}
