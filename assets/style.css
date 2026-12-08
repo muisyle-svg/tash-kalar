@@ -265,3 +265,19 @@ main:has(.ckgrid){max-width:2000px}
 .bmalts{padding-left:22px;margin:4px 0}.bmalts>li{padding:6px 0;border-top:1px solid var(--line)}.bmalts>li:first-child{border-top:0}
 .ckcol{min-width:0}
 .tag.trig{background:#f3d9a8;color:#6b4210;font-weight:600}
+/* Task checker: compact layout (offer + next task, folded task list, score grid) */
+.ckintro{max-width:900px;margin-top:-4px}
+.ckgame .ckview{margin:0 0 0 auto}
+.ckbinfo{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:6px}.ckbinfo button{flex:none;padding:4px 10px;font-size:13px}
+.cknum{display:grid;grid-template-columns:max-content 76px 76px;gap:6px 10px;align-items:center}.cknum input{width:100%;box-sizing:border-box}
+.ckoffer.simple{display:flex;flex-direction:column;gap:6px}.ckoffer.simple .ckoff{display:flex;gap:8px;align-items:center}
+.ckoffer.simple .ckoff{flex-direction:row;text-align:left}.ckoffer.simple .ckoff>input,.ckoffer.simple .cksp{width:18px;margin:0;flex:none}
+.ckoffer.simple .ckoff.next select{color:var(--muted)}
+.ckslots.task.ckoffer{grid-template-columns:repeat(4,minmax(0,1fr))}
+.ckoff{display:flex;flex-direction:column;gap:4px;align-items:center;text-align:center}.ckoff .ckslot{width:100%}
+.ckoff.next .ckslot{opacity:.72}.ckoff.next .ckslot:hover{opacity:1}
+.cktick{font-size:13px;display:flex;gap:4px;align-items:center;cursor:pointer}
+.ckoff:has(.cktick input:checked) .ckslot .art{box-shadow:0 0 0 3px #d9a520}
+.ckother{margin-top:10px}.ckother summary,.ckdisc summary{cursor:pointer}.ckother .cktasks{margin-top:8px}
+.ckdisc .ckchecks{margin-top:6px}
+button.cklink{padding:1px 8px;font-size:12px}
