@@ -263,3 +263,5 @@ main:has(.ckgrid){max-width:2000px}
 .bmconf .big{font-size:24px;font-weight:700;line-height:1.1}.bmconf small{font-size:12px}
 .bmconf.high{background:#d8ecd9;color:#235c35}.bmconf.medium{background:#f3e7c4;color:#6b5210}.bmconf.low{background:#f3d9d4;color:#8a2f22}
 .bmalts{padding-left:22px;margin:4px 0}.bmalts>li{padding:6px 0;border-top:1px solid var(--line)}.bmalts>li:first-child{border-top:0}
+.ckcol{min-width:0}
+.tag.trig{background:#f3d9a8;color:#6b4210;font-weight:600}

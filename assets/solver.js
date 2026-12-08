@@ -899,7 +899,7 @@ const SV = (() => {
 
     /* 1. Every end of turn: keep the best few of each plan (which cards, flare, claim, trigger). Each state points to the one
        before it (par), so the line that led to a position can be read back. */
-    let seen = new Seen(opts.bits || 22), nodes = 0, ends = 0, complete = false, mode = 'all', beamW = 0, seeds = 0;
+    let seen = new Seen(opts.bits || (limit > 3e6 ? 24 : 22)), nodes = 0, ends = 0, complete = false, mode = 'all', beamW = 0, seeds = 0;
     const groups = new Map(), PER = 6, LIMIT = {};
     const trailOf = s => { const t = []; for (let x = s; x; x = x.par) t.push(x); return t.reverse(); };
     const sigOf = (s, claim, trig) => { const p = []; let n = 0; for (let x = s; x; x = x.par) { const l = x.lab; if (!l) continue; if (l[0] === 'place') n++; else p.push(l[0] === 'flare' ? 'flare' : l[0] + ':' + l[1]); } p.sort(); return p.join('|') + '|P' + n + '|C:' + (claim || '') + '|E' + (trig ? 1 : 0); };
@@ -954,7 +954,7 @@ const SV = (() => {
       };
       // Wider beams while the budget allows (each run starts afresh; what earlier runs found is kept).
       try { for (let B = opts.beam || 300; ; B = Math.round(B * 2.5)) {
-        const n0 = nodes; seen = new Seen(opts.bits || 22); seen.add(hash(s0));
+        const n0 = nodes, tRun = Date.now(); seen = new Seen(opts.bits || (limit > 3e6 ? 24 : 22)); seen.add(hash(s0));
         let front = [s0];
         for (let depth = 0; front.length && depth < 12; depth++) {
           const next = [];
@@ -965,7 +965,7 @@ const SV = (() => {
           const per = new Map(); front = [];
           for (const t of next) { if (front.length >= B) break; const k = sigOf(t, null, false), n = per.get(k) || 0; if (n < 6) { per.set(k, n + 1); front.push(t); } }
         }
-        beamW = B; if ((limit - nodes) < (nodes - n0) * 3 || Date.now() - t0 > (opts.ms || 25000) * .3) break;
+        beamW = B; if ((limit - nodes) < (nodes - n0) * 2.5 || (tEnd - Date.now()) < (Date.now() - tRun) * 2.5) break; // the next, wider run must fit what is left
       } } catch (e) { if (e !== LIMIT) throw e; }
     }
     REL = null; DISC_ANY = false;
@@ -1033,7 +1033,7 @@ const SV = (() => {
     if (!complete) conf *= .85;
     if (pos.lastTurn) conf = Math.min(.97, conf + .1);
     conf = Math.max(.3, Math.min(.92, conf));
-    return { ok: true, mode, beam: beamW, seeds, nodes, ends, complete, ms: Date.now() - t0, groups: groups.size, evaluated: ev.length, conf, gap, sameVariants, nextVariant: nextVariant ? { P: nextVariant.P } : null,
+    return { ok: true, mode, beam: beamW, seeds, limit, nodes, ends, complete, ms: Date.now() - t0, groups: groups.size, evaluated: ev.length, conf, gap, sameVariants, nextVariant: nextVariant ? { P: nextVariant.P } : null,
       best: out(best), alts: plans.slice(1, 7).map(out), plans: plans.length, planList: plans.slice(0, 80).map(x => [x.sig, Math.round(x.P * 1000) / 1000, Math.round(x.m * 100) / 100]) };
   }
 

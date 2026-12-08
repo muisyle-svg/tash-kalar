@@ -38,6 +38,8 @@ function bmInfo(g, steps, i, peek, cards = S.cards) {
 
 /* ---------- the panel ---------- */
 let bmWorker = null;
+// Search sizes: [label, positions, time limit in ms].
+const BM_SIZES = [['Quick', 300000, 8000], ['Normal', 1000000, 25000], ['Thorough', 4000000, 90000], ['Very thorough', 12000000, 240000]];
 const bmPct = p => `${Math.round(p * 100)}%`;
 const bmPts = (n, d = 1) => { const v = Math.round(n * 10 ** d) / 10 ** d; return `${v > 0 ? '+' : ''}${v}`; };
 const bmCard = n => `<span class="cn" data-card="${esc(n)}">${esc(n)}</span>`;
@@ -49,6 +51,7 @@ function bmPanelHTML() {
     <h3 style="margin-top:0">Best move suggestion</h3>
     <p class="small muted" style="margin:0 0 8px">Looks at every way to play this turn and rates where each one leaves the game: the score, whether the end of the game is triggered, which task to claim (or none), what the opponent could do next (tasks left on offer, legends or beings that look ready, an average flare given your lead) and how well the board sets up your own beings. It is an estimate, not perfect play. Only for a turn loaded from a game and left unchanged.</p>
     <div class="controls"><button id="bmGo" ${ok ? '' : 'disabled'}>Suggest the best move</button><button class="ghost" id="bmStop" hidden>Stop</button>
+      <label class="small">Search <select id="bmLimit">${BM_SIZES.map(([l, n, ms]) => `<option value="${n}" ${n === (+CK.bmLimit || BM_SIZES[1][1]) ? 'selected' : ''}>${l} (${n / 1e6}M positions, up to ${ms >= 60000 ? ms / 60000 + ' min' : ms / 1000 + ' s'})</option>`).join('')}</select></label>
       <label class="small" title="Off: the opponent's hand, flare and deck are unknown, as at the table. On: uses their real cards from the replay."><input type="checkbox" id="bmPeek"> Use the opponent's real hand and flare (replay knowledge)</label></div>
     <p class="small muted" id="bmNote" style="margin:6px 0 0" ${ok ? 'hidden' : ''}>${bmNote()}</p>
     <div id="bmOut"></div></div>`;
@@ -80,8 +83,7 @@ async function bmRun() {
     if (m.best) { stop(); out.innerHTML = bmResultHTML(m.best, info); }
   };
   bmWorker.onerror = e => { out.innerHTML = `<p class="bad small">Error: ${esc(e.message)}</p>`; stop(); };
-  // Search size follows the checker's setting: Quick / Normal / Thorough.
-  const [limit, ms] = CK.limit <= 500000 ? [300000, 8000] : CK.limit <= 2000000 ? [1000000, 25000] : [4000000, 90000];
+  const [limit, ms] = (BM_SIZES.find(x => x[1] === +CK.bmLimit) || BM_SIZES[1]).slice(1);
   bmWorker.postMessage({ cards: S.cards, pos, best: info, limit, ms });
 }
 
@@ -133,7 +135,7 @@ function bmResultHTML(r, info) {
   // Factor table for the best plan.
   const facts = [
     `<li><b>Score after the turn:</b> ${esc(me)} ${f.me} – ${f.op} ${esc(op)}${f.claim ? ` (claiming ${bmCard(f.claim)} for ${f.claimV})` : ''}.</li>`,
-    `<li><b>End of the game:</b> ${CK.lastTurn ? 'this is the last turn.' : info.endTrig ? 'already triggered; the opponent gets one more turn.' : f.trig ? `triggered by this move${f.deckOut ? ' (you draw your last card)' : ''}: the opponent gets one last turn, then you get one more.` : `not triggered; about ${f.Rm} more turn${f.Rm === 1 ? '' : 's'} for you and ${f.Ro} for the opponent expected.`}</li>`,
+    `<li><b>End of the game:</b> ${CK.lastTurn ? 'this is the last turn.' : info.endTrig ? `already triggered${CK.endTrigTurn ? ` on turn ${CK.endTrigTurn}` : ''}, so nothing this turn can trigger it again (drawing your last card included); the opponent plays the last turn after this one.` : f.trig ? `triggered by this move${f.deckOut ? ' (you draw your last card)' : ''}: the opponent gets one last turn, then you get one more.` : `not triggered; about ${f.Rm} more turn${f.Rm === 1 ? '' : 's'} for you and ${f.Ro} for the opponent expected.`}</li>`,
     `<li><b>Tasks on offer afterwards</b> and the opponent's chance to claim each next turn: ${f.oppTasks.map(task).join('; ') || 'none'}${f.claim && info.next ? ` (${bmCard(info.next)} comes up because of your claim)` : ''}.</li>`,
     `<li><b>Opponent's legends:</b> ${f.pLeg < .02 ? 'nothing looks close.' : `about a ${bmPct(f.pLeg)} chance they summon one next turn${f.oppLegs.filter(l => l.cost <= 2).length ? `; closest: ${f.oppLegs.filter(l => l.cost <= 2).slice(0, 3).map(ready).join(', ')}` : ''}.`}${f.oppPend ? ` Their pending being ${bmCard(f.oppPend.n)} is ${f.oppPend.cost <= 0 ? 'ready to summon' : away(f.oppPend.cost)}.` : ''}</li>`,
     `<li><b>Opponent's flare:</b> ${f.pf ? `${bmPct(f.pf)} of the flares they might hold would be usable (after this move you have ${f.counts.mn - f.counts.on >= 0 ? `${f.counts.mn - f.counts.on} more` : `${f.counts.on - f.counts.mn} fewer`} pieces and ${f.counts.mu - f.counts.ou >= 0 ? `${f.counts.mu - f.counts.ou} more` : `${f.counts.ou - f.counts.mu} fewer`} upgraded pieces than them).` : 'no flare usable: you are not far enough ahead in pieces or upgraded pieces.'}</li>`,
@@ -159,7 +161,7 @@ function bmResultHTML(r, info) {
   return `<div class="bm">
     <div class="bmhead"><div><div class="small muted">Suggested move</div><b>${esc(bmPlanText(b, false))}</b></div>
       <div class="bmconf ${confWord}" title="How sure the suggestion is that this plan beats the next best one (${bmPct(r.gap)} estimated win chance ahead of it)"><span class="big">${bmPct(r.conf)}</span><small>confidence (${confWord})</small></div></div>
-    <p class="small">Estimated win chance after this move: <b>${bmPct(b.P)}</b>${alts[0] ? `; next best plan ${bmPct(alts[0].P)}` : ''}. Rated ${r.evaluated} end positions in detail out of ${r.ends.toLocaleString()} (${r.plans} different plans).</p>
+    <p class="small">Estimated win chance after this move: <b>${bmPct(b.P)}</b>${alts[0] ? `; next best plan ${bmPct(alts[0].P)}` : ''}. Rated ${r.evaluated} end positions in detail out of ${r.ends.toLocaleString()} (${r.plans} different plans); ${r.complete ? `every way to play the turn was looked at (${Math.round(r.nodes / 1e3).toLocaleString()}k positions)` : `${Math.round(r.nodes / 1e3).toLocaleString()}k positions searched, not every way to play the turn: a bigger search may find more`}.</p>
     <details class="cksolw" open><summary>Steps</summary>${ckSolutionHTML(b.trace, {})}</details>
     <h4>Why</h4><ul class="small">${facts.join('')}</ul>
     ${alts.length ? `<h4>Compared with other plans</h4><ol class="bmalts">${altHTML}</ol>` : ''}

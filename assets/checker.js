@@ -26,9 +26,10 @@ function ckScoreboard() {
   const lead = me > op ? `${esc(a)} ${CK.me ? 'leads' : 'lead'} by ${me - op}` : op > me ? `${esc(b)} leads by ${op - me}` : 'Tied';
   const deckTxt = d => d === '' || d == null ? 'deck: ?' : `${d} card${+d === 1 ? '' : 's'} left in deck`;
   const why = (n, t, l, pd) => `${n} from tasks + ${l} legendary piece${l === 1 ? '' : 's'}${pd ? ' − 2 for a pending being' : ''}`;
-  const tags = [CK.first ? 'first turn' : '', CK.endTrig ? (CK.lastTurn ? 'last turn of the game' : 'end of the game triggered') : CK.lastTurn ? 'last turn of the game' : ''].filter(Boolean);
+  const trigTxt = CK.endTrigTurn ? ` on turn ${CK.endTrigTurn}${CK.endTrigBy ? `: ${CK.endTrigBy} plays the last turn` : ''}` : '';
+  const tags = [CK.first ? 'first turn' : '', CK.endTrig ? (CK.lastTurn ? `last turn of the game (end triggered${trigTxt})` : `end of the game triggered${trigTxt}`) : CK.lastTurn ? 'last turn of the game' : ''].filter(Boolean);
   return `<div class="panel ckscore" id="ckScore">
-    <div class="ckturn"><span class="ckdot ${ca}"></span><b class="${ca}">${esc(a)}</b> ${CK.me ? 'to play' : 'to play (you)'}${CK.turn && CK.game != null ? ` <span class="muted">· turn ${CK.turn}</span>` : ''}${tags.map(t => ` <span class="tag">${t}</span>`).join('')}</div>
+    <div class="ckturn"><span class="ckdot ${ca}"></span><b class="${ca}">${esc(a)}</b> ${CK.me ? 'to play' : 'to play (you)'}${CK.turn && CK.game != null ? ` <span class="muted">· turn ${CK.turn}</span>` : ''}${tags.map(t => ` <span class="tag${/triggered|last turn/.test(t) ? ' trig' : ''}">${esc(t)}</span>`).join('')}</div>
     <div class="ckpts"><span class="ckside" title="${why(+CK.myPoints || 0, 0, mL, myPend)}"><span><b class="${ca}">${esc(a)}</b> <span class="big">${me}</span></span><small>${deckTxt(CK.deck)}</small></span><span class="muted">–</span><span class="ckside r" title="${why(+CK.oppPoints || 0, 0, oL, CK.oppPending)}"><span><span class="big">${op}</span> <b class="${cb}">${esc(b)}</b></span><small>${deckTxt(CK.oppDeck)}</small></span><span class="ckleadl">${lead}</span></div>
   </div>`;
 }
@@ -188,7 +189,7 @@ function ckRender() {
           <p class="small muted" style="margin:0">Points on the board (legendary pieces, −2 for your pending being) are counted from the position. The game ends when either player has 9 or more points at the end of your turn (the task you claim this turn counts), or when you draw the last card of your deck.</p>
         </div>
       </div>
-      <div class="panel">
+      <div class="ckcol"><div class="panel">
         <h3 style="margin-top:0">Can you claim…</h3>
         <div class="cktasks ${CK.art ? 'art' : ''}">${Object.entries(groups).map(([type, ts]) => `<div><div class="small muted">${esc(type)}</div>${ts.map(t => CK.art ? `<label class="cktaskart" title="${esc(t.name)}"><input type="checkbox" data-task="${esc(t.name)}" ${CK.tasks.includes(t.name) ? 'checked' : ''}>${artHTML(t.name)}<span class="sr">${esc(t.name)}</span></label>` : `<label><input type="checkbox" data-task="${esc(t.name)}" ${CK.tasks.includes(t.name) ? 'checked' : ''}>${esc(t.name)}</label>`).join('')}</div>`).join('')}</div>
         <div class="controls" style="margin:10px 0 0"><label>…summon ${sel('ckSummon', summonOpts, CK.summon, '(no being)')}</label><label>on square <input id="ckSq" placeholder="any" style="width:60px" value="${CK.summonSq ? ckName(CK.summonSq) : ''}"></label><label title="Counts if the being destroys an enemy legendary piece, either by being summoned on top of it or with its effect. With no being chosen, any being counts (any legend if 'summon any legend' is ticked too)."><input type="checkbox" id="ckKillLeg" ${CK.killLeg ? 'checked' : ''}> and destroy an enemy legend with it</label></div>
@@ -198,7 +199,7 @@ function ckRender() {
           <label class="small">Search ${sel('ckLimit', CK_LIMITS.map(([l, n]) => [n, `${l} (${n / 1e6}M positions)`]), CK.limit, null)}</label></div>
         <div id="ckOut"></div>
       </div>
-      ${bmPanelHTML()}
+      ${bmPanelHTML()}</div>
       <details class="panel small"><summary><b>What the checker assumes</b></summary>
         <ul>
           <li>Only this turn counts: Time Elemental's extra turn and cards drawn at the end of the turn are not used.</li>
@@ -259,6 +260,7 @@ function ckWire() {
   ckWireGameBar(games);
   $('#ckGo').onclick = ckRun;
   if ($('#bmGo')) $('#bmGo').onclick = bmRun;
+  if ($('#bmLimit')) $('#bmLimit').onchange = e => { CK.bmLimit = +e.target.value; store.set(CK_KEY, CK); };
   $('#ckStop').onclick = () => { if (ckWorker) ckWorker.terminate(); ckWorker = null; $('#ckGo').disabled = false; $('#ckStop').hidden = true; const r = document.querySelector('#ckOut .run'); if (r) r.innerHTML = '<span class="muted">stopped</span>'; };
 }
 
@@ -327,10 +329,11 @@ async function ckLoadGame(n, t) {
   const offer = (st.tasks || []).filter(x => S.cards.tasks.some(k => k.name === x));
   // The end is triggered before this turn; the player who triggered it ("X will play the last turn") takes the game's last turn.
   const trig = steps.slice(0, i).flatMap(x => x.desc.map(d => d.text || '')).filter(d => /end of the game has been triggered/i.test(d));
+  const trigStep = steps.slice(0, i).find(x => x.desc.some(d => /end of the game has been triggered/i.test(d.text || ''))), trigBy = trigStep ? (/(\w+) will play the last turn/.exec(trigStep.desc.map(d => d.text).join(' ')) || [])[1] || trigStep.p : null;
   Object.assign(CK, { board, school, hand: [0, 1, 2].map(k => beings[k] || ''), legends: [0, 1].map(k => legs[k] || ''), flare: fl ? +fl.replace(/\D/g, '') - 1 : -1,
     pending: (st.pending && st.pending[p]) || '', frozen: ((st.frozen && st.frozen[p]) || [])[0] || '', discard: [], gateway: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === p ? st.gateway : null,
     actions: firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2, first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), me: p, opp: o, endTrig: trig.length > 0,
-    deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', killLeg: false, from: `game ${n}, turn ${t} (${p} to play)`,
+    endTrigTurn: trigStep ? trigStep.turn : null, endTrigBy: trigBy, deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', killLeg: false, from: `game ${n}, turn ${t} (${p} to play)`,
     mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '' });
   CK.game = n; CK.turn = t; store.set('tk-ck-game', n); store.set('tk-ck-turn', t);
   CK.loadedSig = ckSig(); ckSave(); return true;
@@ -411,7 +414,7 @@ function ckEndHTML(e, boardSVG) {
       <li>Opponent: <b>${e.op}</b> = ${e.oppTasks} from tasks + ${pl(e.oppL, 'legendary piece')}${e.oppPend ? ' − 2 for their pending being' : ''}</li></ul>
     <p><b>Lead:</b> ${diff > 0 ? `you lead by ${pl(diff, 'point')}` : diff < 0 ? `the opponent leads by ${pl(-diff, 'point')}` : `tied; upgraded pieces ${c.mu} (you) to ${c.ou} (opponent)`}</p>
     ${e.lastTurn ? `<p><b>Last turn of the game:</b> ${e.win ? '<span class="tag ok">you win</span>' : diff === 0 && c.mu === c.ou && c.mn === c.on ? 'a complete tie' : 'the opponent wins'}${diff === 0 ? (c.mu !== c.ou ? ' (decided on upgraded pieces)' : c.mn !== c.on ? ` (tied on points and upgraded pieces; decided on total pieces, ${c.mn} to ${c.on})` : ' (tied on points, upgraded pieces and total pieces)') : ''}.</p>` : ''}
-    ${e.lastTurn ? '' : `<p><b>End of the game:</b> ${e.ends ? `<span class="tag ok">triggered</span> because ${why.join(' and ')}. The opponent gets one last turn, then you get one more.` : `not triggered (no one has 9 points; ${deckLine}).`}</p>`}
+    ${e.lastTurn ? '' : CK.endTrig ? `<p><b>End of the game:</b> <span class="tag ok">already triggered</span> before this turn${CK.endTrigTurn ? ` (turn ${CK.endTrigTurn})` : ''}: the opponent plays the last turn after this one${e.deckOut ? ` (you also draw your last card: ${pl(e.draws, 'card')} to draw, ${e.deck} left in your deck, which changes nothing once the end is triggered)` : ''}.</p>` : `<p><b>End of the game:</b> ${e.ends ? `<span class="tag ok">triggered</span> because ${why.join(' and ')}. The opponent gets one last turn, then you get one more.` : `not triggered (no one has 9 points; ${deckLine}).`}</p>`}
     <p><b>Board:</b> your ${pl(c.mn, 'piece')} (${c.mu} upgraded) · the opponent's ${c.on} (${c.ou} upgraded). Left in your supply: ${e.sup[0]} common/heroic, ${e.sup[1]} legendary.</p>
     <p><b>Left over:</b> ${pl(e.act, 'action')}; in hand ${hand.length ? hand.map(n => `<span class="cn" data-card="${esc(n)}">${esc(n)}</span>`).join(', ') : 'nothing'}${e.myPend ? `; pending being ${esc(e.myPend)}` : ''}${e.frozen ? `; frozen effect ${esc(e.frozen)}` : ''}${e.flare >= 0 ? `; Flare #${e.flare + 1} still in hand` : ''}.</p>
     ${e.met.length ? `<p><b>Tasks met at the end:</b> ${e.met.map(t => `${esc(t)}${e.offerMet.includes(t) ? '' : ' <span class="small muted">(not on offer)</span>'}`).join(', ')}</p>` : ''}
