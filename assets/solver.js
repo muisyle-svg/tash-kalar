@@ -1054,7 +1054,7 @@ const SV = (() => {
         me: e.me, op: e.op, lastTurn: !!pos.lastTurn, win: e.me > e.op || (e.me === e.op && tbOf(c) > 0), deck: pos.deck, draws: e.draws, deckOut: e.deckOut, ends: e.trig,
         met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.slice(), frozen: s.frozen, flare: s.flare, sup: s.sup.slice() };
     };
-    const out = x => ({ P: x.P, m: x.m, f: x.f, sig: x.sig, labs: x.trail.filter(t => t.lab).map(t => t.lab), trace: traceOf(x.trail, NOGOAL, endInfo(x)) });
+    const out = x => ({ P: x.P, m: x.m, f: x.f, sig: x.sig, labs: x.trail.filter(t => t.lab).map(t => t.lab), trace: traceOf(x.trail, NOGOAL, endInfo(x)), ...(opts.state ? { s: x.s } : {}) });
     const best = plans[0], second = plans[1];
     const sameVariants = ev.filter(x => x.sig === best.sig && value(best) - value(x) < .005).length;
     const nextVariant = ev.find(x => x.sig === best.sig && x !== best);
@@ -1072,7 +1072,7 @@ const SV = (() => {
   // Which halves of the flare are usable on this board (the same rule the site uses elsewhere).
   function flareReady(pos) { const s = initState(pos), c = counts(s); if (s.flare < 0) return null; const [, , nh, nt] = FLARES[s.flare]; return { upper: c.ou - c.mu >= nh, lower: c.on - c.mn >= nt }; }
   const MODELLED = () => Object.keys(CARD).filter(n => !E[n]);
-  return { setCards, solve, bestMove, flareReady, TASKS, MODELLED, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy } };
+  return { setCards, solve, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy } };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SV;
