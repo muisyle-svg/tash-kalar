@@ -395,8 +395,11 @@ const ckSqOf = i => `${i % 9 + 1},${Math.floor(i / 9) + 1}`;
 const ckWho = v => v > 0 ? (CK.me ? `${CK.me}'s` : 'your') : (CK.opp ? `${CK.opp}'s` : "the opponent's");
 const ckPc = v => `${ckWho(v)} ${CK_RANK[Math.abs(v)]} piece`;
 // What changed on the board between two states, in words, plus squares to outline.
-function ckDiff(a, b, sumSq) {
+function ckDiff(a, b, sumSq, mv) {
   const out = [], mk = {}, gone = [], added = [], used = new Set();
+  // A recorded move (one move per step) is named directly: the board alone can't show a piece moving onto one of the same side.
+  if (mv && a[mv[0]] && b[mv[1]] === a[mv[0]] && !b[mv[0]]) { const [i, j, d] = mv, nm = i => ckName(ckSqOf(i));
+    out.push(`move ${ckPc(a[i])} from ${nm(i)} to ${nm(j)}${d ? `, destroying ${ckPc(d)}` : ''}`); mk[ckSqOf(i)] = 'move'; mk[ckSqOf(j)] = d ? 'kill' : 'move'; used.add(i); used.add(j); }
   for (let i = 0; i < 81; i++) if (a[i] !== b[i]) { if (a[i] && (!b[i] || Math.sign(b[i]) !== Math.sign(a[i]))) gone.push(i); if (b[i] && Math.sign(b[i]) !== Math.sign(a[i] || 0)) added.push(i); }
   const nm = i => ckName(ckSqOf(i));
   // Swaps, then moves (a piece leaves one square and the same piece arrives on another).
@@ -428,7 +431,7 @@ function ckSolutionHTML(tr, goal) {
   for (let n = 1; n < st.length; n++) {
     const a = st[n - 1], b = st[n];
     if (b.lab) { groups.push(cur); cur = { head: ckLabel(b.lab), lines: [], b: b.b, mk: {} }; }
-    const d = ckDiff(a.b, b.b, b.lab && b.lab[0] === 'summon' ? b.lab[2] : -1);
+    const d = ckDiff(a.b, b.b, b.lab && b.lab[0] === 'summon' ? b.lab[2] : -1, b.lab ? null : b.mv);
     if (b.lab && b.lab[0] === 'summon') d.mk[ckSqOf(b.lab[2])] = d.mk[ckSqOf(b.lab[2])] || 'move';
     const card = !b.lab && a.eff.length ? a.eff[a.eff.length - 1].slice(1) : null;
     for (const l of d.out) cur.lines.push(l.charAt(0).toUpperCase() + l.slice(1) + (card && !l.startsWith("summoned") ? ` (${card})` : ''));

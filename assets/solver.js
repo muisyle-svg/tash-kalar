@@ -122,7 +122,8 @@ const SV = (() => {
     if (s.gw === i) s.gw = -1;
     s.b[i] = 0;
   }
-  function moveP(s, a, b) { if (s.b[b]) kill(s, b); s.b[b] = s.b[a]; s.b[a] = 0; if (s.gw === a) s.gw = b; }
+  // s.mv: the last move made in this state (not cloned, not hashed): lets the step-by-step text name moves onto your own pieces.
+  function moveP(s, a, b) { s.mv = [a, b, s.b[b]]; if (s.b[b]) kill(s, b); s.b[b] = s.b[a]; s.b[a] = 0; if (s.gw === a) s.gw = b; }
   // Put a new piece of `owner` (+1 / −1) and rank r on empty square i, if the supply has one.
   function place(s, i, owner, r) {
     const k = (owner > 0 ? 0 : 2) + (r === 3 ? 1 : 0); if (s.sup[k] <= 0 || s.b[i]) return false;
@@ -696,7 +697,7 @@ const SV = (() => {
   // goal: any of { task, summon (+ sq), killLeg (the summoned being, or any being / any legend without summon, destroys an enemy legendary piece by being summoned on it or with its effect), legend: true, endgame: true, lead: true, points: X }, all required together. Returns { ok: true | false | null (search limit reached), nodes }.
   // The winning line, for the checker to show (only when asked): every state on the path with what started it.
   function traceOf(trail, goal, end) {
-    return { task: end.task, end, steps: trail.map(t => ({ lab: t.lab || null, b: Array.from(t.b), act: t.act, hand: t.hand.slice(), pend: t.pend, frozen: t.frozen, flare: t.flare, eff: t.q.filter(x => x.k[0] === '@' || x.k[0] === '~' || x.k[0] === '*').map(x => x.k) })) };
+    return { task: end.task, end, steps: trail.map(t => ({ lab: t.lab || null, b: Array.from(t.b), act: t.act, hand: t.hand.slice(), pend: t.pend, frozen: t.frozen, flare: t.flare, mv: t.mv || null, eff: t.q.filter(x => x.k[0] === '@' || x.k[0] === '~' || x.k[0] === '*').map(x => x.k) })) };
   }
   function solve(pos, goal, opts = {}) {
     // "Destroy an enemy legend" with no being named: try each being in hand (or pending) in turn, legends first.
