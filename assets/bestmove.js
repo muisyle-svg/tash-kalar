@@ -158,12 +158,12 @@ function bmResultHTML(r, info) {
   if (f.trig && r.alts.some(a => !a.f.trig)) cav.push('Triggering the end gives the opponent one last turn; if they can score a lot in one turn (a legend, a 3-point task), the margin may not hold.');
   if (f.flareKept && CK.flare >= 0) cav.push('Your flare is kept for later.');
   if (r.sameVariants > 1) cav.push(`${r.sameVariants} versions of this plan (different squares) rate almost the same; the one shown is the highest.`);
-  if (!r.complete) cav.push(`The turn has more ways to play than the search limit (${Math.round(r.nodes / 1e3)}k positions); some lines were not looked at.`);
+  if (!r.complete) cav.push(`Not every way to play this turn was looked at: the search went through ${Math.round(r.nodes / 1e3).toLocaleString()}k positions before it ${r.nodes >= r.limit ? `reached its limit of ${r.limit / 1e6}M` : 'ran out of time'} (the total number of ways to play the turn isn't known, only that it is larger). A bigger search setting looks at more.`);
   cav.push('It does not look at what the opponent will actually play, at card effects beyond the patterns they need, at threats to your own legends, or at Time Elemental\'s extra turn.');
   return `<div class="bm">
     <div class="bmhead"><div><div class="small muted">Suggested move</div><b>${esc(bmPlanText(b, false))}</b></div>
       <div class="bmconf ${confWord}" title="How sure the suggestion is that this plan beats the next best one (${bmPct(r.gap)} estimated win chance ahead of it)"><span class="big">${bmPct(r.conf)}</span><small>confidence (${confWord})</small></div></div>
-    <p class="small">Estimated win chance after this move: <b>${bmPct(b.P)}</b>${alts[0] ? `; next best plan ${bmPct(alts[0].P)}` : ''}. Rated ${r.evaluated} end positions in detail out of ${r.ends.toLocaleString()} (${r.plans} different plans); ${r.complete ? `every way to play the turn was looked at (${Math.round(r.nodes / 1e3).toLocaleString()}k positions)` : `${Math.round(r.nodes / 1e3).toLocaleString()}k positions searched, not every way to play the turn: a bigger search may find more`}.</p>
+    <p class="small">Estimated win chance after this move: <b>${bmPct(b.P)}</b>${alts[0] ? `; next best plan ${bmPct(alts[0].P)}` : ''}. Rated ${r.evaluated} end positions in detail out of ${r.ends.toLocaleString()} (${r.plans} different plans); ${r.complete ? `every way to play the turn was looked at (${Math.round(r.nodes / 1e3).toLocaleString()}k positions)` : `${Math.round(r.nodes / 1e3).toLocaleString()}k positions searched (stopped by ${r.nodes >= r.limit ? 'the position limit' : 'the time limit'}), not every way to play the turn: a bigger search may find more`}.</p>
     <details class="cksolw" open><summary>Steps</summary>${ckSolutionHTML(b.trace, {})}</details>
     <h4>Why</h4><ul class="small">${facts.join('')}</ul>
     ${alts.length ? `<h4>Compared with other plans</h4><ol class="bmalts">${altHTML}</ol>` : ''}
