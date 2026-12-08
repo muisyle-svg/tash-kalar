@@ -110,7 +110,7 @@ function bmFactors(f) {
     ['oppTask', -oppTask, 'tasks the opponent could claim next turn'],
     ['oppLeg', -1.6 * f.pLeg - (f.oppPend ? 2.5 * f.oppPend.p : 0), "the opponent's chances to summon a legend (or their pending being)"],
     ['flare', -.5 * f.pf, "the opponent's chance of a usable flare"],
-    ['setup', .75 * (f.meNext - .3 * f.myFl), 'your set-up for next turn (beings ready, tasks within reach)'],
+    ['setup', f.Rm === 0 ? 0 : .75 * (f.meNext - .3 * f.myFl), 'your set-up for next turn (beings ready, tasks within reach)'],
     ['mat', f.mat, 'upgraded pieces and pieces on the board'],
     ['flow', f.flow, 'cards used and replaced this turn'],
   ];
@@ -133,7 +133,9 @@ function bmResultHTML(r, info) {
   const away = c => c <= 0 ? 'ready' : `about ${Math.ceil(c)} action${Math.ceil(c) === 1 ? '' : 's'} away`;
   const ready = l => `${bmCard(l.n)} ${l.cost <= 0 ? 'pattern already on the board' : `${away(l.cost)} from its pattern`}`;
   // Factor table for the best plan.
+  const legNow = v => Object.values(CK.board).filter(x => x === v).length, killed = legNow(-3) - f.counts.oL, made = f.counts.mL - legNow(3);
   const facts = [
+    ...(killed > 0 || made > 0 ? [`<li><b>Legendary pieces:</b> ${[made > 0 ? `you gain ${made} (+${made} point${made === 1 ? '' : 's'})` : '', killed > 0 ? `the opponent loses ${killed} (−${killed} for them)` : ''].filter(Boolean).join(' and ')}.</li>`] : []),
     `<li><b>Score after the turn:</b> ${esc(me)} ${f.me} – ${f.op} ${esc(op)}${f.claim ? ` (claiming ${bmCard(f.claim)} for ${f.claimV})` : ''}.</li>`,
     `<li><b>End of the game:</b> ${CK.lastTurn ? 'this is the last turn.' : info.endTrig ? `already triggered${CK.endTrigTurn ? ` on turn ${CK.endTrigTurn}` : ''}, so nothing this turn can trigger it again (drawing your last card included); the opponent plays the last turn after this one.` : f.trig ? `triggered by this move${f.deckOut ? ' (you draw your last card)' : ''}: the opponent gets one last turn, then you get one more.` : `not triggered; about ${f.Rm} more turn${f.Rm === 1 ? '' : 's'} for you and ${f.Ro} for the opponent expected.`}</li>`,
     `<li><b>Tasks on offer afterwards</b> and the opponent's chance to claim each next turn: ${f.oppTasks.map(task).join('; ') || 'none'}${f.claim && info.next ? ` (${bmCard(info.next)} comes up because of your claim)` : ''}.</li>`,
