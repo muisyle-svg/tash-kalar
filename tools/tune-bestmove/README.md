@@ -1,0 +1,16 @@
+# Tuning the best move weights
+
+Fits the weights of the best move win model (`BMW` in `assets/solver.js`) to real game outcomes.
+Run from the repo root (Node + Playwright; output goes to `$TUNE_OUT`, default `/tmp/tune`):
+
+1. `node tools/tune-bestmove/extract.js` — for every real turn of every full-data game: the position right after it,
+   from the side of the player who just moved, what they knew (`bmInfo`), who won, and what each player did on the next turn.
+2. `node tools/tune-bestmove/rate.js` — rates each position with the current model (`SV.bestMove(..., {rate})`) and stores
+   the raw features (`f.raw`).
+3. `node tools/tune-bestmove/fit.js [lambda]` — Nelder–Mead fit of the weights to the outcomes (log loss + L2 pull toward the
+   current weights), 5-fold cross-validated by game; writes `W.json`.
+4. `node tools/tune-bestmove/extract_turns.js 60` then `node tools/tune-bestmove/agree.js old` / `agree.js new <W.json>` —
+   sanity check: how often the suggestion matches the claim / plan actually played on 60 sampled turns.
+
+2026-12-08 result (lambda 0.002): CV log loss 0.6125 → 0.593 (score lead alone: 0.610), Brier 0.214 → 0.207;
+agreement on 60 turns: claim 49 → 48, plan 27 → 29, player's plan in the top 3: 43 → 45 (noise level).

@@ -103,14 +103,16 @@ function bmPlanText(x, short) {
 }
 
 // The factors, each in points (positive = good for you), used to explain the differences between plans.
+let bmW = {};
 function bmFactors(f) {
+  const W = Object.assign({ oTask: 1, oLeg: 1.6, oPend: 2.5, oFlare: .5, meS: .75, meFl: .3 }, bmW);
   const oppTask = f.oppTasks.reduce((a, t) => Math.max(a, t.p * t.v), 0);
   return [
     ['score', f.L, 'score after the turn'],
-    ['oppTask', -oppTask, 'tasks the opponent could claim next turn'],
-    ['oppLeg', -1.6 * f.pLeg - (f.oppPend ? 2.5 * f.oppPend.p : 0), "the opponent's chances to summon a legend (or their pending being)"],
-    ['flare', -.5 * f.pf, "the opponent's chance of a usable flare"],
-    ['setup', f.Rm === 0 ? 0 : .75 * (f.meNext - .3 * f.myFl), 'your set-up for next turn (beings ready, tasks within reach)'],
+    ['oppTask', -W.oTask * oppTask, 'tasks the opponent could claim next turn'],
+    ['oppLeg', -W.oLeg * f.pLeg - (f.oppPend ? W.oPend * f.oppPend.p : 0), "the opponent's chances to summon a legend (or their pending being)"],
+    ['flare', -W.oFlare * f.pf, "the opponent's chance of a usable flare"],
+    ['setup', f.Rm === 0 ? 0 : f.meNext - W.meFl * f.myFl, 'your set-up for next turn (beings ready, tasks within reach)'],
     ['mat', f.mat, 'upgraded pieces and pieces on the board'],
     ['flow', f.flow, 'cards used and replaced this turn'],
   ];
@@ -127,6 +129,7 @@ function bmWhy(best, alt) {
 }
 
 function bmResultHTML(r, info) {
+  bmW = r.W || {};
   const b = r.best, f = b.f, me = CK.me || 'You', op = CK.opp || 'the opponent';
   const confWord = r.conf >= .8 ? 'high' : r.conf >= .6 ? 'medium' : 'low';
   const task = t => `${bmCard(t.t)} ${t.k == null ? `<span class="muted">(needs beings or upgrades: about ${bmPct(t.p)})</span>` : t.k === 0 ? '(already met on the board)' : t.k <= 3 ? `(${t.k} placement${t.k === 1 ? '' : 's'} away: ${bmPct(t.p)})` : `(more than 3 placements away: ${bmPct(t.p)})`}`;
