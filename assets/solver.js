@@ -948,10 +948,10 @@ const SV = (() => {
     const MS = opts.ms || 25000, enemyLeg = SQS.some(i => s0.b[i] === -3), anyLeg = held.some(n => CARD[n].legend);
     seen.add(hash(s0));
     // a) Every line, depth first, while the turn is small enough to finish within 35% of the budget and 15% of the time.
-    tDfs = t0 + MS * .15;
+    tDfs = t0 + MS * .1;
     try { dfsLimit = Math.floor(limit * .35); dfsRun = true; dfs(s0); complete = true; } catch (e) { if (e !== LIMIT) throw e; }
     dfsRun = false;
-    if (!complete && (enemyLeg || anyLeg)) seedRun([...(enemyLeg ? [[{ killLeg: true }, .8]] : []), ...(anyLeg ? [[{ legend: true }, 1]] : [])], Date.now() + MS * .4);
+    if (!complete && (enemyLeg || anyLeg)) seedRun([...(enemyLeg ? [[{ killLeg: true }, .85]] : []), ...(anyLeg ? [[{ legend: true }, 1]] : [])], Date.now() + MS * .5);
     if (!complete) {
       seedRun([...offer.slice().sort((a, b) => (VAL[b] || 0) - (VAL[a] || 0)).map(t => [{ task: t }, 1.5]), ...held.map(n => [{ summon: n, points: -99 }, 1])], Date.now() + MS * .25); // (points: −99 = finish the effect too)
       // Around each seed line: every way to finish the turn from each of its turn-level positions, deepest first, within a
