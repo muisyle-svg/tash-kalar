@@ -9,8 +9,14 @@ Run from the repo root (Node + Playwright; output goes to `$TUNE_OUT`, default `
    the raw features (`f.raw`).
 3. `node tools/tune-bestmove/fit.js [lambda]` — Nelder–Mead fit of the weights to the outcomes (log loss + L2 pull toward the
    current weights), 5-fold cross-validated by game; writes `W.json`.
+3b. `node tools/tune-bestmove/calibrate.js` — next-turn calibration: for each real turn, the chance the model gave vs what the
+   opponent really did (each card they held by pattern cost, each task on offer, and the totals: legend, being, task points).
+   The tables `QB`, `QL`, `pTask`, `BM_COND` and `CAL` in solver.js come from this (rerun `rate.js` first for the totals).
 4. `node tools/tune-bestmove/extract_turns.js 60` then `node tools/tune-bestmove/agree.js old` / `agree.js new <W.json>` —
    sanity check: how often the suggestion matches the claim / plan actually played on 60 sampled turns.
 
 2026-12-08 result (lambda 0.002): CV log loss 0.6125 → 0.593 (score lead alone: 0.610), Brier 0.214 → 0.207;
 agreement on 60 turns: claim 49 → 48, plan 27 → 29, player's plan in the top 3: 43 → 45 (noise level).
+
+2026-12-08 (2): next-turn chances calibrated to real play (the old guesses gave e.g. a 4% legend chance on the opponent's
+first turn, and overrated tasks 3 placements away 5×); refit: CV log loss 0.5898; agreement claim 47/60, plan 26/60, top 7 51/60.

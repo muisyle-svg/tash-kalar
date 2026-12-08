@@ -807,13 +807,19 @@ const SV = (() => {
   // by BGA flare number: [upper, lower].
   const FLARE_POW = [[1, 2], [1, 1], [.9, 1.3], [1, 1.3], [.8, 2], [1.1, .7], [1, 2.2], [1.3, 1], [2, .9], [2, 1], [1, .8], [.5, 1.3]];
   // Weights of the win model (tools/tune-bestmove.js fits them to real game outcomes; opts.W overrides any of them).
-  // Fitted 2026-12-08 on 4,897 positions (every real turn of 216 games; 5-fold by game: log loss 0.608 → 0.592 with the flare
+  // Refitted 2026-12-08 after calibrating the next-turn chances to real play (CV log loss 0.5898; before: 0.592). First fit: 4,897 positions (every real turn of 216 games; 5-fold by game: log loss 0.608 → 0.592 with the flare
   // value terms; the old hand-set weights were MU 1.2, SIG 1.3, tb .5, up .08, pc .03, flow .12, meS .75, meTask 1, meFl .3, meHold .15, oTask 1, oLeg 1.6, oBeing .4, oFlare .5, oPend 2.5).
   // oFlare: the opponent's expected flare value (FLARE_POW); oKeep: the part that stays usable after you gain 2 pieces back; meFl: your flare's usable value.
-  const BMW = { MU: .78, SIG: 1.36, tb: .16, up: .044, pc: .032, flow: .14, meS: .58, meTask: .94, meFl: .35, meHold: .17, oTask: .51, oLeg: 1.67, oBeing: .5, oFlare: .71, oKeep: .32, oPend: 1.97 };
-  // Opponent's chance to claim a task that needs beings (destruction / summoning), when the board alone can't tell.
+  const BMW = { MU: .93, SIG: 1.36, tb: .083, up: .062, pc: .039, flow: .136, meS: .88, meTask: 1.12, meFl: .33, meHold: .19, oTask: .94, oLeg: 1.75, oBeing: .44, oFlare: .65, oKeep: .27, oPend: 2.38 };
+  // Tasks that need beings (destruction / summoning), plus colour/position tasks that need upgrades: the chance a player
+  // claims it on a turn when they summon something (measured on 4,897 real turns, 2026-12-08). Multiplied by the chance
+  // they summon at all, so a player who can't summon (e.g. on the first turns) gets ~0. Keys listed in BM_BASE are judged this way.
   const BM_BASE = { 'Destruction': .3, 'Devastation': .15, 'Heroic Destruction': .15, 'Heroic Devastation': .06, 'End of Legends': .1,
     'Red Summoning': .25, 'Green Summoning': .25, 'Colored Summoning': .12, 'Legendary Summoning': .08, 'Isolation': .15, 'Rainbow Dominance': .1, 'Red Legends': .05, 'Green Legends': .05 };
+  const BM_COND = { 'Destruction': .22, 'Devastation': .13, 'Heroic Destruction': .19, 'Heroic Devastation': .22, 'End of Legends': .35,
+    'Red Summoning': .24, 'Green Summoning': .16, 'Colored Summoning': .14, 'Legendary Summoning': .22, 'Isolation': .08, 'Rainbow Dominance': .18, 'Red Legends': .1, 'Green Legends': .07,
+    'Red Conquest': .077, 'Green Conquest': .072, 'Color Conquest': .031, 'Central Dominance': .12, 'Diagonals': .013 };
+  const condP = (t, pSum) => (BM_COND[t] ?? .08) * pSum;
   const PHI = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
   // How far a being is from being summonable for the side `sg` (+1 you, −1 the opponent): roughly the actions needed to finish
   // the pattern (an empty square needing a common = 1, needing a heroic = 2.5, a common needing an upgrade = 1.5, an enemy piece in the way = 2+).
@@ -829,9 +835,20 @@ const SV = (() => {
     }
     return best;
   }
-  // Chance to summon a being with that cost next turn (2 actions; pf = chance a flare helps by one placement).
-  const PREADY = c => c <= 0 ? .95 : c <= 1 ? .85 : c <= 1.5 ? .5 : c <= 2 ? .28 : c <= 2.5 ? .16 : c <= 3 ? .07 : .02;
-  const pReady = (cost, pf) => (1 - pf) * PREADY(cost) + pf * PREADY(cost - 1);
+  // Chance that a held card with that cost gets summoned next turn, measured on 4,897 real turns (2026-12-08; each player's
+  // real hand vs what they summoned): beings / legends, without / with a usable flare. Cost bins 0, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7+.
+  // Far-off patterns are 0: e.g. no legend was ever summoned on a player's first three turns.
+  const QB = [[.55, .42, .24, .056, .03, .006, 0, 0, 0, 0], [.52, .5, .45, .4, .28, .16, .016, 0, 0, 0]];
+  const QL = [[.57, .33, .27, .11, .1, .04, .019, .008, .001, 0], [.7, .5, .5, .25, .25, .165, .11, .039, .009, .004]];
+  // Card-by-card chances don't add up exactly (players pick one summon, the hand is unknown), so the totals are mapped onto
+  // what really happened next turn in the same 4,897 turns (piecewise linear, model value → real rate).
+  const CAL = { leg: [[0, 0], [.006, .001], [.034, .01], [.074, .063], [.144, .187], [.266, .384], [.41, .513], [.56, .61], [1, .9]],
+    being: [[0, 0], [.034, 0], [.09, .04], [.13, .06], [.26, .28], [.43, .69], [.62, .78], [1, .8]],
+    oTask: [[0, 0], [.13, .1], [.29, .37], [.51, .72], [.79, 1.16], [1.23, 1.65], [1.71, 2.2], [4, 3]],
+    meTask: [[0, 0], [.13, .22], [.28, .46], [.49, .67], [.86, .85], [1.18, 1.06], [4, 2]] };
+  const calib = (x, T) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, b] = T[i - 1], [c, d] = T[i]; return b + (d - b) * (x - a) / (c - a); } return T[T.length - 1][1]; };
+  const qBin = c => c <= 0 ? 0 : c <= 1 ? 1 : c <= 1.5 ? 2 : c <= 2 ? 3 : c <= 2.5 ? 4 : c <= 3 ? 5 : c <= 4 ? 6 : c <= 5 ? 7 : c <= 6 ? 8 : 9;
+  const pReady = (cost, pf, leg) => { const T = leg ? QL : QB, i = qBin(cost); return (1 - pf) * T[0][i] + pf * T[1][i]; };
   // Fewest common placements that let a side (sg: +1 you, −1 the opponent) meet a board / colour / position task with no cards
   // (0 = met already, 4 = not by placing commons alone, null = the task needs beings or upgrades).
   const CENTRAL_SQ = SQS.filter(i => CENTRAL[i]), RED_SQ = SQS.filter(i => RED[i]), GREEN_SQ = SQS.filter(i => GREEN[i]), COLOR_SQ = SQS.filter(i => RED[i] || GREEN[i]);
@@ -861,7 +878,8 @@ const SV = (() => {
     }
   }
   
-  const pTask = (k, pf) => k === 0 ? .97 : k === 1 ? .93 : k === 2 ? .8 : k === 3 ? .35 + .3 * pf : .04;
+  // Chance to claim a board task needing k more common placements (measured on real turns, 2026-12-08; pf = flare usable).
+  const pTask = (k, pf) => k === 0 ? .7 : k === 1 ? .6 : k === 2 ? .5 : k === 3 ? .065 + .34 * pf : .011 + .03 * pf;
   // Expected points from claiming at most one task, highest value first.
   const bestOf = list => { let e = 0, miss = 1; for (const x of list.slice().sort((a, b) => b.v - a.v)) { e += miss * x.p * x.v; miss *= 1 - x.p; } return e; };
 
@@ -913,26 +931,30 @@ const SV = (() => {
     // The opponent's expected task points next turn, from the board alone (cheap enough for every end position).
     const oppTaskQuick = (b, claim, pf) => bestOf((claim ? [...offer.filter(t => t !== claim), ...(next ? [next] : [])] : offer).map(t => {
       const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t);
-      return { p: k == null ? BM_BASE[t] ?? .08 : pTask(k, pf), v: VAL[t] || 0 }; }));
+      return { p: k == null ? condP(t, pSum0) : pTask(k, pf), v: VAL[t] || 0 }; }));
     const quick = (s, c, claim) => { const e = endOf(s, c, claim), pf = flareOpp(c); const w = win(e.me - e.op + matOf(c), tbOf(c), e, .7, .9 + .5 * pf); return w.P + .002 * w.m; };
 
     const trailOf = s => { const t = []; for (let x = s; x; x = x.par) t.push(x); return t.reverse(); };
     const oppB = info.oppBeings || [], oppL = info.oppLegs || [], myPool = info.myPool || [];
+    // Opponent's chance to summon anything next turn, from the board at the start of this turn (for the quick pass only).
+    const pSumOf = (b, pf) => 1 - [...oppL.map(([n, ph]) => ph * pReady(readyCost(b, -1, n), pf, 1)), ...oppB.map(([n, ph]) => ph * pReady(readyCost(b, -1, n), pf, 0)),
+      ...(info.oppPend ? [pReady(readyCost(b, -1, info.oppPend), pf, 0)] : [])].reduce((m, p) => m * (1 - p), 1);
+    const pSum0 = pSumOf(s0.b, 0);
     let done = 0, pickN = 0;
     const full = x => {
       x.trail = trailOf(x.s);
       const s = x.s, b = s.b, c = count(s), e = endOf(s, c, x.claim), pf = flareOpp(c), fp = flarePow(c);
       // Opponent next turn.
       const offerAfter = x.claim ? [...offer.filter(t => t !== x.claim), ...(next ? [next] : [])] : offer.slice();
-      const oppTasks = offerAfter.map(t => { const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t); let p = k == null ? BM_BASE[t] ?? .08 : pTask(k, pf);
-        if (t === 'End of Legends') p = Math.max(p, c.mL ? .3 : c.mu >= 2 ? .15 : .05); if (t === 'Legendary Summoning') p = .05; return { t, k, p, v: VAL[t] || 0 }; });
-      const legs = oppL.map(([n, ph]) => { const cost = readyCost(b, -1, n); return { n, ph, cost, p: ph * pReady(cost, pf) }; }).sort((a, b) => b.p - a.p);
-      const pLeg = 1 - legs.reduce((m, l) => m * (1 - l.p), 1);
-      const lsum = oppTasks.find(o => o.t === 'Legendary Summoning'); if (lsum) lsum.p = Math.min(.9, .05 + .8 * pLeg);
-      const beings = oppB.map(([n, ph]) => { const cost = readyCost(b, -1, n); return { n, ph, cost, p: ph * pReady(cost, pf) }; }).sort((a, b) => b.p - a.p);
-      const pBeing = 1 - beings.reduce((m, l) => m * (1 - l.p), 1);
-      const pend = info.oppPend ? { n: info.oppPend, cost: readyCost(b, -1, info.oppPend) } : null; if (pend) pend.p = pReady(pend.cost, pf);
-      const eTask = bestOf(oppTasks), pendP = pend ? pend.p : 0, oppNext = W.oTask * eTask + W.oLeg * pLeg + W.oBeing * pBeing + W.oFlare * fp.pow + W.oKeep * fp.keep + W.oPend * pendP;
+      const legs = oppL.map(([n, ph]) => { const cost = readyCost(b, -1, n); return { n, ph, cost, p: ph * pReady(cost, pf, 1) }; }).sort((a, b) => b.p - a.p);
+      const pLeg = calib(1 - legs.reduce((m, l) => m * (1 - l.p), 1), CAL.leg);
+      const beings = oppB.map(([n, ph]) => { const cost = readyCost(b, -1, n); return { n, ph, cost, p: ph * pReady(cost, pf, 0) }; }).sort((a, b) => b.p - a.p);
+      const pBeing = calib(1 - beings.reduce((m, l) => m * (1 - l.p), 1), CAL.being);
+      const pend = info.oppPend ? { n: info.oppPend, cost: readyCost(b, -1, info.oppPend) } : null; if (pend) pend.p = pReady(pend.cost, pf, 0);
+      const pSum = 1 - (1 - pLeg) * (1 - pBeing) * (1 - (pend ? pend.p : 0));
+      const oppTasks = offerAfter.map(t => { const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t); let p = k == null ? condP(t, pSum) : pTask(k, pf);
+        if (t === 'End of Legends') p = c.mL ? condP(t, pSum) : c.mu >= 2 ? .3 * condP(t, pSum) : 0; if (t === 'Legendary Summoning') p = Math.min(.9, .8 * pLeg); return { t, k, p, v: VAL[t] || 0 }; });
+      const eTask = calib(bestOf(oppTasks), CAL.oTask), pendP = pend ? pend.p : 0, oppNext = W.oTask * eTask + W.oLeg * pLeg + W.oBeing * pBeing + W.oFlare * fp.pow + W.oKeep * fp.keep + W.oPend * pendP;
       // You on your next turn (after the opponent's: discounted).
       const myFl = myFlare(s, c) ? 1 : 0, myFlP = myFlarePow(s, c);
       const kept = [...s.hand.map(n => ({ n, src: 'hand' })), ...(s.pend ? [{ n: s.pend, src: 'pending' }] : [])];
@@ -940,11 +962,12 @@ const SV = (() => {
       const pDraw = pool.length ? Math.min(1, e.draws / pool.length) : 0;
       const mine = [...kept.map(k => ({ ...k, ph: 1 })), ...pool.map(n => ({ n, src: 'draw', ph: pDraw }))].map(k => {
         const cost = readyCost(b, 1, k.n), cd = CARD[k.n], val = k.src === 'pending' ? 2.5 : cd.legend ? 1.6 : cd.rank === 2 ? .7 : .5;
-        return { ...k, cost, val, p: k.ph * pReady(cost, myFl * .8) };
+        return { ...k, cost, val, p: k.ph * pReady(cost, myFl * .8, cd.legend ? 1 : 0) };
       }).sort((a, b) => b.p * b.val - a.p * a.val);
       const eBeing = mine.length ? mine[0].p * mine[0].val + (mine[1] ? .5 * mine[1].p * mine[1].val : 0) : 0;
-      const myTasks = offerAfter.map(t => { const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t); const o = oppTasks.find(z => z.t === t); const p = (k == null ? BM_BASE[t] ?? .08 : pTask(k, myFl * .8)) * .7 * (1 - .8 * o.p); return { t, k, p, v: VAL[t] || 0 }; });
-      const eTaskMe = bestOf(myTasks), meNext = W.meS * (eBeing + W.meTask * eTaskMe) + W.meFl * myFlP + (s.flare >= 0 ? W.meHold : 0);
+      const mySum = 1 - mine.reduce((m, k) => m * (1 - k.p), 1);
+      const myTasks = offerAfter.map(t => { const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t); const o = oppTasks.find(z => z.t === t); const p = (k == null ? condP(t, mySum) : pTask(k, myFl * .8)) * .7 * (1 - .8 * o.p); return { t, k, p, v: VAL[t] || 0 }; });
+      const eTaskMe = calib(bestOf(myTasks), CAL.meTask), meNext = W.meS * (eBeing + W.meTask * eTaskMe) + W.meFl * myFlP + (s.flare >= 0 ? W.meHold : 0);
       // Cards played or discarded are replaced at the end of the turn: a little for the fresh options (the deck running out is in the end-of-game estimate).
       const draws = x.ovr && x.ovr.draws != null ? x.ovr.draws : e.draws, flow = W.flow * Math.min(3, draws);
       if (x.ovr && x.ovr.trig != null) e.trig = x.ovr.trig;
@@ -1083,7 +1106,7 @@ const SV = (() => {
   // Which halves of the flare are usable on this board (the same rule the site uses elsewhere).
   function flareReady(pos) { const s = initState(pos), c = counts(s); if (s.flare < 0) return null; const [, , nh, nt] = FLARES[s.flare]; return { upper: c.ou - c.mu >= nh, lower: c.on - c.mn >= nt }; }
   const MODELLED = () => Object.keys(CARD).filter(n => !E[n]);
-  return { setCards, solve, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy } };
+  return { setCards, solve, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy, readyCost, placementsFor } };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SV;

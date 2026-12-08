@@ -33,7 +33,9 @@ const out=await pg.evaluate(async()=>{
       const evOf=(k0,k1,q)=>steps.slice(k0,k1).flatMap(x=>x.ev||[]).filter(e=>e.p===q);
       const nb=evOf(j,starts[n+1]??steps.length,B), na=starts[n+1]!=null?evOf(starts[n+1],starts[n+2]??steps.length,A):null;
       const lab=ev=>ev&&{task:ev.filter(e=>e.k==='task').reduce((a,e)=>a+(+((/\((\d+) pt/.exec(e.name)||[])[1]||0)),0),leg:ev.some(e=>e.k==='legend')?1:0,being:ev.filter(e=>e.k==='summon').length,flare:ev.some(e=>e.k==='flare')?1:0};
-      res.push({g:g.n,turn:st.turn,A,win:g.winner===A?1:0,trig,pos,info,drew,nextB:lab(nb),nextA:lab(na)});
+      res.push({g:g.n,turn:st.turn,A,win:g.winner===A?1:0,trig,pos,info,drew,nextB:lab(nb),nextA:lab(na),
+        // what B really held and did next turn (for calibrating the next-turn chances; never shown to the engine)
+        bHand:(st.hand[B]||[]).slice(),bPend:(st.pending&&st.pending[B])||null,bSumm:nb.filter(e=>e.k==='summon'||e.k==='legend').map(e=>e.name),bClaim:(nb.find(e=>e.k==='task')||{}).card||null});
     }
   }
   return res;});
