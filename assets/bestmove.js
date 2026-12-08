@@ -1,0 +1,168 @@
+/* Best move suggestion for the Task checker (only for a turn loaded from a game and left unchanged).
+   bmInfo() collects what the player to move could know at the table; the search and scoring are SV.bestMove in solver.js.
+   By default nothing hidden is used: the opponent's hand, flare and deck order stay unknown, and their possible cards are the
+   cards of their school not yet seen in play (summoned, pending or frozen), legends not yet summoned and not in your hand.
+   `peek` (off by default, ticked by the user) uses the opponent's real hand and flare from the replay instead. */
+
+// Public information at the start of step i (the first step of the turn), from the point of view of the player to move.
+function bmInfo(g, steps, i, peek, cards = S.cards) {
+  const st = steps[i - 1], p = steps[i].p, o = PEOPLE.find(q => q !== p);
+  const schoolOf = q => fam((steps.school && steps.school[q]) || (g.decks && g.decks[q]) || 'Imperial');
+  const deckOf = school => { const d = cards.decks.find(x => x.name === school); return d ? d.cards.map(c => c.name) : []; };
+  const LEG = new Set(cards.legends.map(c => c.name));
+  const ev = steps.slice(0, i).flatMap(x => x.ev || []);
+  const played = q => new Set(ev.filter(e => (e.k === 'summon' || e.k === 'legend') && e.p === q).map(e => e.name));
+  const myHand = st.hand[p] || [], oppHand = st.hand[o] || [];
+  const myLegs = myHand.filter(c => LEG.has(c)), legSeen = new Set(ev.filter(e => e.k === 'legend').map(e => e.name));
+  const oPend = (st.pending && st.pending[o]) || null, oFroz = ((st.frozen && st.frozen[o]) || [])[0] || null;
+  const usedO = played(o), oDeck = deckOf(schoolOf(o));
+  const fl = myHand.find(c => /^Flare/.test(c)), myFlare = fl ? +fl.replace(/\D/g, '') - 1 : -1;
+  let oppBeings, oppLegs, flares;
+  if (peek) {
+    oppBeings = oppHand.filter(c => oDeck.includes(c)).map(c => [c, 1]);
+    oppLegs = oppHand.filter(c => LEG.has(c)).map(c => [c, 1]);
+    const of = oppHand.find(c => /^Flare/.test(c)); flares = of ? [+of.replace(/\D/g, '') - 1] : [];
+  } else {
+    const pool = oDeck.filter(c => !usedO.has(c) && c !== oPend && c !== oFroz);
+    oppBeings = pool.map(c => [c, Math.min(1, 3 / pool.length)]);
+    const lp = cards.legends.map(c => c.name).filter(c => !legSeen.has(c) && !myLegs.includes(c));
+    oppLegs = lp.map(c => [c, Math.min(1, 2 / Math.max(1, lp.length))]);
+    flares = cards.flares.map((f, k) => k).filter(k => k !== myFlare);
+  }
+  const usedMe = played(p), mPend = (st.pending && st.pending[p]) || null, mFroz = ((st.frozen && st.frozen[p]) || [])[0] || null;
+  const myPool = deckOf(schoolOf(p)).filter(c => !usedMe.has(c) && !myHand.includes(c) && c !== mPend && c !== mFroz);
+  const trig = steps.slice(0, i).flatMap(x => x.desc.map(d => d.text || '')).some(d => /end of the game has been triggered/i.test(d));
+  return { next: st.nextTask || null, oppBeings, oppLegs, oppPend: oPend, flares, myPool, oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : null, endTrig: trig, peek: !!peek,
+    oppSchool: schoolOf(o), oppPoolSize: oppBeings.length, legPoolSize: oppLegs.length };
+}
+
+/* ---------- the panel ---------- */
+let bmWorker = null;
+const bmPct = p => `${Math.round(p * 100)}%`;
+const bmPts = (n, d = 1) => { const v = Math.round(n * 10 ** d) / 10 ** d; return `${v > 0 ? '+' : ''}${v}`; };
+const bmCard = n => `<span class="cn" data-card="${esc(n)}">${esc(n)}</span>`;
+const bmSq = i => ckName(ckSqOf(i));
+
+function bmPanelHTML() {
+  const ok = ckPristine();
+  return `<div class="panel" id="bmPanel">
+    <h3 style="margin-top:0">Best move suggestion</h3>
+    <p class="small muted" style="margin:0 0 8px">Looks at every way to play this turn and rates where each one leaves the game: the score, whether the end of the game is triggered, which task to claim (or none), what the opponent could do next (tasks left on offer, legends or beings that look ready, an average flare given your lead) and how well the board sets up your own beings. It is an estimate, not perfect play. Only for a turn loaded from a game and left unchanged.</p>
+    <div class="controls"><button id="bmGo" ${ok ? '' : 'disabled'}>Suggest the best move</button><button class="ghost" id="bmStop" hidden>Stop</button>
+      <label class="small" title="Off: the opponent's hand, flare and deck are unknown, as at the table. On: uses their real cards from the replay."><input type="checkbox" id="bmPeek"> Use the opponent's real hand and flare (replay knowledge)</label></div>
+    <p class="small muted" id="bmNote" style="margin:6px 0 0" ${ok ? 'hidden' : ''}>${bmNote()}</p>
+    <div id="bmOut"></div></div>`;
+}
+const bmNote = () => CK.game == null ? 'Load a turn from a game with the bar at the top.' : 'This position has been edited: reload the turn (the turn slider) to get a suggestion.';
+// Called on every change to the position: the suggestion is only offered while the loaded position is unchanged.
+function bmSync() {
+  const b = document.getElementById('bmGo'), n = document.getElementById('bmNote'); if (!b) return; const ok = ckPristine();
+  if (!bmWorker) b.disabled = !ok; if (n) { n.hidden = ok; n.textContent = bmNote(); }
+  const out = document.getElementById('bmOut'); if (out && !ok && out.firstElementChild && !out.querySelector('.bmstale')) out.insertAdjacentHTML('afterbegin', '<p class="small bad bmstale">The position has changed since this suggestion was made.</p>');
+}
+
+async function bmRun() {
+  if (!ckPristine()) return;
+  const g = S.games.find(x => x.n === CK.game), steps = g && await ckSteps(g); if (!steps) return;
+  const i = steps.findIndex(x => x.turn === CK.turn && x.p); if (i < 1) return;
+  const info = bmInfo(g, steps, i, $('#bmPeek').checked), pos = ckPos();
+  if (bmWorker) bmWorker.terminate();
+  const v = (([...document.scripts].map(s => s.src).find(s => /app\.js\?v=/.test(s)) || '').match(/v=(\d+)/) || [])[1] || Date.now();
+  bmWorker = new Worker('assets/solver.js?v=' + v);
+  const out = $('#bmOut'), stop = () => { if (bmWorker) bmWorker.terminate(); bmWorker = null; $('#bmGo').disabled = !ckPristine(); $('#bmStop').hidden = true; };
+  out.innerHTML = '<p class="small muted" id="bmProg">Generating every way to play the turn…</p>';
+  $('#bmGo').disabled = true; $('#bmStop').hidden = false; $('#bmStop').onclick = () => { stop(); out.innerHTML = '<p class="small muted">Stopped.</p>'; };
+  const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : Math.round(n / 1e3) + 'k';
+  bmWorker.onmessage = e => {
+    const m = e.data;
+    if (m.error) { out.innerHTML = `<p class="bad small">Error: ${esc(m.error)}</p>`; stop(); return; }
+    if (m.progress) { const p = m.progress, el = $('#bmProg'); if (el) el.textContent = p.phase === 'moves' ? `Generating every way to play the turn… ${fmt(p.nodes)} positions` : `Rating the most promising end positions… ${p.done} of ${p.of}`; return; }
+    if (m.best) { stop(); out.innerHTML = bmResultHTML(m.best, info); }
+  };
+  bmWorker.onerror = e => { out.innerHTML = `<p class="bad small">Error: ${esc(e.message)}</p>`; stop(); };
+  // Search size follows the checker's setting: Quick / Normal / Thorough.
+  const [limit, ms] = CK.limit <= 500000 ? [300000, 8000] : CK.limit <= 2000000 ? [1000000, 25000] : [4000000, 90000];
+  bmWorker.postMessage({ cards: S.cards, pos, best: info, limit, ms });
+}
+
+// One line per plan: the actions in order, then the claim.
+function bmPlanText(x, short) {
+  const parts = [], places = [];
+  for (const l of x.labs) {
+    if (l[0] === 'place') { places.push(bmSq(l[1])); continue; }
+    if (places.length) { parts.push(`place ${places.length === 1 ? 'a common piece' : places.length + ' common pieces'} (${places.join(', ')})`); places.length = 0; }
+    parts.push(ckLabel(l).replace(/ \(action\)$/, '').replace(/^./, c => c.toLowerCase()));
+  }
+  if (places.length) parts.push(`place ${places.length === 1 ? 'a common piece' : places.length + ' common pieces'} (${places.join(', ')})`);
+  if (!parts.length) parts.push('no actions');
+  const f = x.f, claim = f.claim ? `claim ${f.claim} (${f.claimV} pt${f.claimV === 1 ? '' : 's'})` : 'claim nothing';
+  const s = `${parts.join(', then ')}; ${claim}${f.trig ? '; this triggers the end of the game' : ''}`;
+  return short ? s : s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// The factors, each in points (positive = good for you), used to explain the differences between plans.
+function bmFactors(f) {
+  const oppTask = f.oppTasks.reduce((a, t) => Math.max(a, t.p * t.v), 0);
+  return [
+    ['score', f.L, 'score after the turn'],
+    ['oppTask', -oppTask, 'tasks the opponent could claim next turn'],
+    ['oppLeg', -1.6 * f.pLeg - (f.oppPend ? 2.5 * f.oppPend.p : 0), "the opponent's chances to summon a legend (or their pending being)"],
+    ['flare', -.5 * f.pf, "the opponent's chance of a usable flare"],
+    ['setup', .75 * (f.meNext - .3 * f.myFl), 'your set-up for next turn (beings ready, tasks within reach)'],
+    ['mat', f.mat, 'upgraded pieces and pieces on the board'],
+    ['flow', f.flow, 'cards used and replaced this turn'],
+  ];
+}
+function bmWhy(best, alt) {
+  const a = bmFactors(best.f), b = bmFactors(alt.f), lines = [];
+  if (best.f.trig !== alt.f.trig) lines.push(best.f.trig ? `for the suggested move, ending the game now is worth more than playing on (${bmPct(best.P)} against ${bmPct(alt.P)} estimated win chance)` : `for the suggested move, not triggering the end keeps more turns to catch up or build on (${bmPct(best.P)} against ${bmPct(alt.P)})`);
+  const d = a.map(([k, v, l], i) => [v - b[i][1], l, k]).filter(x => Math.abs(x[0]) >= .1).sort((x, y) => Math.abs(y[0]) - Math.abs(x[0]));
+  for (const [v, l, k] of d.slice(0, 3)) {
+    if (k === 'oppTask') { const tb = best.f.oppTasks.slice().sort((x, y) => y.p * y.v - x.p * x.v)[0], ta = alt.f.oppTasks.slice().sort((x, y) => y.p * y.v - x.p * x.v)[0]; lines.push(`the suggested move ${v > 0 ? 'leaves the opponent less' : 'leaves the opponent more'} to claim${ta && v > 0 ? `: after the alternative they would have about a ${bmPct(ta.p)} chance at ${ta.t}` : tb ? `: about a ${bmPct(tb.p)} chance at ${tb.t}` : ''} (${bmPts(v)} pt)`); continue; }
+    lines.push(`the suggested move is ${v > 0 ? 'better' : 'worse'} on ${l} (${bmPts(v)} pt)`);
+  }
+  return lines;
+}
+
+function bmResultHTML(r, info) {
+  const b = r.best, f = b.f, me = CK.me || 'You', op = CK.opp || 'the opponent';
+  const confWord = r.conf >= .8 ? 'high' : r.conf >= .6 ? 'medium' : 'low';
+  const task = t => `${bmCard(t.t)} ${t.k == null ? `<span class="muted">(needs beings or upgrades: about ${bmPct(t.p)})</span>` : t.k === 0 ? '(already met on the board)' : t.k <= 3 ? `(${t.k} placement${t.k === 1 ? '' : 's'} away: ${bmPct(t.p)})` : `(more than 3 placements away: ${bmPct(t.p)})`}`;
+  const away = c => c <= 0 ? 'ready' : `about ${Math.ceil(c)} action${Math.ceil(c) === 1 ? '' : 's'} away`;
+  const ready = l => `${bmCard(l.n)} ${l.cost <= 0 ? 'pattern already on the board' : `${away(l.cost)} from its pattern`}`;
+  // Factor table for the best plan.
+  const facts = [
+    `<li><b>Score after the turn:</b> ${esc(me)} ${f.me} – ${f.op} ${esc(op)}${f.claim ? ` (claiming ${bmCard(f.claim)} for ${f.claimV})` : ''}.</li>`,
+    `<li><b>End of the game:</b> ${CK.lastTurn ? 'this is the last turn.' : info.endTrig ? 'already triggered; the opponent gets one more turn.' : f.trig ? `triggered by this move${f.deckOut ? ' (you draw your last card)' : ''}: the opponent gets one last turn, then you get one more.` : `not triggered; about ${f.Rm} more turn${f.Rm === 1 ? '' : 's'} for you and ${f.Ro} for the opponent expected.`}</li>`,
+    `<li><b>Tasks on offer afterwards</b> and the opponent's chance to claim each next turn: ${f.oppTasks.map(task).join('; ') || 'none'}${f.claim && info.next ? ` (${bmCard(info.next)} comes up because of your claim)` : ''}.</li>`,
+    `<li><b>Opponent's legends:</b> ${f.pLeg < .02 ? 'nothing looks close.' : `about a ${bmPct(f.pLeg)} chance they summon one next turn${f.oppLegs.filter(l => l.cost <= 2).length ? `; closest: ${f.oppLegs.filter(l => l.cost <= 2).slice(0, 3).map(ready).join(', ')}` : ''}.`}${f.oppPend ? ` Their pending being ${bmCard(f.oppPend.n)} is ${f.oppPend.cost <= 0 ? 'ready to summon' : away(f.oppPend.cost)}.` : ''}</li>`,
+    `<li><b>Opponent's flare:</b> ${f.pf ? `${bmPct(f.pf)} of the flares they might hold would be usable (after this move you have ${f.counts.mn - f.counts.on >= 0 ? `${f.counts.mn - f.counts.on} more` : `${f.counts.on - f.counts.mn} fewer`} pieces and ${f.counts.mu - f.counts.ou >= 0 ? `${f.counts.mu - f.counts.ou} more` : `${f.counts.ou - f.counts.mu} fewer`} upgraded pieces than them).` : 'no flare usable: you are not far enough ahead in pieces or upgraded pieces.'}</li>`,
+    f.Rm === 0 ? '<li><b>Your next turn:</b> none: the game ends after the opponent\'s last turn.</li>' : `<li><b>Your next turn:</b> ${f.mine.filter(m => m.p >= .05).slice(0, 3).map(m => `${bmCard(m.n)}${m.src === 'draw' ? ' (if drawn)' : m.src === 'pending' ? ' (pending)' : ''} ${away(m.cost)}`).join(', ') || 'no being close to its pattern'}${f.myTasks.filter(t => t.p >= .15).length ? `; tasks within reach: ${f.myTasks.filter(t => t.p >= .15).map(t => bmCard(t.t)).join(', ')}` : ''}${f.myFl ? '; your flare should be usable' : ''}.</li>`,
+  ];
+  const alts = r.alts.slice(0, 4);
+  const altHTML = alts.map(a => `<li><div><b>${bmPct(a.P)}</b> · ${esc(bmPlanText(a, false))}</div><ul class="small">${bmWhy(b, a).map(l => `<li>${esc(l.charAt(0).toUpperCase() + l.slice(1))}</li>`).join('') || '<li>Nearly the same: the difference is small.</li>'}</ul>
+    <details class="cksolw"><summary>Steps</summary>${ckSolutionHTML(a.trace, {})}</details></li>`).join('');
+  // Considerations that could make this not the best move.
+  const cav = [];
+  if (!info.peek) cav.push(`The opponent's hand is unknown: it is treated as 3 of the ${info.oppPoolSize} ${esc(info.oppSchool)} cards not yet seen and 2 of the ${info.legPoolSize} legends not yet summoned, and their flare as any of the other ${info.flares.length}.`);
+  else cav.push("This uses the opponent's real hand and flare from the replay: not information you had at the table.");
+  const readyO = f.oppBeings.filter(l => l.cost <= 1).map(l => l.n);
+  if (readyO.length && !info.peek) cav.push(`If the opponent holds ${readyO.slice(0, 3).map(bmCard).join(' or ')}, its pattern is (nearly) on the board after this move.`);
+  if (f.pLeg >= .15) cav.push(`A legend of theirs looks within reach (${bmPct(f.pLeg)}); a move that breaks its pattern may be worth more if you think they hold it.`);
+  if (f.pf >= .4) cav.push(`Your lead in pieces makes many flares usable for the opponent (${bmPct(f.pf)}).`);
+  if (!f.trig && !CK.lastTurn && !info.endTrig && r.alts.some(a => a.f.trig)) cav.push('A move that triggers the end of the game was rated lower; that depends on how many points each side is expected to score per turn (about 1.2).');
+  if (f.trig && r.alts.some(a => !a.f.trig)) cav.push('Triggering the end gives the opponent one last turn; if they can score a lot in one turn (a legend, a 3-point task), the margin may not hold.');
+  if (f.flareKept && CK.flare >= 0) cav.push('Your flare is kept for later.');
+  if (r.sameVariants > 1) cav.push(`${r.sameVariants} versions of this plan (different squares) rate almost the same; the one shown is the highest.`);
+  if (!r.complete) cav.push(`The turn has more ways to play than the search limit (${Math.round(r.nodes / 1e3)}k positions); some lines were not looked at.`);
+  cav.push('It does not look at what the opponent will actually play, at card effects beyond the patterns they need, at threats to your own legends, or at Time Elemental\'s extra turn.');
+  return `<div class="bm">
+    <div class="bmhead"><div><div class="small muted">Suggested move</div><b>${esc(bmPlanText(b, false))}</b></div>
+      <div class="bmconf ${confWord}" title="How sure the suggestion is that this plan beats the next best one (${bmPct(r.gap)} estimated win chance ahead of it)"><span class="big">${bmPct(r.conf)}</span><small>confidence (${confWord})</small></div></div>
+    <p class="small">Estimated win chance after this move: <b>${bmPct(b.P)}</b>${alts[0] ? `; next best plan ${bmPct(alts[0].P)}` : ''}. Rated ${r.evaluated} end positions in detail out of ${r.ends.toLocaleString()} (${r.plans} different plans).</p>
+    <details class="cksolw" open><summary>Steps</summary>${ckSolutionHTML(b.trace, {})}</details>
+    <h4>Why</h4><ul class="small">${facts.join('')}</ul>
+    ${alts.length ? `<h4>Compared with other plans</h4><ol class="bmalts">${altHTML}</ol>` : ''}
+    <h4>Things that could make it not the best move</h4><ul class="small">${cav.map(c => `<li>${c}</li>`).join('')}</ul>
+  </div>`;
+}

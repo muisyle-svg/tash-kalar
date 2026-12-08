@@ -743,7 +743,7 @@ const SV = (() => {
       const kept = s.hand.filter(x => !CARD[x].legend).length + (s.pend ? 1 : 0), draws = Math.max(0, 3 - kept) + s.xd;
       return { task, claim: task ? VAL[task] || 0 : 0, myTasks: pos.myPoints || 0, oppTasks: pos.oppPoints || 0, mineL, oppL, myPend: s.pend || null, oppPend: !!pos.oppPending,
         me, op, lastTurn: !!pos.lastTurn, win: ahead(s), deck: pos.deck, draws, deckOut: pos.deck != null && pos.deck > 0 && draws >= pos.deck, ends: endgame(s),
-        met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.slice(), frozen: s.frozen, flare: s.flare, sup: s.sup.slice() };
+        met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.slice(), frozen: s.frozen, flare: s.flare, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(), xd: s.xd };
     };
     // On the last turn of the game "take the lead" means winning: a points tie goes to more upgraded pieces on the board, then to more
     // pieces on the board (all 16 tied games in the data follow this; 6 were tied on upgraded pieces). A full tie is not counted as a win.
@@ -788,19 +788,269 @@ const SV = (() => {
     REL = null;
     return { ok: reachedLimit ? null : false, nodes, ms: Date.now() - t0 };
   }
+  /* ---------- best move suggestion (a heuristic, not perfect play) ----------
+     Every end-of-turn position reachable this turn is generated (same move generator as the checker), each with every
+     possible task claim (or none). Each is scored as an estimated chance to win, from:
+       - the score after the turn, and whether the turn triggers the end of the game (how many turns are left changes how much
+         a lead can still swing: when far behind, a longer game is better);
+       - what the opponent can likely do next turn, judged ONLY from public information unless `info.peek` is set: tasks left on
+         offer they could claim with a couple of placements (the task revealed by your claim included), legends they might hold
+         that are (nearly) set up on the board, other beings of their school not seen yet, their pending being, and how likely an
+         average flare is usable given your lead in pieces / upgraded pieces;
+       - what you can likely do on your next turn: beings in hand (and likely draws) whose patterns are on the board, tasks you
+         could then claim, your flare;
+       - a little for upgraded pieces and pieces on the board (tiebreakers and future patterns).
+     The win model: final lead ≈ lead now + expected gains on the remaining turns, normal with sd 1.3 points per turn (fitted on
+     the site's games: late-game gain per turn ≈ 1.2–1.4 points, sd ≈ 1.3). */
+  const BM = { MU: 1.2, SIG: 1.3 };
+  // Opponent's chance to claim a task that needs beings (destruction / summoning), when the board alone can't tell.
+  const BM_BASE = { 'Destruction': .3, 'Devastation': .15, 'Heroic Destruction': .15, 'Heroic Devastation': .06, 'End of Legends': .1,
+    'Red Summoning': .25, 'Green Summoning': .25, 'Colored Summoning': .12, 'Legendary Summoning': .08, 'Isolation': .15, 'Rainbow Dominance': .1, 'Red Legends': .05, 'Green Legends': .05 };
+  const PHI = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
+  // How far a being is from being summonable for the side `sg` (+1 you, −1 the opponent): roughly the actions needed to finish
+  // the pattern (an empty square needing a common = 1, needing a heroic = 2.5, a common needing an upgrade = 1.5, an enemy piece in the way = 2+).
+  function readyCost(b, sg, name, best = 9) {
+    const c = CARD[name]; if (!c) return 9; if (c.special) return 0;
+    const { sqs, reqs, needs } = tableOf(c);
+    for (let e = 0; e < sqs.length; e++) {
+      const o = b[sqs[e]] * sg; if ((o < 0 ? -o : o) > c.rank) continue;
+      let cost = c.hasX ? (o > 0 ? 0 : o === 0 ? 1 : 2) : 0; if (cost >= best) continue;
+      const js = reqs[e], ns = needs[e];
+      for (let k = 0; k < js.length && cost < best; k++) { const v = b[js[k]] * sg, need = ns[k]; if (v >= need) continue; cost += v === 0 ? (need === 1 ? 1 : 2.5) : v > 0 ? 1.5 : 1 + need; }
+      if (cost < best) { best = cost; if (!best) break; }
+    }
+    return best;
+  }
+  // Chance to summon a being with that cost next turn (2 actions; pf = chance a flare helps by one placement).
+  const PREADY = c => c <= 0 ? .95 : c <= 1 ? .85 : c <= 1.5 ? .5 : c <= 2 ? .28 : c <= 2.5 ? .16 : c <= 3 ? .07 : .02;
+  const pReady = (cost, pf) => (1 - pf) * PREADY(cost) + pf * PREADY(cost - 1);
+  // Fewest common placements that let a side (sg: +1 you, −1 the opponent) meet a board / colour / position task with no cards
+  // (0 = met already, 4 = not by placing commons alone, null = the task needs beings or upgrades).
+  const CENTRAL_SQ = SQS.filter(i => CENTRAL[i]), RED_SQ = SQS.filter(i => RED[i]), GREEN_SQ = SQS.filter(i => GREEN[i]), COLOR_SQ = SQS.filter(i => RED[i] || GREEN[i]);
+  const SIDE_SETS = SIDES.flat(2), CORNER_SETS = CORNERS.flat(2);
+  // Placements needed for `n` own pieces (with `u` upgraded among them) on the squares `sqs`.
+  const fill = (b, sg, sqs, n, u) => { let own = 0, up = 0, emp = 0; for (const i of sqs) { const v = b[i] * sg; if (v > 0) { own++; if (v > 1) up++; } else if (!v) emp++; } if (up < u) return null; const k = Math.max(0, n - own); return k <= emp ? Math.min(4, k) : 4; };
+  // Shortest chain of own pieces between two sets of squares: own piece = 0, empty = 1 placement, enemy = blocked.
+  function chainDist(b, sg, A, B) {
+    const d = new Int8Array(81).fill(99), dq = []; for (const i of A) { const v = b[i] * sg; if (v >= 0) { d[i] = v > 0 ? 0 : 1; dq.push(i); } }
+    for (let h = 0; h < dq.length; h++) { const i = dq[h]; for (const j of NEI[i]) { const v = b[j] * sg; if (v < 0) continue; const nd = d[i] + (v > 0 ? 0 : 1); if (nd < d[j]) { d[j] = nd; dq.push(j); } } }
+    let best = 99; for (const i of B) best = Math.min(best, d[i]); return best;
+  }
+  function placementsFor(b, sg, task) {
+    switch (task) {
+      case 'Red Conquest': return fill(b, sg, RED_SQ, 3, 2);
+      case 'Green Conquest': return fill(b, sg, GREEN_SQ, 3, 2);
+      case 'Color Conquest': return fill(b, sg, COLOR_SQ, 5, 3);
+      case 'Central Dominance': return fill(b, sg, CENTRAL_SQ, 5, 2);
+      case 'Center Cross': return Math.min(fill(b, sg, PLUS, 5, 0), fill(b, sg, CROSS, 5, 0));
+      case 'Diagonals': { const a = fill(b, sg, DIAG1, 4, 1), c = fill(b, sg, DIAG2, 4, 1); return a == null || c == null ? null : Math.min(4, a + c); }
+      case 'Line Dominance': { let k = 4; for (const l of LINES) { let d = 0, e = 0; for (const i of l) { const v = b[i] * sg; if (v > 0) d++; else if (v < 0) d--; else e++; } const need = Math.max(0, 6 - d); if (need <= e) k = Math.min(k, need); } return k; }
+      case 'Side Chain': return Math.min(4, ...SIDES.map(([A, B]) => chainDist(b, sg, A, B)));
+      case 'Corner Chain': return Math.min(4, ...CORNERS.map(([A, B]) => chainDist(b, sg, A, B)));
+      case 'Imprisonment': case 'Envelopment': { const need = task === 'Imprisonment' ? 6 : 7; let k = 4; for (const i of SQS) if (b[i] * sg < 0) { let own = 0, e = 0; for (const j of NEI[i]) { const v = b[j] * sg; if (v > 0) own++; else if (!v) e++; } const m = Math.max(0, need - own); if (m <= e) k = Math.min(k, m); } return k; }
+      default: { // Isolation, Rainbow Dominance, Red/Green Legends: met now, else judged as needing beings
+        const s = { b: sg > 0 ? b : b.map(v => -v) }; return TASKS[task] && TASKS[task](s) ? 0 : null; }
+    }
+  }
+  
+  const pTask = (k, pf) => k === 0 ? .97 : k === 1 ? .93 : k === 2 ? .8 : k === 3 ? .35 + .3 * pf : .04;
+  // Expected points from claiming at most one task, highest value first.
+  const bestOf = list => { let e = 0, miss = 1; for (const x of list.slice().sort((a, b) => b.v - a.v)) { e += miss * x.p * x.v; miss *= 1 - x.p; } return e; };
+
+  function bestMove(pos, info, opts = {}) {
+    const t0 = Date.now(), limit = opts.limit || 1500000;
+    const VAL = {}; for (const t of TASK_LIST) VAL[t.name] = t.value;
+    const offer = (pos.offer || []).filter(t => TASKS[t]), next = info.next && TASKS[info.next] ? info.next : null;
+    const flares = (info.flares || []).filter(i => FLARES[i]);
+    REL = null; DISC_ANY = true;
+    const s0 = initState(pos);
+    const count = s => { let mL = 0, oL = 0; const c = counts(s); for (const i of SQS) { if (s.b[i] === 3) mL++; else if (s.b[i] === -3) oL++; } return { ...c, mL, oL }; };
+    const NOGOAL = {};
+    // Score, end trigger and draws at the end of the turn for a claim.
+    const endOf = (s, c, claim) => {
+      const me = (pos.myPoints || 0) + (claim ? VAL[claim] || 0 : 0) + c.mL - (s.pend ? 2 : 0), op = (pos.oppPoints || 0) + c.oL - (pos.oppPending ? 2 : 0);
+      const kept = s.hand.filter(x => !CARD[x].legend).length + (s.pend ? 1 : 0), draws = Math.max(0, 3 - kept) + s.xd;
+      const deckOut = pos.deck != null && pos.deck > 0 && draws >= pos.deck;
+      return { me, op, draws, deckOut, trig: !info.endTrig && !pos.lastTurn && (me >= 9 || op >= 9 || deckOut), deckAfter: pos.deck == null ? null : Math.max(0, pos.deck - draws) };
+    };
+    // Opponent's chance of a usable flare (average over the flares they might hold) given your lead after the turn.
+    const flareOpp = c => !flares.length ? 0 : flares.filter(i => c.mu - c.ou >= FLARES[i][2] || c.mn - c.on >= FLARES[i][3]).length / flares.length;
+    const myFlare = (s, c) => s.flare >= 0 && (c.ou - c.mu >= FLARES[s.flare][2] || c.on - c.mn >= FLARES[s.flare][3]);
+    // Win chance from the lead and the expected gains on the turns left.
+    const win = (L, tb, e, meNext, oppNext) => {
+      if (pos.lastTurn) return { P: L > 0 || (L === 0 && tb > 0) ? 1 : 0, m: L + .3 * tb, Rm: 0, Ro: 0 };
+      let Rm, Ro;
+      if (info.endTrig) { Rm = 0; Ro = 1; } else if (e.trig) { Rm = 1; Ro = 1; }
+      else {
+        let ko = oppNext >= 9 - e.op ? 1 : 1 + Math.ceil(Math.max(0, 9 - e.op - oppNext) / BM.MU);
+        if (info.oppDeck != null) ko = Math.min(ko, Math.max(1, Math.ceil(info.oppDeck / 1.3)));
+        let km = 1 + Math.ceil(Math.max(0, 9 - e.me - meNext) / BM.MU);
+        if (e.deckAfter != null) km = Math.min(km, Math.max(1, Math.ceil(e.deckAfter / 1.3)));
+        if (ko <= km) { Rm = ko; Ro = ko + 1; } else { Rm = km + 1; Ro = km + 1; }
+      }
+      const m = L + (Rm ? meNext + BM.MU * (Rm - 1) : 0) - (Ro ? oppNext + BM.MU * (Ro - 1) : 0);
+      const sd = Math.max(.35, BM.SIG * Math.sqrt(Rm + Ro));
+      return { P: PHI((m + .5 * tb) / sd), m, Rm, Ro, sd };
+    };
+    const tbOf = c => c.mu !== c.ou ? Math.sign(c.mu - c.ou) : Math.sign(c.mn - c.on);
+    const matOf = c => .08 * (c.mu - c.ou) + .03 * (c.mn - c.on);
+    // Quick score for every end position: score, trigger, flare exposure, material; average next turns.
+    const quick = (s, c, claim) => { const e = endOf(s, c, claim), pf = flareOpp(c); const w = win(e.me - e.op + matOf(c), tbOf(c), e, .7, .9 + .5 * pf); return w.P + .002 * w.m; };
+
+    /* 1. Every end of turn: keep the best few of each plan (which cards, flare, claim, trigger). Each state points to the one
+       before it (par), so the line that led to a position can be read back. */
+    let seen = new Seen(opts.bits || 22), nodes = 0, ends = 0, complete = false, mode = 'all', beamW = 0, seeds = 0;
+    const groups = new Map(), PER = 6, LIMIT = {};
+    const trailOf = s => { const t = []; for (let x = s; x; x = x.par) t.push(x); return t.reverse(); };
+    const sigOf = (s, claim, trig) => { const p = []; let n = 0; for (let x = s; x; x = x.par) { const l = x.lab; if (!l) continue; if (l[0] === 'place') n++; else p.push(l[0] === 'flare' ? 'flare' : l[0] + ':' + l[1]); } p.sort(); return p.join('|') + '|P' + n + '|C:' + (claim || '') + '|E' + (trig ? 1 : 0); };
+    // Records an end position; returns its best quick margin (for the beam).
+    const consider = s => {
+      ends++; const c = count(s); let bestM = -99;
+      for (const claim of [null, ...offer.filter(t => TASKS[t](s))]) {
+        const e = endOf(s, c, claim), pf = flareOpp(c), w = win(e.me - e.op + matOf(c), tbOf(c), e, .7, .9 + .5 * pf), v = w.P + .002 * w.m, sig = sigOf(s, claim, e.trig);
+        if (w.m > bestM) bestM = w.m;
+        let g = groups.get(sig); if (!g) groups.set(sig, g = []);
+        if ((g.length < PER || v > g[g.length - 1].v) && !g.some(y => y.v === v && y.claim === claim)) { g.push({ v, s, claim, sig }); g.sort((a, b) => b.v - a.v); if (g.length > PER) g.pop(); }
+      }
+      return bestM;
+    };
+    const tEnd = t0 + (opts.ms || 25000), tDfs = t0 + (opts.ms || 25000) * .25; let dfsRun = false, dfsLimit = 0, limit0 = 0;
+    const tick = () => { if (++nodes > (dfsRun ? dfsLimit : limit) || (!(nodes & 0xfff) && Date.now() > (dfsRun ? tDfs : tEnd))) throw LIMIT; if (opts.progress && !(nodes & 0xffff)) opts.progress({ phase: 'moves', nodes, limit }); };
+    const kidsOf = s => { const out = []; for (const t of successors(s, NOGOAL)) if (seen.add(hash(t))) { t.par = s; out.push(t); } if (seen.size > seen.n * .7) throw LIMIT; return out; };
+    // a) Every line, depth first, while the turn is small enough to finish within 35% of the budget.
+    const dfs = s => { tick(); if (!s.q.length) consider(s); for (const t of kidsOf(s)) dfs(t); };
+    seen.add(hash(s0));
+    try { dfsLimit = Math.floor(limit * .35); dfsRun = true; dfs(s0); complete = true; } catch (e) { if (e !== LIMIT) throw e; }
+    // When not every line could be looked at, also ask the checker's goal search for a way to claim each task on offer and to
+    // summon each being and legend held, and add those end positions too.
+    const tSeed = Date.now() + (opts.ms || 25000) * .3;
+    const seedRun = () => {
+      const goals = [...offer.slice().sort((a, b) => (VAL[b] || 0) - (VAL[a] || 0)).map(t => ({ task: t })), ...[...new Set([...(pos.hand || []), ...(pos.pending ? [pos.pending] : [])])].filter(n => CARD[n]).map(n => ({ summon: n, points: -99 }))]; // (points: −99 = finish the effect too)
+      for (let k = 0; k < goals.length; k++) {
+        const g = goals[k], now = Date.now(); if (now > tSeed) break;
+        const tStop = now + (tSeed - now) / (goals.length - k), STOP = {}; let r; // an equal share of the time left for each goal
+        try { r = solve(pos, g, { limit: opts.seedLimit || 1000000, trace: true, progress: () => { if (Date.now() > tStop) throw STOP; } }); } catch (e) { if (e !== STOP) throw e; continue; }
+        if (!r.ok || !r.trace) continue;
+        // Rebuild the states of the line (the trace keeps boards and hands; effects are finished at its last state).
+        const tr = r.trace.steps; let prev = null;
+        for (const st of tr) { const x = clone(s0); x.b = Int8Array.from(st.b); x.act = st.act; x.hand = st.hand; x.pend = st.pend; x.frozen = st.frozen; x.flare = st.flare; x.q = []; x.lab = st.lab; x.par = prev; prev = x; }
+        prev.d = r.trace.end.d || prev.d; prev.sm = r.trace.end.sm || prev.sm; prev.xd = r.trace.end.xd || 0;
+        consider(prev); seeds++;
+      }
+      REL = null; DISC_ANY = true;
+    };
+
+    if (!complete) seedRun();
+    // b) Otherwise a beam over turn-level positions: after each action (with every choice inside its effect) keep the most
+    //    promising positions, a few per plan, and continue from those. Promise = quick rating if the turn ended there, plus
+    //    what is still to come (actions left, beings that can be summoned now, a usable flare).
+    if (!complete) {
+      mode = 'beam'; dfsRun = false;
+      const cardV = n => CARD[n].legend ? 1.6 : CARD[n].rank === 2 ? .7 : .5;
+      const promise = (s, m) => {
+        let p = m; if (s.act > 0) { p += .25 * s.act; for (const n of new Set([...s.hand, ...(s.pend ? [s.pend] : [])])) if (CARD[n] && placements(s, n).length) p += .6 * cardV(n); }
+        if (s.flare >= 0) { const c = counts(s), F = FLARES[s.flare]; if (c.ou - c.mu >= F[2] || c.on - c.mn >= F[3]) p += .3; }
+        return p;
+      };
+      // Wider beams while the budget allows (each run starts afresh; what earlier runs found is kept).
+      try { for (let B = opts.beam || 300; ; B = Math.round(B * 2.5)) {
+        const n0 = nodes; seen = new Seen(opts.bits || 22); seen.add(hash(s0));
+        let front = [s0];
+        for (let depth = 0; front.length && depth < 12; depth++) {
+          const next = [];
+          const settle = s => { for (const t of kidsOf(s)) { tick(); if (t.q.length) settle(t); else next.push(t); } };
+          for (const f of front) settle(f);
+          for (const t of next) t.pm = promise(t, consider(t));
+          next.sort((a, b) => b.pm - a.pm);
+          const per = new Map(); front = [];
+          for (const t of next) { if (front.length >= B) break; const k = sigOf(t, null, false), n = per.get(k) || 0; if (n < 6) { per.set(k, n + 1); front.push(t); } }
+        }
+        beamW = B; if ((limit - nodes) < (nodes - n0) * 3 || Date.now() - t0 > (opts.ms || 25000) * .3) break;
+      } } catch (e) { if (e !== LIMIT) throw e; }
+    }
+    REL = null; DISC_ANY = false;
+    /* 2. Full evaluation of the most promising positions. */
+    let cands = [...groups.values()].flat().sort((a, b) => b.v - a.v);
+    // Up to 50 plans (best first), each with its best 6 positions.
+    const pick = [], perSig = new Map();
+    for (const x of cands) { if (pick.length >= (opts.full || 250)) break; const n = perSig.get(x.sig) || 0; if (n < PER && (n || perSig.size < 50)) { pick.push(x); perSig.set(x.sig, n + 1); } }
+    const oppB = info.oppBeings || [], oppL = info.oppLegs || [], myPool = info.myPool || [];
+    let done = 0;
+    const full = x => {
+      x.trail = trailOf(x.s);
+      const s = x.s, b = s.b, c = count(s), e = endOf(s, c, x.claim), pf = flareOpp(c);
+      // Opponent next turn.
+      const offerAfter = x.claim ? [...offer.filter(t => t !== x.claim), ...(next ? [next] : [])] : offer.slice();
+      const oppTasks = offerAfter.map(t => { const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t); let p = k == null ? BM_BASE[t] ?? .08 : pTask(k, pf);
+        if (t === 'End of Legends') p = Math.max(p, c.mL ? .3 : c.mu >= 2 ? .15 : .05); if (t === 'Legendary Summoning') p = .05; return { t, k, p, v: VAL[t] || 0 }; });
+      const legs = oppL.map(([n, ph]) => { const cost = readyCost(b, -1, n); return { n, ph, cost, p: ph * pReady(cost, pf) }; }).sort((a, b) => b.p - a.p);
+      const pLeg = 1 - legs.reduce((m, l) => m * (1 - l.p), 1);
+      const lsum = oppTasks.find(o => o.t === 'Legendary Summoning'); if (lsum) lsum.p = Math.min(.9, .05 + .8 * pLeg);
+      const beings = oppB.map(([n, ph]) => { const cost = readyCost(b, -1, n); return { n, ph, cost, p: ph * pReady(cost, pf) }; }).sort((a, b) => b.p - a.p);
+      const pBeing = 1 - beings.reduce((m, l) => m * (1 - l.p), 1);
+      const pend = info.oppPend ? { n: info.oppPend, cost: readyCost(b, -1, info.oppPend) } : null; if (pend) pend.p = pReady(pend.cost, pf);
+      const eTask = bestOf(oppTasks), oppNext = eTask + 1.6 * pLeg + .4 * pBeing + .5 * pf + (pend ? 2.5 * pend.p : 0);
+      // You on your next turn (after the opponent's: discounted).
+      const myFl = myFlare(s, c) ? 1 : 0;
+      const kept = [...s.hand.map(n => ({ n, src: 'hand' })), ...(s.pend ? [{ n: s.pend, src: 'pending' }] : [])];
+      const pool = myPool.filter(n => !s.hand.includes(n) && n !== s.pend && n !== s.frozen && !(x.trail.some(t => t.lab && t.lab[0] === 'discard' && t.lab[1] === n)));
+      const pDraw = pool.length ? Math.min(1, e.draws / pool.length) : 0;
+      const mine = [...kept.map(k => ({ ...k, ph: 1 })), ...pool.map(n => ({ n, src: 'draw', ph: pDraw }))].map(k => {
+        const cost = readyCost(b, 1, k.n), cd = CARD[k.n], val = k.src === 'pending' ? 2.5 : cd.legend ? 1.6 : cd.rank === 2 ? .7 : .5;
+        return { ...k, cost, val, p: k.ph * pReady(cost, myFl * .8) };
+      }).sort((a, b) => b.p * b.val - a.p * a.val);
+      const eBeing = mine.length ? mine[0].p * mine[0].val + (mine[1] ? .5 * mine[1].p * mine[1].val : 0) : 0;
+      const myTasks = offerAfter.map(t => { const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t); const o = oppTasks.find(z => z.t === t); const p = (k == null ? BM_BASE[t] ?? .08 : pTask(k, myFl * .8)) * .7 * (1 - .8 * o.p); return { t, k, p, v: VAL[t] || 0 }; });
+      const meNext = .75 * (eBeing + bestOf(myTasks)) + .3 * myFl + (s.flare >= 0 ? .15 : 0);
+      // Cards played or discarded are replaced at the end of the turn: a little for the fresh options (the deck running out is in the end-of-game estimate).
+      const flow = .12 * Math.min(3, e.draws);
+      const L = e.me - e.op, mat = matOf(c) + flow, w = win(L + mat, tbOf(c), e, meNext, oppNext);
+      if (opts.progress && !(++done % 10)) opts.progress({ phase: 'eval', done, of: pick.length });
+      return { ...x, P: w.P, m: w.m, f: { me: e.me, op: e.op, L, claim: x.claim, claimV: x.claim ? VAL[x.claim] || 0 : 0, trig: e.trig, deckOut: e.deckOut, draws: e.draws, Rm: w.Rm, Ro: w.Ro,
+        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow,
+        counts: { mn: c.mn, mu: c.mu, on: c.on, ou: c.ou, mL: c.mL, oL: c.oL }, flareKept: s.flare >= 0, actLeft: s.act } };
+    };
+    const ev = pick.map(full).sort((a, b) => b.P - a.P || b.m - a.m);
+    const value = x => x.P + .01 * x.m;
+    ev.sort((a, b) => value(b) - value(a));
+    // Plans: the best position of each distinct plan.
+    const plans = []; const got = new Set(); for (const x of ev) if (!got.has(x.sig)) { got.add(x.sig); plans.push(x); }
+    // The end of the turn, in the shape the checker's "Show how" uses.
+    const endInfo = x => {
+      const s = x.s, c = count(s), e = endOf(s, c, x.claim), ok = offer.filter(t => TASKS[t](s));
+      return { task: x.claim, claim: x.claim ? VAL[x.claim] || 0 : 0, myTasks: pos.myPoints || 0, oppTasks: pos.oppPoints || 0, mineL: c.mL, oppL: c.oL, myPend: s.pend || null, oppPend: !!pos.oppPending,
+        me: e.me, op: e.op, lastTurn: !!pos.lastTurn, win: e.me > e.op || (e.me === e.op && tbOf(c) > 0), deck: pos.deck, draws: e.draws, deckOut: e.deckOut, ends: e.trig,
+        met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.slice(), frozen: s.frozen, flare: s.flare, sup: s.sup.slice() };
+    };
+    const out = x => ({ P: x.P, m: x.m, f: x.f, sig: x.sig, labs: x.trail.filter(t => t.lab).map(t => t.lab), trace: traceOf(x.trail, NOGOAL, endInfo(x)) });
+    const best = plans[0], second = plans[1];
+    const sameVariants = ev.filter(x => x.sig === best.sig && value(best) - value(x) < .005).length;
+    const nextVariant = ev.find(x => x.sig === best.sig && x !== best);
+    // Confidence that this plan is the best: from the gap to the next plan, cut when the search was incomplete or the
+    // model is unsure (hidden-information terms dominate), capped (it is a heuristic).
+    const gap = second ? value(best) - value(second) : .2;
+    let conf = 1 - .5 * Math.exp(-gap / .035);
+    if (!complete) conf *= .85;
+    if (pos.lastTurn) conf = Math.min(.97, conf + .1);
+    conf = Math.max(.3, Math.min(.92, conf));
+    return { ok: true, mode, beam: beamW, seeds, nodes, ends, complete, ms: Date.now() - t0, groups: groups.size, evaluated: ev.length, conf, gap, sameVariants, nextVariant: nextVariant ? { P: nextVariant.P } : null,
+      best: out(best), alts: plans.slice(1, 7).map(out), plans: plans.length, planList: plans.slice(0, 80).map(x => [x.sig, Math.round(x.P * 1000) / 1000, Math.round(x.m * 100) / 100]) };
+  }
+
   // Which halves of the flare are usable on this board (the same rule the site uses elsewhere).
   function flareReady(pos) { const s = initState(pos), c = counts(s); if (s.flare < 0) return null; const [, , nh, nt] = FLARES[s.flare]; return { upper: c.ou - c.mu >= nh, lower: c.on - c.mn >= nt }; }
   const MODELLED = () => Object.keys(CARD).filter(n => !E[n]);
-  return { setCards, solve, flareReady, TASKS, MODELLED, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy } };
+  return { setCards, solve, bestMove, flareReady, TASKS, MODELLED, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy } };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SV;
 else if (typeof importScripts === 'function' && typeof document === 'undefined') {
   // Web Worker: {cards, pos, goals: [goal...], limit} -> one {i, ok, nodes} message per goal, then {done:true}.
   self.onmessage = e => {
-    const { cards, pos, goals, limit, trace } = e.data;
+    const { cards, pos, goals, limit, trace, best, ms } = e.data;
     try {
       SV.setCards(cards);
+      if (best) { const r = SV.bestMove(pos, best, { limit, ms, progress: p => self.postMessage({ progress: p }) }); self.postMessage({ best: r }); return; }
       goals.forEach((g, i) => { const r = SV.solve(pos, g, { limit, trace, progress: n => self.postMessage({ i, progress: n }) }); self.postMessage({ i, ...r }); });
       self.postMessage({ done: true });
     } catch (err) { self.postMessage({ error: String(err && err.message || err) }); }

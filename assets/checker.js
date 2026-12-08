@@ -17,7 +17,7 @@ async function pageChecker(arg, arg2, arg3) {
   ckRender();
 }
 const ckStateHTML = () => CK.game == null ? '' : ckPristine() ? '<span class="tag ok" title="Unchanged from the game: Show how is available">unchanged</span>' : '<span class="tag" title="Edited: Show how is not available">edited</span>';
-const ckSave = () => { store.set(CK_KEY, CK); const el = document.getElementById('ckState'); if (el) el.innerHTML = ckStateHTML(); const sb = document.getElementById('ckScore'); if (sb) sb.outerHTML = ckScoreboard(); };
+const ckSave = () => { store.set(CK_KEY, CK); const el = document.getElementById('ckState'); if (el) el.innerHTML = ckStateHTML(); if (typeof bmSync === 'function') bmSync(); const sb = document.getElementById('ckScore'); if (sb) sb.outerHTML = ckScoreboard(); };
 // Scoreboard: whose turn it is and the score right now (tasks + legendary pieces on the board − 2 for a pending being).
 function ckScoreboard() {
   let mL = 0, oL = 0; for (const v of Object.values(CK.board)) { if (v === 3) mL++; else if (v === -3) oL++; }
@@ -198,6 +198,7 @@ function ckRender() {
           <label class="small">Search ${sel('ckLimit', CK_LIMITS.map(([l, n]) => [n, `${l} (${n / 1e6}M positions)`]), CK.limit, null)}</label></div>
         <div id="ckOut"></div>
       </div>
+      ${bmPanelHTML()}
       <details class="panel small"><summary><b>What the checker assumes</b></summary>
         <ul>
           <li>Only this turn counts: Time Elemental's extra turn and cards drawn at the end of the turn are not used.</li>
@@ -257,6 +258,7 @@ function ckWire() {
   $('#ckLimit').onchange = e => { CK.limit = +e.target.value; ckSave(); };
   ckWireGameBar(games);
   $('#ckGo').onclick = ckRun;
+  if ($('#bmGo')) $('#bmGo').onclick = bmRun;
   $('#ckStop').onclick = () => { if (ckWorker) ckWorker.terminate(); ckWorker = null; $('#ckGo').disabled = false; $('#ckStop').hidden = true; const r = document.querySelector('#ckOut .run'); if (r) r.innerHTML = '<span class="muted">stopped</span>'; };
 }
 
