@@ -8,5 +8,5 @@ for(const x of T){const r=SV.bestMove(x.pos,x.info,{limit:+process.argv[4]||5e5,
   const real=x.summ.join('|'), L=r.planList.map(p=>parse(p[0])), b=L[0];
   const rank=L.findIndex(p=>p.claim===x.claim&&p.sum===real);
   out.push({g:x.g,t:x.t,claimOK:b.claim===x.claim,planOK:b.claim===x.claim&&b.sum===real,rank});}
-fs.writeFileSync(path.join(OUT,'agree_')+tag+'.json'),JSON.stringify(out));
+fs.writeFileSync(path.join(OUT,'agree_'+tag+'.json'),JSON.stringify(out));
 const n=out.length;console.log(tag,'claim',out.filter(o=>o.claimOK).length+'/'+n,'plan',out.filter(o=>o.planOK).length+'/'+n,'top3',out.filter(o=>o.rank>=0&&o.rank<3).length+'/'+n,'top7',out.filter(o=>o.rank>=0&&o.rank<7).length+'/'+n);

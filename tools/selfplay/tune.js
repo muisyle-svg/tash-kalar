@@ -14,7 +14,7 @@ const { runJobs, summarize } = require('./match.js');
 
 function args(argv) { const a = {}; for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) { const k = argv[i].slice(2), v = argv[i + 1]; if (v == null || v.startsWith('--')) a[k] = true; else { a[k] = v; i++; } } return a; }
 // The weights that may change, with their allowed range (see BMW in assets/solver.js for what each one does).
-const RANGE = { MU: [.3, 2], SIG: [.6, 2.5], tb: [0, 1], up: [-.1, .4], pc: [-.1, .2], flow: [0, .5], meS: [.2, 1.5], meTask: [.2, 2], meFl: [0, 1], meHold: [0, .6], oTask: [0, 2], oLeg: [.3, 3.5], oBeing: [0, 1.5], oFlare: [0, 2], oPend: [.5, 4] };
+const RANGE = { MU: [.3, 2], SIG: [.6, 2.5], tb: [0, 1], up: [-.1, .4], pc: [-.1, .2], flow: [0, .5], meS: [.2, 1.5], meTask: [.2, 2], meFl: [0, 1], meHold: [0, .6], oTask: [0, 2], oLeg: [.3, 3.5], oBeing: [0, 1.5], oFlare: [0, 2], oKeep: [0, 1.5], oPend: [.5, 4] };
 const DEFAULTS = { ...require(path.join(__dirname, '../../assets/solver.js')).BMW };
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

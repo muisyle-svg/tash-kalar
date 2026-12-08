@@ -1,10 +1,10 @@
 const path=require('path'), ROOT=path.resolve(__dirname,'../..'), OUT=process.env.TUNE_OUT||'/tmp/tune'; require('fs').mkdirSync(OUT,{recursive:true});
 const fs=require('fs');const D=JSON.parse(fs.readFileSync(path.join(OUT,'feat.json')));
 const PHI = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
-const W0={ MU: 1.2, SIG: 1.3, tb: .5, up: .08, pc: .03, flow: .12, meS: .75, meTask: 1, meFl: .3, meHold: .15, oTask: 1, oLeg: 1.6, oBeing: .4, oFlare: .5, oPend: 2.5 };
+const W0={ MU: 1.2, SIG: 1.3, tb: .5, up: .08, pc: .03, flow: .12, meS: .75, meTask: 1, meFl: .3, meHold: .15, oTask: 1, oLeg: 1.6, oBeing: .4, oFlare: .5, oKeep: .25, oPend: 2.5 };
 const KEYS=Object.keys(W0);
 function pred(x,W){const f=x.f;
-  const meNext=W.meS*(f.eBeing+W.meTask*f.eTaskMe)+W.meFl*f.myFl+W.meHold*f.hold, oppNext=W.oTask*f.eTaskOpp+W.oLeg*f.pLeg+W.oBeing*f.pBeing+W.oFlare*f.pf+W.oPend*f.pendP;
+  const meNext=W.meS*(f.eBeing+W.meTask*f.eTaskMe)+W.meFl*f.myFlP+W.meHold*f.hold, oppNext=W.oTask*f.eTaskOpp+W.oLeg*f.pLeg+W.oBeing*f.pBeing+W.oFlare*f.fpow+W.oKeep*f.fkeep+W.oPend*f.pendP;
   const mat=W.up*f.up+W.pc*f.pc+W.flow*f.draws, L=f.me-f.op+mat;
   let Rm,Ro; if(x.endTrig){Rm=0;Ro=1}else if(f.trig){Rm=1;Ro=1}else{
     let ko=oppNext>=9-f.op?1:1+Math.ceil(Math.max(0,9-f.op-oppNext)/W.MU); if(x.oppDeck!=null) ko=Math.min(ko,Math.max(1,Math.ceil(x.oppDeck/1.3)));

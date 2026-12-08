@@ -803,10 +803,14 @@ const SV = (() => {
      The win model: final lead ≈ lead now + expected gains on the remaining turns, normal with sd 1.3 points per turn (fitted on
      the site's games: late-game gain per turn ≈ 1.2–1.4 points, sd ≈ 1.3). */
   const BM = { MU: 1.2, SIG: 1.3 };
+  // What each flare half is worth, in common placements (place a common = 1, a heroic = 2, gain an action = 1.3, moves less),
+  // by BGA flare number: [upper, lower].
+  const FLARE_POW = [[1, 2], [1, 1], [.9, 1.3], [1, 1.3], [.8, 2], [1.1, .7], [1, 2.2], [1.3, 1], [2, .9], [2, 1], [1, .8], [.5, 1.3]];
   // Weights of the win model (tools/tune-bestmove.js fits them to real game outcomes; opts.W overrides any of them).
-  // Fitted 2026-12-08 on 4,897 positions (every real turn of 216 games; 5-fold by game: log loss 0.6125 → 0.593, the old
-  // hand-set weights were MU 1.2, SIG 1.3, tb .5, up .08, pc .03, flow .12, meS .75, meTask 1, meFl .3, meHold .15, oTask 1, oLeg 1.6, oBeing .4, oFlare .5, oPend 2.5).
-  const BMW = { MU: .83, SIG: 1.39, tb: .19, up: .036, pc: .011, flow: .17, meS: .55, meTask: .97, meFl: .39, meHold: .19, oTask: .5, oLeg: 1.69, oBeing: .5, oFlare: .84, oPend: 1.91 };
+  // Fitted 2026-12-08 on 4,897 positions (every real turn of 216 games; 5-fold by game: log loss 0.608 → 0.592 with the flare
+  // value terms; the old hand-set weights were MU 1.2, SIG 1.3, tb .5, up .08, pc .03, flow .12, meS .75, meTask 1, meFl .3, meHold .15, oTask 1, oLeg 1.6, oBeing .4, oFlare .5, oPend 2.5).
+  // oFlare: the opponent's expected flare value (FLARE_POW); oKeep: the part that stays usable after you gain 2 pieces back; meFl: your flare's usable value.
+  const BMW = { MU: .78, SIG: 1.36, tb: .16, up: .044, pc: .032, flow: .14, meS: .58, meTask: .94, meFl: .35, meHold: .17, oTask: .51, oLeg: 1.67, oBeing: .5, oFlare: .71, oKeep: .32, oPend: 1.97 };
   // Opponent's chance to claim a task that needs beings (destruction / summoning), when the board alone can't tell.
   const BM_BASE = { 'Destruction': .3, 'Devastation': .15, 'Heroic Destruction': .15, 'Heroic Devastation': .06, 'End of Legends': .1,
     'Red Summoning': .25, 'Green Summoning': .25, 'Colored Summoning': .12, 'Legendary Summoning': .08, 'Isolation': .15, 'Rainbow Dominance': .1, 'Red Legends': .05, 'Green Legends': .05 };
@@ -880,6 +884,13 @@ const SV = (() => {
     // Opponent's chance of a usable flare (average over the flares they might hold) given your lead after the turn.
     const flareOpp = c => !flares.length ? 0 : flares.filter(i => c.mu - c.ou >= FLARES[i][2] || c.mn - c.on >= FLARES[i][3]).length / flares.length;
     const myFlare = (s, c) => s.flare >= 0 && (c.ou - c.mu >= FLARES[s.flare][2] || c.on - c.mn >= FLARES[s.flare][3]);
+    // Flare strength: the opponent's expected flare value (average over the flares they might hold of the halves usable
+    // after your turn) and the part that stays usable even if you gain 2 pieces back ("keep": a dominant flare position);
+    // yours: the value of your own flare's usable halves.
+    const flarePow = c => { if (!flares.length) return { pow: 0, keep: 0 }; let pow = 0, keep = 0; const du = c.mu - c.ou, dn = c.mn - c.on;
+      for (const i of flares) { const F = FLARES[i], P = FLARE_POW[i] || [1, 1]; if (du >= F[2]) { pow += P[0]; if (du >= F[2] + 2) keep += P[0]; } if (dn >= F[3]) { pow += P[1]; if (dn >= F[3] + 2) keep += P[1]; } }
+      return { pow: pow / flares.length, keep: keep / flares.length }; };
+    const myFlarePow = (s, c) => { if (s.flare < 0) return 0; const F = FLARES[s.flare], P = FLARE_POW[s.flare] || [1, 1]; return (c.ou - c.mu >= F[2] ? P[0] : 0) + (c.on - c.mn >= F[3] ? P[1] : 0); };
     // Win chance from the lead and the expected gains on the turns left.
     const win = (L, tb, e, meNext, oppNext) => {
       if (pos.lastTurn) return { P: L > 0 || (L === 0 && tb > 0) ? 1 : 0, m: L + .3 * tb, Rm: 0, Ro: 0 };
@@ -910,7 +921,7 @@ const SV = (() => {
     let done = 0, pickN = 0;
     const full = x => {
       x.trail = trailOf(x.s);
-      const s = x.s, b = s.b, c = count(s), e = endOf(s, c, x.claim), pf = flareOpp(c);
+      const s = x.s, b = s.b, c = count(s), e = endOf(s, c, x.claim), pf = flareOpp(c), fp = flarePow(c);
       // Opponent next turn.
       const offerAfter = x.claim ? [...offer.filter(t => t !== x.claim), ...(next ? [next] : [])] : offer.slice();
       const oppTasks = offerAfter.map(t => { const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t); let p = k == null ? BM_BASE[t] ?? .08 : pTask(k, pf);
@@ -921,9 +932,9 @@ const SV = (() => {
       const beings = oppB.map(([n, ph]) => { const cost = readyCost(b, -1, n); return { n, ph, cost, p: ph * pReady(cost, pf) }; }).sort((a, b) => b.p - a.p);
       const pBeing = 1 - beings.reduce((m, l) => m * (1 - l.p), 1);
       const pend = info.oppPend ? { n: info.oppPend, cost: readyCost(b, -1, info.oppPend) } : null; if (pend) pend.p = pReady(pend.cost, pf);
-      const eTask = bestOf(oppTasks), pendP = pend ? pend.p : 0, oppNext = W.oTask * eTask + W.oLeg * pLeg + W.oBeing * pBeing + W.oFlare * pf + W.oPend * pendP;
+      const eTask = bestOf(oppTasks), pendP = pend ? pend.p : 0, oppNext = W.oTask * eTask + W.oLeg * pLeg + W.oBeing * pBeing + W.oFlare * fp.pow + W.oKeep * fp.keep + W.oPend * pendP;
       // You on your next turn (after the opponent's: discounted).
-      const myFl = myFlare(s, c) ? 1 : 0;
+      const myFl = myFlare(s, c) ? 1 : 0, myFlP = myFlarePow(s, c);
       const kept = [...s.hand.map(n => ({ n, src: 'hand' })), ...(s.pend ? [{ n: s.pend, src: 'pending' }] : [])];
       const pool = myPool.filter(n => !s.hand.includes(n) && n !== s.pend && n !== s.frozen && !(x.trail.some(t => t.lab && t.lab[0] === 'discard' && t.lab[1] === n)));
       const pDraw = pool.length ? Math.min(1, e.draws / pool.length) : 0;
@@ -933,16 +944,16 @@ const SV = (() => {
       }).sort((a, b) => b.p * b.val - a.p * a.val);
       const eBeing = mine.length ? mine[0].p * mine[0].val + (mine[1] ? .5 * mine[1].p * mine[1].val : 0) : 0;
       const myTasks = offerAfter.map(t => { const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t); const o = oppTasks.find(z => z.t === t); const p = (k == null ? BM_BASE[t] ?? .08 : pTask(k, myFl * .8)) * .7 * (1 - .8 * o.p); return { t, k, p, v: VAL[t] || 0 }; });
-      const eTaskMe = bestOf(myTasks), meNext = W.meS * (eBeing + W.meTask * eTaskMe) + W.meFl * myFl + (s.flare >= 0 ? W.meHold : 0);
+      const eTaskMe = bestOf(myTasks), meNext = W.meS * (eBeing + W.meTask * eTaskMe) + W.meFl * myFlP + (s.flare >= 0 ? W.meHold : 0);
       // Cards played or discarded are replaced at the end of the turn: a little for the fresh options (the deck running out is in the end-of-game estimate).
       const draws = x.ovr && x.ovr.draws != null ? x.ovr.draws : e.draws, flow = W.flow * Math.min(3, draws);
       if (x.ovr && x.ovr.trig != null) e.trig = x.ovr.trig;
       const L = e.me - e.op, mat = matOf(c) + flow, w = win(L + mat, tbOf(c), e, meNext, oppNext);
       if (opts.progress && !(++done % 10)) opts.progress({ phase: 'eval', done, of: pickN });
       return { ...x, P: w.P, m: w.m, f: { me: e.me, op: e.op, L, claim: x.claim, claimV: x.claim ? VAL[x.claim] || 0 : 0, trig: e.trig, deckOut: e.deckOut, draws: e.draws, Rm: w.Rm, Ro: w.Ro,
-        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow,
+        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow,
         counts: { mn: c.mn, mu: c.mu, on: c.on, ou: c.ou, mL: c.mL, oL: c.oL }, flareKept: s.flare >= 0, actLeft: s.act,
-        raw: { eBeing, eTaskMe, eTaskOpp: eTask, myFl, hold: s.flare >= 0 ? 1 : 0, pLeg, pBeing, pf, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws) } } };
+        raw: { eBeing, eTaskMe, eTaskOpp: eTask, myFl, hold: s.flare >= 0 ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws) } } };
     };
     // Rate given end positions only (no search): used by tools/tune-bestmove.js.
     if (opts.rate) return opts.rate.map(r => full({ s: r.s, claim: r.claim || null, ovr: r.ovr }));
@@ -955,7 +966,7 @@ const SV = (() => {
     const consider = s => {
       ends++; const c = count(s); let bestM = -99;
       for (const claim of [null, ...offer.filter(t => TASKS[t](s))]) {
-        const e = endOf(s, c, claim), pf = flareOpp(c), w = win(e.me - e.op + matOf(c), tbOf(c), e, .7, .5 + .5 * pf + oppTaskQuick(s.b, claim, pf)), v = w.P + .002 * w.m, sig = sigOf(s, claim, e.trig);
+        const e = endOf(s, c, claim), pf = flareOpp(c), fq = flarePow(c), w = win(e.me - e.op + matOf(c), tbOf(c), e, .7, .5 + W.oFlare * fq.pow + W.oKeep * fq.keep + oppTaskQuick(s.b, claim, pf)), v = w.P + .002 * w.m, sig = sigOf(s, claim, e.trig);
         if (w.m > bestM) bestM = w.m;
         let g = groups.get(sig); if (!g) groups.set(sig, g = []);
         if ((g.length < PER || v > g[g.length - 1].v) && !g.some(y => y.v === v && y.claim === claim)) { g.push({ v, s, claim, sig }); g.sort((a, b) => b.v - a.v); if (g.length > PER) g.pop(); }
