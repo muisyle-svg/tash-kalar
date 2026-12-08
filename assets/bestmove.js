@@ -39,7 +39,7 @@ function bmInfo(g, steps, i, peek, cards = S.cards) {
 /* ---------- the panel ---------- */
 let bmWorker = null;
 // Search sizes: [label, positions, time limit in ms].
-const BM_SIZES = [['Quick', 300000, 8000], ['Normal', 1000000, 25000], ['Thorough', 4000000, 90000], ['Very thorough', 12000000, 240000]];
+const BM_SIZES = [['Quick', 500000, 12000], ['Normal', 2000000, 45000], ['Thorough', 6000000, 120000], ['Very thorough', 15000000, 300000]];
 const bmPct = p => `${Math.round(p * 100)}%`;
 const bmPts = (n, d = 1) => { const v = Math.round(n * 10 ** d) / 10 ** d; return `${v > 0 ? '+' : ''}${v}`; };
 const bmCard = n => `<span class="cn" data-card="${esc(n)}">${esc(n)}</span>`;

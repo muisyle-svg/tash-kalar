@@ -782,7 +782,7 @@ const SV = (() => {
     for (const [rel, lim] of passes) {
       REL = rel; seen = new Seen(opts.bits || 23); nodes0 = nodes; passLimit = nodes + (rel ? lim : limit - nodes);
       if (opts.trace) trail = [s0];
-      try { seen.add(hash(s0)); if (dfs(s0)) { REL = null; return { ok: true, nodes, ms: Date.now() - t0, ...(trail ? { trace: traceOf(trail, goal, endInfo(trail[trail.length - 1])) } : {}) }; } }
+      try { seen.add(hash(s0)); if (dfs(s0)) { REL = null; return { ok: true, nodes, ms: Date.now() - t0, ...(trail ? { trace: traceOf(trail, goal, endInfo(trail[trail.length - 1])), ...(opts.raw ? { states: trail.slice() } : {}) } : {}) }; } }
       catch (e) { if (e !== LIMIT) { REL = null; throw e; } if (!rel) reachedLimit = true; }
     }
     REL = null;
@@ -895,6 +895,10 @@ const SV = (() => {
     const tbOf = c => c.mu !== c.ou ? Math.sign(c.mu - c.ou) : Math.sign(c.mn - c.on);
     const matOf = c => .08 * (c.mu - c.ou) + .03 * (c.mn - c.on);
     // Quick score for every end position: score, trigger, flare exposure, material; average next turns.
+    // The opponent's expected task points next turn, from the board alone (cheap enough for every end position).
+    const oppTaskQuick = (b, claim, pf) => bestOf((claim ? [...offer.filter(t => t !== claim), ...(next ? [next] : [])] : offer).map(t => {
+      const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t);
+      return { p: k == null ? BM_BASE[t] ?? .08 : pTask(k, pf), v: VAL[t] || 0 }; }));
     const quick = (s, c, claim) => { const e = endOf(s, c, claim), pf = flareOpp(c); const w = win(e.me - e.op + matOf(c), tbOf(c), e, .7, .9 + .5 * pf); return w.P + .002 * w.m; };
 
     /* 1. Every end of turn: keep the best few of each plan (which cards, flare, claim, trigger). Each state points to the one
@@ -907,40 +911,59 @@ const SV = (() => {
     const consider = s => {
       ends++; const c = count(s); let bestM = -99;
       for (const claim of [null, ...offer.filter(t => TASKS[t](s))]) {
-        const e = endOf(s, c, claim), pf = flareOpp(c), w = win(e.me - e.op + matOf(c), tbOf(c), e, .7, .9 + .5 * pf), v = w.P + .002 * w.m, sig = sigOf(s, claim, e.trig);
+        const e = endOf(s, c, claim), pf = flareOpp(c), w = win(e.me - e.op + matOf(c), tbOf(c), e, .7, .5 + .5 * pf + oppTaskQuick(s.b, claim, pf)), v = w.P + .002 * w.m, sig = sigOf(s, claim, e.trig);
         if (w.m > bestM) bestM = w.m;
         let g = groups.get(sig); if (!g) groups.set(sig, g = []);
         if ((g.length < PER || v > g[g.length - 1].v) && !g.some(y => y.v === v && y.claim === claim)) { g.push({ v, s, claim, sig }); g.sort((a, b) => b.v - a.v); if (g.length > PER) g.pop(); }
       }
       return bestM;
     };
-    const tEnd = t0 + (opts.ms || 25000), tDfs = t0 + (opts.ms || 25000) * .25; let dfsRun = false, dfsLimit = 0, limit0 = 0;
+    const tEnd = t0 + (opts.ms || 25000); let tDfs = 0, dfsRun = false, dfsLimit = 0, limit0 = 0;
     const tick = () => { if (++nodes > (dfsRun ? dfsLimit : limit) || (!(nodes & 0xfff) && Date.now() > (dfsRun ? tDfs : tEnd))) throw LIMIT; if (opts.progress && !(nodes & 0xffff)) opts.progress({ phase: 'moves', nodes, limit }); };
     const kidsOf = s => { const out = []; for (const t of successors(s, NOGOAL)) if (seen.add(hash(t))) { t.par = s; out.push(t); } if (seen.size > seen.n * .7) throw LIMIT; return out; };
-    // a) Every line, depth first, while the turn is small enough to finish within 35% of the budget.
     const dfs = s => { tick(); if (!s.q.length) consider(s); for (const t of kidsOf(s)) dfs(t); };
-    seen.add(hash(s0));
-    try { dfsLimit = Math.floor(limit * .35); dfsRun = true; dfs(s0); complete = true; } catch (e) { if (e !== LIMIT) throw e; }
-    // When not every line could be looked at, also ask the checker's goal search for a way to claim each task on offer and to
-    // summon each being and legend held, and add those end positions too.
-    const tSeed = Date.now() + (opts.ms || 25000) * .3;
-    const seedRun = () => {
-      const goals = [...offer.slice().sort((a, b) => (VAL[b] || 0) - (VAL[a] || 0)).map(t => ({ task: t })), ...[...new Set([...(pos.hand || []), ...(pos.pending ? [pos.pending] : [])])].filter(n => CARD[n]).map(n => ({ summon: n, points: -99 }))]; // (points: −99 = finish the effect too)
+    // Lines found by the checker's goal search ("seeds"): their end positions are rated too, and their turn-level positions
+    // start the refinement and the beam below, so that the rest of the turn around them gets looked at.
+    const seedFront = [], seedLines = [], got = new Set();
+    const held = [...new Set([...(pos.hand || []), ...(pos.pending ? [pos.pending] : [])])].filter(n => CARD[n]);
+    // goals: [goal, share] with share = fraction of the window (a number ≤ 1) or a weight (> 1) for sharing what is left.
+    const seedRun = (goals, tWin) => {
       for (let k = 0; k < goals.length; k++) {
-        const g = goals[k], now = Date.now(); if (now > tSeed) break;
-        const tStop = now + (tSeed - now) / (goals.length - k), STOP = {}; let r; // an equal share of the time left for each goal
-        try { r = solve(pos, g, { limit: opts.seedLimit || 1000000, trace: true, progress: () => { if (Date.now() > tStop) throw STOP; } }); } catch (e) { if (e !== STOP) throw e; continue; }
+        const [g, w] = goals[k], now = Date.now(); if (now > tWin) break;
+        if (g.summon && got.has(g.summon)) continue;
+        const wLeft = goals.slice(k).reduce((a, x) => a + (x[1] > 1 ? x[1] : 0), 0) || 1, frac = w <= 1 ? w : w / wLeft;
+        const tStop = now + (tWin - now) * frac, STOP = {}; let r;
+        try { r = solve(pos, g, { limit: opts.seedLimit || 4000000, trace: true, raw: true, progress: () => { if (Date.now() > tStop) throw STOP; } }); } catch (e) { if (e !== STOP) throw e; if (opts.log) opts.log('seed stop', JSON.stringify(g), Date.now() - now); continue; }
+        if (opts.log) opts.log('seed', JSON.stringify(g), r.ok, Date.now() - now, Math.round(tStop - now));
         if (!r.ok || !r.trace) continue;
-        // Rebuild the states of the line (the trace keeps boards and hands; effects are finished at its last state).
-        const tr = r.trace.steps; let prev = null;
-        for (const st of tr) { const x = clone(s0); x.b = Int8Array.from(st.b); x.act = st.act; x.hand = st.hand; x.pend = st.pend; x.frozen = st.frozen; x.flare = st.flare; x.q = []; x.lab = st.lab; x.par = prev; prev = x; }
-        prev.d = r.trace.end.d || prev.d; prev.sm = r.trace.end.sm || prev.sm; prev.xd = r.trace.end.xd || 0;
-        consider(prev); seeds++;
+        const st = r.states.map(x => { const y = clone(x); y.lab = x.lab; y.hit = 0; return y; });
+        const line = []; seedLines.push(line);
+        for (let j = 1; j < st.length; j++) { st[j].par = st[j - 1]; if (!st[j].q.length && j < st.length - 1) { seedFront.push(st[j]); line.push(st[j]); } if (st[j].lab && st[j].lab[0] === 'summon') got.add(st[j].lab[1]); }
+        st[0].par = null; consider(st[st.length - 1]); seeds++;
       }
       REL = null; DISC_ANY = true;
     };
-
-    if (!complete) seedRun();
+    // First, the lines that change the score most: destroying an enemy legend (up to 32% of the time; it can be a deep search)
+    // and summoning a legend.
+    const MS = opts.ms || 25000, enemyLeg = SQS.some(i => s0.b[i] === -3), anyLeg = held.some(n => CARD[n].legend);
+    seen.add(hash(s0));
+    // a) Every line, depth first, while the turn is small enough to finish within 35% of the budget and 15% of the time.
+    tDfs = t0 + MS * .15;
+    try { dfsLimit = Math.floor(limit * .35); dfsRun = true; dfs(s0); complete = true; } catch (e) { if (e !== LIMIT) throw e; }
+    dfsRun = false;
+    if (!complete && (enemyLeg || anyLeg)) seedRun([...(enemyLeg ? [[{ killLeg: true }, .8]] : []), ...(anyLeg ? [[{ legend: true }, 1]] : [])], Date.now() + MS * .4);
+    if (!complete) {
+      seedRun([...offer.slice().sort((a, b) => (VAL[b] || 0) - (VAL[a] || 0)).map(t => [{ task: t }, 1.5]), ...held.map(n => [{ summon: n, points: -99 }, 1])], Date.now() + MS * .25); // (points: −99 = finish the effect too)
+      // Around each seed line: every way to finish the turn from each of its turn-level positions, deepest first, within a
+      // share of the budget (other squares for the same cards, a different last action, ...).
+      seen = new Seen(opts.bits || (limit > 3e6 ? 24 : 22));
+      const per = Math.floor(limit * .25 / Math.max(1, seedLines.length)), tRef = Date.now() + (opts.ms || 25000) * .15;
+      for (const line of seedLines) for (const x of line.slice().reverse()) {
+        const n0 = nodes, stopAt = Math.min(limit, n0 + per / line.length); if (Date.now() > tRef) break;
+        const walk = t => { if (nodes > stopAt || (!(nodes & 0xfff) && Date.now() > tRef)) throw LIMIT; tick(); if (!t.q.length) consider(t); for (const u of kidsOf(t)) walk(u); };
+        try { seen.add(hash(x)); for (const u of kidsOf(x)) walk(u); } catch (e) { if (e !== LIMIT) throw e; if (nodes >= limit) break; }
+      }
+    }
     // b) Otherwise a beam over turn-level positions: after each action (with every choice inside its effect) keep the most
     //    promising positions, a few per plan, and continue from those. Promise = quick rating if the turn ended there, plus
     //    what is still to come (actions left, beings that can be summoned now, a usable flare).
@@ -955,7 +978,7 @@ const SV = (() => {
       // Wider beams while the budget allows (each run starts afresh; what earlier runs found is kept).
       try { for (let B = opts.beam || 300; ; B = Math.round(B * 2.5)) {
         const n0 = nodes, tRun = Date.now(); seen = new Seen(opts.bits || (limit > 3e6 ? 24 : 22)); seen.add(hash(s0));
-        let front = [s0];
+        let front = [s0, ...seedFront.filter(x => seen.add(hash(x)))];
         for (let depth = 0; front.length && depth < 12; depth++) {
           const next = [];
           const settle = s => { for (const t of kidsOf(s)) { tick(); if (t.q.length) settle(t); else next.push(t); } };
@@ -1014,7 +1037,7 @@ const SV = (() => {
     const value = x => x.P + .01 * x.m;
     ev.sort((a, b) => value(b) - value(a));
     // Plans: the best position of each distinct plan.
-    const plans = []; const got = new Set(); for (const x of ev) if (!got.has(x.sig)) { got.add(x.sig); plans.push(x); }
+    const plans = []; const gotSig = new Set(); for (const x of ev) if (!gotSig.has(x.sig)) { gotSig.add(x.sig); plans.push(x); }
     // The end of the turn, in the shape the checker's "Show how" uses.
     const endInfo = x => {
       const s = x.s, c = count(s), e = endOf(s, c, x.claim), ok = offer.filter(t => TASKS[t](s));
@@ -1034,7 +1057,7 @@ const SV = (() => {
     if (pos.lastTurn) conf = Math.min(.97, conf + .1);
     conf = Math.max(.3, Math.min(.92, conf));
     return { ok: true, mode, beam: beamW, seeds, limit, nodes, ends, complete, ms: Date.now() - t0, groups: groups.size, evaluated: ev.length, conf, gap, sameVariants, nextVariant: nextVariant ? { P: nextVariant.P } : null,
-      best: out(best), alts: plans.slice(1, 7).map(out), plans: plans.length, planList: plans.slice(0, 80).map(x => [x.sig, Math.round(x.P * 1000) / 1000, Math.round(x.m * 100) / 100]) };
+      best: out(best), alts: plans.slice(1, 7).map(out), ...(opts.debug ? { debug: plans.filter(x => opts.debug.test(x.sig)).slice(0, 2).map(out) } : {}), plans: plans.length, planList: plans.slice(0, 80).map(x => [x.sig, Math.round(x.P * 1000) / 1000, Math.round(x.m * 100) / 100]) };
   }
 
   // Which halves of the flare are usable on this board (the same rule the site uses elsewhere).
