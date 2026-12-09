@@ -11,6 +11,7 @@ const path = require('path'), fs = require('fs'), os = require('os'), { fork } =
 
 const NAMED = {
   fitted: {}, // the engine's current defaults (BMW in assets/solver.js)
+  noplans: { MU: .828, SIG: 1.331, tb: .078, up: .039, pc: .038, flow: .148, meS: .948, meTask: 1.084, meFl: .359, meHold: .188, oTask: .89, oLeg: 2.05, oBeing: .485, oFlare: .675, oKeep: .286, oPend: 2.537, hT: 0, hL: 0, hz: 0 }, // the same model fitted without the two-turn plan terms (2026-12-09)
   old: { MU: 1.2, SIG: 1.3, tb: .5, up: .08, pc: .03, flow: .12, meS: .75, meTask: 1, meFl: .3, meHold: .15, oTask: 1, oLeg: 1.6, oBeing: .4, oFlare: .5, oKeep: 0, oPend: 2.5 }, // hand-set weights from before 2026-12-08 (their flare terms now act on flare value, not just usability)
 };
 const loadW = x => NAMED[x] ? NAMED[x] : JSON.parse(fs.readFileSync(path.resolve(x), 'utf8'));

@@ -20,3 +20,7 @@ agreement on 60 turns: claim 49 → 48, plan 27 → 29, player's plan in the top
 
 2026-12-08 (2): next-turn chances calibrated to real play (the old guesses gave e.g. a 4% legend chance on the opponent's
 first turn, and overrated tasks 3 placements away 5×); refit: CV log loss 0.5898; agreement claim 47/60, plan 26/60, top 7 51/60.
+
+2026-12-09: two-turn plan terms (`hT`, `hL`, `hz`; tables from `calibrate2.js`, run after `extract.js`). `FIX0=1 node fit.js` fits
+the model without them for comparison. CV log loss 0.5877 with them, 0.5872 without (noise); the terms change which move is
+suggested (10 of 40 sampled turns), so whether they help is for self-play to decide (match plans on vs `{hT:0,hL:0,hz:0}`).

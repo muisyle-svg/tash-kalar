@@ -105,7 +105,7 @@ function bmPlanText(x, short) {
 // The factors, each in points (positive = good for you), used to explain the differences between plans.
 let bmW = {};
 function bmFactors(f) {
-  const W = Object.assign({ oTask: 1, oLeg: 1.6, oPend: 2.5, oFlare: .5, oKeep: .25, meS: .75, meFl: .3 }, bmW);
+  const W = Object.assign({ oTask: 1, oLeg: 1.6, oPend: 2.5, oFlare: .5, oKeep: .25, meS: .75, meFl: .3, hz: .44 }, bmW);
   const oppTask = f.oppTasks.reduce((a, t) => Math.max(a, t.p * t.v), 0);
   return [
     ['score', f.L, 'score after the turn'],
@@ -113,9 +113,17 @@ function bmFactors(f) {
     ['oppLeg', -W.oLeg * f.pLeg - (f.oppPend ? W.oPend * f.oppPend.p : 0), "the opponent's chances to summon a legend (or their pending being)"],
     ['flare', -(W.oFlare * (f.fpow ?? f.pf) + (W.oKeep || 0) * (f.fkeep || 0)), "the opponent's flare: what its usable halves are worth, more if they stay usable after your next turn"],
     ['setup', f.Rm === 0 ? 0 : f.meNext - W.meFl * (f.myFlP ?? f.myFl), 'your set-up for next turn (beings ready, tasks within reach)'],
+    ['plans', !f.h ? 0 : (f.Rm >= 2 ? f.h.m * (1 + (W.hz ?? .44) * (f.Rm - 2)) : 0) - (f.Ro >= 2 ? f.h.o * (1 + (W.hz ?? .44) * (f.Ro - 2)) : 0), 'set-ups two turns ahead (tasks and legends each side is building toward)'],
     ['mat', f.mat, 'upgraded pieces and pieces on the board'],
     ['flow', f.flow, 'cards used and replaced this turn'],
   ];
+}
+// Two turns ahead: the set-ups each side is building toward (tasks by placements still needed, legends taking shape).
+function bmPlansLine(f) {
+  const top = l => l.filter(t => t.k != null && t.k <= 6).sort((a, b) => b.p * b.v - a.p * a.v)[0];
+  const o = top(f.plansO), m = top(f.plansM), word = d => d > .08 ? 'more than usual' : d < -.08 ? 'less than usual' : 'about as usual';
+  const tk = t => `${bmCard(t.t)} (${t.k === 0 ? 'already met' : `${t.k} placement${t.k === 1 ? '' : 's'} away`})`;
+  return `<li><b>Two turns ahead:</b> the opponent's set-up is worth ${word(f.h.o)}${o ? `; their closest board task is ${tk(o)}` : ''}${f.l2o >= .15 ? `; a legend of theirs is taking shape (${bmPct(f.l2o)} by their turn after next)` : ''}. Yours is worth ${word(f.h.m)}${m ? `; your closest board task is ${tk(m)}` : ''}${f.l2m >= .15 ? `; a legend in your hand is taking shape (${bmPct(f.l2m)})` : ''}.${f.h.o < -.08 && f.h.m < -.08 ? ' Both sides are far from what is on offer, so fewer points per turn are expected and a lead lasts longer.' : ''}</li>`;
 }
 function bmWhy(best, alt) {
   const a = bmFactors(best.f), b = bmFactors(alt.f), lines = [];
@@ -144,6 +152,7 @@ function bmResultHTML(r, info) {
     `<li><b>Tasks on offer afterwards</b> and the opponent's chance to claim each next turn: ${f.oppTasks.map(task).join('; ') || 'none'}${f.claim && info.next ? ` (${bmCard(info.next)} comes up because of your claim)` : ''}.</li>`,
     `<li><b>Opponent's legends:</b> ${f.pLeg < .02 ? 'nothing looks close.' : `about a ${bmPct(f.pLeg)} chance they summon one next turn${f.oppLegs.filter(l => l.cost <= 2).length ? `; closest: ${f.oppLegs.filter(l => l.cost <= 2).slice(0, 3).map(ready).join(', ')}` : ''}.`}${f.oppPend ? ` Their pending being ${bmCard(f.oppPend.n)} is ${f.oppPend.cost <= 0 ? 'ready to summon' : away(f.oppPend.cost)}.` : ''}</li>`,
     `<li><b>Opponent's flare:</b> ${f.pf ? `${bmPct(f.pf)} of the flares they might hold would be usable (after this move you have ${f.counts.mn - f.counts.on >= 0 ? `${f.counts.mn - f.counts.on} more` : `${f.counts.on - f.counts.mn} fewer`} pieces and ${f.counts.mu - f.counts.ou >= 0 ? `${f.counts.mu - f.counts.ou} more` : `${f.counts.ou - f.counts.mu} fewer`} upgraded pieces than them).` : 'no flare usable: you are not far enough ahead in pieces or upgraded pieces.'}</li>`,
+    ...(f.h && f.Ro >= 2 ? [bmPlansLine(f)] : []),
     f.Rm === 0 ? '<li><b>Your next turn:</b> none: the game ends after the opponent\'s last turn.</li>' : `<li><b>Your next turn:</b> ${f.mine.filter(m => m.p >= .05).slice(0, 3).map(m => `${bmCard(m.n)}${m.src === 'draw' ? ' (if drawn)' : m.src === 'pending' ? ' (pending)' : ''} ${away(m.cost)}`).join(', ') || 'no being close to its pattern'}${f.myTasks.filter(t => t.p >= .15).length ? `; tasks within reach: ${f.myTasks.filter(t => t.p >= .15).map(t => bmCard(t.t)).join(', ')}` : ''}${f.myFl ? '; your flare should be usable' : ''}.</li>`,
   ];
   const alts = r.alts.slice(0, 4);
@@ -157,12 +166,12 @@ function bmResultHTML(r, info) {
   if (readyO.length && !info.peek) cav.push(`If the opponent holds ${readyO.slice(0, 3).map(bmCard).join(' or ')}, its pattern is (nearly) on the board after this move.`);
   if (f.pLeg >= .15) cav.push(`A legend of theirs looks within reach (${bmPct(f.pLeg)}); a move that breaks its pattern may be worth more if you think they hold it.`);
   if (f.pf >= .4) cav.push(`Your lead in pieces makes many flares usable for the opponent (${bmPct(f.pf)}).`);
-  if (!f.trig && !CK.lastTurn && !info.endTrig && r.alts.some(a => a.f.trig)) cav.push('A move that triggers the end of the game was rated lower; that depends on how many points each side is expected to score per turn (about 1.2).');
+  if (!f.trig && !CK.lastTurn && !info.endTrig && r.alts.some(a => a.f.trig)) cav.push('A move that triggers the end of the game was rated lower; that depends on how many points each side is expected to score per turn (about 1).');
   if (f.trig && r.alts.some(a => !a.f.trig)) cav.push('Triggering the end gives the opponent one last turn; if they can score a lot in one turn (a legend, a 3-point task), the margin may not hold.');
   if (f.flareKept && CK.flare >= 0) cav.push('Your flare is kept for later.');
   if (r.sameVariants > 1) cav.push(`${r.sameVariants} versions of this plan (different squares) rate almost the same; the one shown is the highest.`);
   if (!r.complete) cav.push(`Not every way to play this turn was looked at: the search went through ${Math.round(r.nodes / 1e3).toLocaleString()}k positions before it ${r.nodes >= r.limit ? `reached its limit of ${r.limit / 1e6}M` : 'ran out of time'} (the total number of ways to play the turn isn't known, only that it is larger). A bigger search setting looks at more.`);
-  cav.push('It does not look at what the opponent will actually play, at card effects beyond the patterns they need, at threats to your own legends, or at Time Elemental\'s extra turn.');
+  cav.push('It looks two turns ahead only through set-ups (how often similar ones turned into points in real games), not by playing out the next turns. It does not look at what the opponent will actually play, at card effects beyond the patterns they need, at threats to your own legends, or at Time Elemental\'s extra turn.');
   return `<div class="bm">
     <div class="bmhead"><div><div class="small muted">Suggested move</div><b>${esc(bmPlanText(b, false))}</b></div>
       <div class="bmconf ${confWord}" title="How sure the suggestion is that this plan beats the next best one (${bmPct(r.gap)} estimated win chance ahead of it)"><span class="big">${bmPct(r.conf)}</span><small>confidence (${confWord})</small></div></div>

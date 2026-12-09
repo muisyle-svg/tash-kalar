@@ -808,10 +808,12 @@ const SV = (() => {
   // by BGA flare number: [upper, lower].
   const FLARE_POW = [[1, 2], [1, 1], [.9, 1.3], [1, 1.3], [.8, 2], [1.1, .7], [1, 2.2], [1.3, 1], [2, .9], [2, 1], [1, .8], [.5, 1.3]];
   // Weights of the win model (tools/tune-bestmove.js fits them to real game outcomes; opts.W overrides any of them).
+  // Refitted 2026-12-09 with the two-turn plan terms hT (tasks), hL (legends), hz (share on later turns) (CV log loss 0.5877, same as without them: they
+  // don't predict who wins better, they change which move is preferred; self-play decides whether they help).
   // Refitted 2026-12-08 after calibrating the next-turn chances to real play (CV log loss 0.5898; before: 0.592). First fit: 4,897 positions (every real turn of 216 games; 5-fold by game: log loss 0.608 → 0.592 with the flare
   // value terms; the old hand-set weights were MU 1.2, SIG 1.3, tb .5, up .08, pc .03, flow .12, meS .75, meTask 1, meFl .3, meHold .15, oTask 1, oLeg 1.6, oBeing .4, oFlare .5, oPend 2.5).
   // oFlare: the opponent's expected flare value (FLARE_POW); oKeep: the part that stays usable after you gain 2 pieces back; meFl: your flare's usable value.
-  const BMW = { MU: .93, SIG: 1.36, tb: .083, up: .062, pc: .039, flow: .136, meS: .88, meTask: 1.12, meFl: .33, meHold: .19, oTask: .94, oLeg: 1.75, oBeing: .44, oFlare: .65, oKeep: .27, oPend: 2.38 };
+  const BMW = { MU: .83, SIG: 1.35, tb: .079, up: .041, pc: .031, flow: .163, meS: .9, meTask: 1.11, meFl: .4, meHold: .21, oTask: .78, oLeg: 1.96, oBeing: .49, oFlare: .77, oKeep: .33, oPend: 2.4, hT: .92, hL: .98, hz: .44 };
   // Tasks that need beings (destruction / summoning), plus colour/position tasks that need upgrades: the chance a player
   // claims it on a turn when they summon something (measured on 4,897 real turns, 2026-12-08). Multiplied by the chance
   // they summon at all, so a player who can't summon (e.g. on the first turns) gets ~0. Keys listed in BM_BASE are judged this way.
@@ -855,25 +857,25 @@ const SV = (() => {
   const CENTRAL_SQ = SQS.filter(i => CENTRAL[i]), RED_SQ = SQS.filter(i => RED[i]), GREEN_SQ = SQS.filter(i => GREEN[i]), COLOR_SQ = SQS.filter(i => RED[i] || GREEN[i]);
   const SIDE_SETS = SIDES.flat(2), CORNER_SETS = CORNERS.flat(2);
   // Placements needed for `n` own pieces (with `u` upgraded among them) on the squares `sqs`.
-  const fill = (b, sg, sqs, n, u) => { let own = 0, up = 0, emp = 0; for (const i of sqs) { const v = b[i] * sg; if (v > 0) { own++; if (v > 1) up++; } else if (!v) emp++; } if (up < u) return null; const k = Math.max(0, n - own); return k <= emp ? Math.min(4, k) : 4; };
+  const fill = (b, sg, sqs, n, u, cap = 4) => { let own = 0, up = 0, emp = 0; for (const i of sqs) { const v = b[i] * sg; if (v > 0) { own++; if (v > 1) up++; } else if (!v) emp++; } if (up < u) return null; const k = Math.max(0, n - own); return k <= emp ? Math.min(cap, k) : cap; };
   // Shortest chain of own pieces between two sets of squares: own piece = 0, empty = 1 placement, enemy = blocked.
   function chainDist(b, sg, A, B) {
     const d = new Int8Array(81).fill(99), dq = []; for (const i of A) { const v = b[i] * sg; if (v >= 0) { d[i] = v > 0 ? 0 : 1; dq.push(i); } }
     for (let h = 0; h < dq.length; h++) { const i = dq[h]; for (const j of NEI[i]) { const v = b[j] * sg; if (v < 0) continue; const nd = d[i] + (v > 0 ? 0 : 1); if (nd < d[j]) { d[j] = nd; dq.push(j); } } }
     let best = 99; for (const i of B) best = Math.min(best, d[i]); return best;
   }
-  function placementsFor(b, sg, task) {
+  function placementsFor(b, sg, task, cap = 4) {
     switch (task) {
-      case 'Red Conquest': return fill(b, sg, RED_SQ, 3, 2);
-      case 'Green Conquest': return fill(b, sg, GREEN_SQ, 3, 2);
-      case 'Color Conquest': return fill(b, sg, COLOR_SQ, 5, 3);
-      case 'Central Dominance': return fill(b, sg, CENTRAL_SQ, 5, 2);
-      case 'Center Cross': return Math.min(fill(b, sg, PLUS, 5, 0), fill(b, sg, CROSS, 5, 0));
-      case 'Diagonals': { const a = fill(b, sg, DIAG1, 4, 1), c = fill(b, sg, DIAG2, 4, 1); return a == null || c == null ? null : Math.min(4, a + c); }
-      case 'Line Dominance': { let k = 4; for (const l of LINES) { let d = 0, e = 0; for (const i of l) { const v = b[i] * sg; if (v > 0) d++; else if (v < 0) d--; else e++; } const need = Math.max(0, 6 - d); if (need <= e) k = Math.min(k, need); } return k; }
-      case 'Side Chain': return Math.min(4, ...SIDES.map(([A, B]) => chainDist(b, sg, A, B)));
-      case 'Corner Chain': return Math.min(4, ...CORNERS.map(([A, B]) => chainDist(b, sg, A, B)));
-      case 'Imprisonment': case 'Envelopment': { const need = task === 'Imprisonment' ? 6 : 7; let k = 4; for (const i of SQS) if (b[i] * sg < 0) { let own = 0, e = 0; for (const j of NEI[i]) { const v = b[j] * sg; if (v > 0) own++; else if (!v) e++; } const m = Math.max(0, need - own); if (m <= e) k = Math.min(k, m); } return k; }
+      case 'Red Conquest': return fill(b, sg, RED_SQ, 3, 2, cap);
+      case 'Green Conquest': return fill(b, sg, GREEN_SQ, 3, 2, cap);
+      case 'Color Conquest': return fill(b, sg, COLOR_SQ, 5, 3, cap);
+      case 'Central Dominance': return fill(b, sg, CENTRAL_SQ, 5, 2, cap);
+      case 'Center Cross': return Math.min(fill(b, sg, PLUS, 5, 0, cap), fill(b, sg, CROSS, 5, 0, cap));
+      case 'Diagonals': { const a = fill(b, sg, DIAG1, 4, 1, cap), c = fill(b, sg, DIAG2, 4, 1, cap); return a == null || c == null ? null : Math.min(cap, a + c); }
+      case 'Line Dominance': { let k = cap; for (const l of LINES) { let d = 0, e = 0; for (const i of l) { const v = b[i] * sg; if (v > 0) d++; else if (v < 0) d--; else e++; } const need = Math.max(0, 6 - d); if (need <= e) k = Math.min(k, need); } return k; }
+      case 'Side Chain': return Math.min(cap, ...SIDES.map(([A, B]) => chainDist(b, sg, A, B)));
+      case 'Corner Chain': return Math.min(cap, ...CORNERS.map(([A, B]) => chainDist(b, sg, A, B)));
+      case 'Imprisonment': case 'Envelopment': { const need = task === 'Imprisonment' ? 6 : 7; let k = cap; for (const i of SQS) if (b[i] * sg < 0) { let own = 0, e = 0; for (const j of NEI[i]) { const v = b[j] * sg; if (v > 0) own++; else if (!v) e++; } const m = Math.max(0, need - own); if (m <= e) k = Math.min(k, m); } return k; }
       default: { // Isolation, Rainbow Dominance, Red/Green Legends: met now, else judged as needing beings
         const s = { b: sg > 0 ? b : b.map(v => -v) }; return TASKS[task] && TASKS[task](s) ? 0 : null; }
     }
@@ -881,6 +883,14 @@ const SV = (() => {
   
   // Chance to claim a board task needing k more common placements (measured on real turns, 2026-12-08; pf = flare usable).
   const pTask = (k, pf) => k === 0 ? .7 : k === 1 ? .6 : k === 2 ? .5 : k === 3 ? .065 + .34 * pf : .011 + .03 * pf;
+  // Two turns ahead ("plans"): the chance a set-up turns into points on a player's SECOND turn from now (not the next one),
+  // measured on 4,920 real turns (2026-12-09, tools/tune-bestmove/calibrate2.js). Board tasks by common placements needed
+  // now (0..8, 8 = 8+ or not by commons), for the opponent (their turn after next) and for you (your turn after next);
+  // tasks needing beings ~ a flat rate; legends held by pattern cost (same bins as QL).
+  const T2O = [.2, .09, .07, .09, .046, .021, .01, .012, .04], T2M = [.08, .115, .056, .069, .031, .016, .01, .02, .02], T2C = [.104, .092];
+  const L2O = [.13, .118, .206, .133, .14, .108, .084, .045, .02, .007], L2M = [.105, .115, .151, .101, .099, .09, .061, .033, .013, .002];
+  // Averages of the two-turn terms over the same real turns (the model uses the difference from average).
+  const H2BAR = { eo: .447, lo: .121, em: .405, lm: .122 };
   // Expected points from claiming at most one task, highest value first.
   const bestOf = list => { let e = 0, miss = 1; for (const x of list.slice().sort((a, b) => b.v - a.v)) { e += miss * x.p * x.v; miss *= 1 - x.p; } return e; };
 
@@ -911,18 +921,23 @@ const SV = (() => {
       return { pow: pow / flares.length, keep: keep / flares.length }; };
     const myFlarePow = (s, c) => { if (s.flare < 0) return 0; const F = FLARES[s.flare], P = FLARE_POW[s.flare] || [1, 1]; return (c.ou - c.mu >= F[2] ? P[0] : 0) + (c.on - c.mn >= F[3] ? P[1] : 0); };
     // Win chance from the lead and the expected gains on the turns left.
-    const win = (L, tb, e, meNext, oppNext) => {
+    // h = { m, o }: how much better (or worse) than average each side's set-up is for its turn after next (points), from the
+    // two-turn plans; it counts in full on that turn and a share hz on each later turn (hard tasks on offer, nothing close:
+    // fewer points per turn, so a lead lasts and stalling pays).
+    const win = (L, tb, e, meNext, oppNext, h) => {
+      const hm = h ? h.m : 0, ho = h ? h.o : 0, rM = Math.max(.3, W.MU + W.hz * hm), rO = Math.max(.3, W.MU + W.hz * ho);
       if (pos.lastTurn) return { P: L > 0 || (L === 0 && tb > 0) ? 1 : 0, m: L + .3 * tb, Rm: 0, Ro: 0 };
       let Rm, Ro;
       if (info.endTrig) { Rm = 0; Ro = 1; } else if (e.trig) { Rm = 1; Ro = 1; }
       else {
-        let ko = oppNext >= 9 - e.op ? 1 : 1 + Math.ceil(Math.max(0, 9 - e.op - oppNext) / W.MU);
+        let ko = oppNext >= 9 - e.op ? 1 : 1 + Math.ceil(Math.max(0, 9 - e.op - oppNext) / rO);
         if (info.oppDeck != null) ko = Math.min(ko, Math.max(1, Math.ceil(info.oppDeck / 1.3)));
-        let km = 1 + Math.ceil(Math.max(0, 9 - e.me - meNext) / W.MU);
+        let km = 1 + Math.ceil(Math.max(0, 9 - e.me - meNext) / rM);
         if (e.deckAfter != null) km = Math.min(km, Math.max(1, Math.ceil(e.deckAfter / 1.3)));
         if (ko <= km) { Rm = ko; Ro = ko + 1; } else { Rm = km + 1; Ro = km + 1; }
       }
-      const m = L + (Rm ? meNext + W.MU * (Rm - 1) : 0) - (Ro ? oppNext + W.MU * (Ro - 1) : 0);
+      const later = (R, d) => R >= 2 ? W.MU * (R - 1) + d * (1 + W.hz * (R - 2)) : 0;
+      const m = L + (Rm ? meNext + later(Rm, hm) : 0) - (Ro ? oppNext + later(Ro, ho) : 0);
       const sd = Math.max(.35, W.SIG * Math.sqrt(Rm + Ro));
       return { P: PHI((m + W.tb * tb) / sd), m, Rm, Ro, sd };
     };
@@ -930,9 +945,12 @@ const SV = (() => {
     const matOf = c => W.up * (c.mu - c.ou) + W.pc * (c.mn - c.on);
     // Quick score for every end position: score, trigger, flare exposure, material; average next turns.
     // The opponent's expected task points next turn, from the board alone (cheap enough for every end position).
-    const oppTaskQuick = (b, claim, pf) => bestOf((claim ? [...offer.filter(t => t !== claim), ...(next ? [next] : [])] : offer).map(t => {
-      const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t);
-      return { p: k == null ? condP(t, pSum0) : pTask(k, pf), v: VAL[t] || 0 }; }));
+    // Also their set-ups for the turn after (two-turn plans), so that positions that break them up get a full rating.
+    const oppTaskQuick = (b, claim, pf) => { const l1 = [], l2 = [];
+      for (const t of claim ? [...offer.filter(t => t !== claim), ...(next ? [next] : [])] : offer) {
+        const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t, 8), v = VAL[t] || 0;
+        l1.push({ p: k == null ? condP(t, pSum0) : pTask(Math.min(4, k), pf), v }); l2.push({ p: k == null ? T2C[0] : T2O[k], v }); }
+      return bestOf(l1) + W.hT * (bestOf(l2) - H2BAR.eo); };
     const quick = (s, c, claim) => { const e = endOf(s, c, claim), pf = flareOpp(c); const w = win(e.me - e.op + matOf(c), tbOf(c), e, .7, .9 + .5 * pf); return w.P + .002 * w.m; };
 
     const trailOf = s => { const t = []; for (let x = s; x; x = x.par) t.push(x); return t.reverse(); };
@@ -969,15 +987,24 @@ const SV = (() => {
       const mySum = 1 - mine.reduce((m, k) => m * (1 - k.p), 1);
       const myTasks = offerAfter.map(t => { const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t); const o = oppTasks.find(z => z.t === t); const p = (k == null ? condP(t, mySum) : pTask(k, myFl * .8)) * .7 * (1 - .8 * o.p); return { t, k, p, v: VAL[t] || 0 }; });
       const eTaskMe = calib(bestOf(myTasks), CAL.meTask), meNext = W.meS * (eBeing + W.meTask * eTaskMe) + W.meFl * myFlP + (s.flare >= 0 ? W.meHold : 0);
+      // Two turns ahead: tasks each side is building toward (or that you just broke up), legends taking shape.
+      const tk = t => BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t, 8);
+      const plansO = offerAfter.map(t => { const k = tk(t); return { t, k, p: k == null ? T2C[0] : T2O[k], v: VAL[t] || 0 }; });
+      const plansM = offerAfter.map(t => { const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t, 8); return { t, k, p: k == null ? T2C[1] : T2M[k], v: VAL[t] || 0 }; });
+      const e2o = bestOf(plansO), e2m = bestOf(plansM);
+      const l2o = 1 - oppL.reduce((m, [n, ph]) => m * (1 - ph * L2O[qBin(legs.find(l => l.n === n).cost)]), 1);
+      const myLegs = kept.filter(k => CARD[k.n].legend).map(k => ({ n: k.n, cost: readyCost(b, 1, k.n) }));
+      const l2m = 1 - myLegs.reduce((m, l) => m * (1 - L2M[qBin(l.cost)]), 1);
+      const h = { o: W.hT * (e2o - H2BAR.eo) + W.hL * (l2o - H2BAR.lo), m: W.hT * (e2m - H2BAR.em) + W.hL * (l2m - H2BAR.lm) };
       // Cards played or discarded are replaced at the end of the turn: a little for the fresh options (the deck running out is in the end-of-game estimate).
       const draws = x.ovr && x.ovr.draws != null ? x.ovr.draws : e.draws, flow = W.flow * Math.min(3, draws);
       if (x.ovr && x.ovr.trig != null) e.trig = x.ovr.trig;
-      const L = e.me - e.op, mat = matOf(c) + flow, w = win(L + mat, tbOf(c), e, meNext, oppNext);
+      const L = e.me - e.op, mat = matOf(c) + flow, w = win(L + mat, tbOf(c), e, meNext, oppNext, h);
       if (opts.progress && !(++done % 10)) opts.progress({ phase: 'eval', done, of: pickN });
       return { ...x, P: w.P, m: w.m, f: { me: e.me, op: e.op, L, claim: x.claim, claimV: x.claim ? VAL[x.claim] || 0 : 0, trig: e.trig, deckOut: e.deckOut, draws: e.draws, Rm: w.Rm, Ro: w.Ro,
-        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow,
+        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs,
         counts: { mn: c.mn, mu: c.mu, on: c.on, ou: c.ou, mL: c.mL, oL: c.oL }, flareKept: s.flare >= 0, actLeft: s.act,
-        raw: { eBeing, eTaskMe, eTaskOpp: eTask, myFl, hold: s.flare >= 0 ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws) } } };
+        raw: { eBeing, eTaskMe, eTaskOpp: eTask, myFl, hold: s.flare >= 0 ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
     };
     // Rate given end positions only (no search): used by tools/tune-bestmove.js.
     if (opts.rate) return opts.rate.map(r => full({ s: r.s, claim: r.claim || null, ovr: r.ovr }));
