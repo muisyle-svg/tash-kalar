@@ -29,6 +29,12 @@ async function pageChecker(arg, arg2, arg3) {
   CK = Object.assign(ckDefault(), store.get(CK_KEY, {}));
   // #/checker/<game>/<turn>[/<card>]: with a card, the goal is set to summoning it and destroying an enemy legend with its effect.
   if (arg && arg2) { if (await ckLoadGame(+arg, +arg2) && arg3) { CK.summon = decodeURIComponent(arg3); CK.killLeg = true; ckSave(); } history.replaceState(null, '', '#/checker'); }
+  // A turn loaded earlier and left unchanged is loaded again from the game, so it picks up anything the loader learned since
+  // (e.g. the discard pile, added 2026-12-09); the goals set on it are kept.
+  else if (CK.game != null && CK.turn != null && ckPristine()) {
+    const keep = {}; for (const k of ['summon', 'summonSq', 'killLeg', 'legend', 'endgame', 'lead', 'reach', 'reachPts', 'together', 'tasks', 'limit', 'bmLimit']) if (k in CK) keep[k] = CK[k];
+    if (await ckLoadGame(CK.game, CK.turn)) { Object.assign(CK, keep); ckSave(); }
+  }
   ckRender();
 }
 const ckStateHTML = () => CK.game == null ? '' : ckPristine() ? '<span class="tag ok" title="Unchanged from the game: Show how and the best move suggestion are available">unchanged</span>' : '<span class="tag" title="Edited: Show how and the best move suggestion are not available">edited</span> <button class="ghost cklink" id="ckReset" title="Reload this turn as it was in the game">reset</button>';
