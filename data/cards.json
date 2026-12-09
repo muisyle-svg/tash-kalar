@@ -1144,7 +1144,7 @@
    "effect": "You may choose any 1 piece other than the Angel of Death: Upgrade it and then do a combat leap onto its square with the Angel of Death.",
    "pattern": [
     ".1.1.",
-    "1.X.1",
+    "1.Y.1",
     "..1.."
    ]
   },
@@ -1494,6 +1494,7 @@
  "pattern_key": {
   "S": "summoning square (where the being appears)",
   "X": "summoning square on one of your pieces",
+  "Y": "summoning square on one of your upgraded pieces",
   "1": "one of your pieces",
   "2": "heroic piece",
   "y/p/r": "marked squares the effect refers to",

@@ -1201,7 +1201,7 @@ function openingSection(gs) {
   const cd = x => { const s = op(x).sq; return s ? Math.max(Math.abs(s[0] - 5), Math.abs(s[1] - 5)) : null; };
   const cen = [col('Centre or next to it', pg.filter(x => cd(x) != null && cd(x) <= 1)), col('2 away', pg.filter(x => cd(x) === 2)), col('3 or more away', pg.filter(x => cd(x) >= 3))];
   // 3. Discarding in the first 3 turns, by how hard the opening hand was (fewest pieces any of its beings needs)
-  const pat = Object.fromEntries(allCards().filter(c => c.pattern && c.deck !== 'Legends').map(c => [c.name, [...c.pattern.join('')].filter(ch => ch === '1' || ch === 'X').length]));
+  const pat = Object.fromEntries(allCards().filter(c => c.pattern && c.deck !== 'Legends').map(c => [c.name, [...c.pattern.join('')].filter(ch => ch === '1' || ch === 'X' || ch === 'Y').length]));
   const need = x => { const h = (x.g.hand && x.g.hand[x.p] || []).filter(c => c[1] === 0 && pat[c[0]] != null).map(c => pat[c[0]]); return h.length ? Math.min(...h) : null; };
   const disc = x => op(x).disc.some(t => t <= 3);
   const hp = pg.filter(x => need(x) != null), hard = x => need(x) >= 4;
@@ -1456,7 +1456,7 @@ function patternHTML(rows, px = 18) {
   if (!rows || !rows.length) return '';
   const w = Math.max(...rows.map(r => r.length));
   const cell = ch => ch === '1' ? '<i class="p1" title="your piece"></i>' : ch === '2' ? '<i class="p2" title="heroic piece"></i>'
-    : ch === 'S' ? '<i class="ps" title="summoning square"></i>' : ch === 'X' ? '<i class="p1 ps" title="summoned on one of your pieces"></i>'
+    : ch === 'S' ? '<i class="ps" title="summoning square"></i>' : ch === 'X' ? '<i class="p1 ps" title="summoned on one of your pieces"></i>' : ch === 'Y' ? '<i class="p2 ps" title="summoned on one of your upgraded pieces"></i>'
     : 'ypr'.includes(ch) ? `<i class="m${ch}" title="marked square"></i>` : /[<>^v\/\\]/.test(ch) ? `<i class="ar">${({ '<': '←', '>': '→', '^': '↑', 'v': '↓', '/': ch === '/' ? '⟋' : '', '\\': '⟍' })[ch] || esc(ch)}</i>` : '<i></i>';
   return `<div class="pat" style="grid-template-columns:repeat(${w},${px}px);--px:${px}px">${rows.map(r => [...r.padEnd(w, '.')].map(cell).join('')).join('')}</div>`;
 }

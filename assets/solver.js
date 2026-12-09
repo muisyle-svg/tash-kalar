@@ -38,8 +38,8 @@ const SV = (() => {
     CARD = {}; CID = {};
     const add = (c, deck) => {
       const rows = c.pattern || [], cells = [];
-      let sx = null, sy = null, hasX = false;
-      rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === 'S' || ch === 'X') { sx = x; sy = y; hasX = ch === 'X'; } }));
+      let sx = null, sy = null, hasX = false, xNeed = 1; // X: summoned on one of your pieces; Y: on one of your upgraded pieces (Angel of Death)
+      rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === 'S' || ch === 'X' || ch === 'Y') { sx = x; sy = y; hasX = ch !== 'S'; xNeed = ch === 'Y' ? 2 : 1; } }));
       const special = sx == null ? 'anywhere' : null; // Time Traveler: summoned on any empty colorless square
       if (sx == null) { sx = 0; sy = 0; }
       rows.forEach((r, y) => [...r].forEach((ch, x) => cells.push([x - sx, y - sy, ch])));
@@ -59,7 +59,7 @@ const SV = (() => {
       }
       const eff = c.effect || '';
       CID[c.name] = Object.keys(CID).length + 1;
-      CARD[c.name] = { name: c.name, deck, rank: c.level, hasX, special, vars, warp: /🌀\s*Warp/.test(eff), frozen: /❄\s*Frozen/.test(eff), legend: deck === 'Legends' };
+      CARD[c.name] = { name: c.name, deck, rank: c.level, hasX, xNeed, special, vars, warp: /🌀\s*Warp/.test(eff), frozen: /❄\s*Frozen/.test(eff), legend: deck === 'Legends' };
     };
     for (const d of cards.decks) for (const c of d.cards) add(c, d.name);
     for (const c of cards.legends) add(c, 'Legends');
@@ -215,7 +215,7 @@ const SV = (() => {
       const tryAt = sq => {
         if (sq < 0 || seen.has(vi * 100 + sq)) return; seen.add(vi * 100 + sq);
         const [x, y] = xy(sq); let en = 0, vd = 0; const used = [];
-        if (c.hasX) { const k = okReq(sq, 1); if (k < 0) return; if (k === 1) en++; if (k === 2) vd++; if (R(s.b[sq]) > c.rank) return; }
+        if (c.hasX) { const k = okReq(sq, c.xNeed); if (k < 0) return; if (k === 1) en++; if (k === 2) vd++; if (R(s.b[sq]) > c.rank) return; }
         else if (c.special !== 'anywhere' && R(s.b[sq]) > c.rank) return;
         for (const [dx, dy, need] of v.req) {
           const j = at(x + dx, y + dy); if (j < 0) return; const k = okReq(j, need); if (k < 0) return;
@@ -662,7 +662,7 @@ const SV = (() => {
       for (let e = 0; e < sqs.length; e++) {
         const sq = sqs[e], o = b[sq]; if ((o < 0 ? -o : o) > rank) continue;
         let m = 0;
-        if (c.hasX && !(o > 0)) { if (o) continue; MISS[m++] = sq; }
+        if (c.hasX && !(o >= c.xNeed)) { if (o) continue; MISS[m++] = sq; }
         const js = reqs[e], ns = needs[e]; let bad = false;
         for (let k = 0; k < js.length; k++) {
           const v = b[js[k]], need = ns[k];
@@ -829,7 +829,7 @@ const SV = (() => {
     const { sqs, reqs, needs } = tableOf(c);
     for (let e = 0; e < sqs.length; e++) {
       const o = b[sqs[e]] * sg; if ((o < 0 ? -o : o) > c.rank) continue;
-      let cost = c.hasX ? (o > 0 ? 0 : o === 0 ? 1 : 2) : 0; if (cost >= best) continue;
+      let cost = c.hasX ? (o >= c.xNeed ? 0 : o > 0 ? 1.5 : o === 0 ? (c.xNeed > 1 ? 2.5 : 1) : 2) : 0; if (cost >= best) continue;
       const js = reqs[e], ns = needs[e];
       for (let k = 0; k < js.length && cost < best; k++) { const v = b[js[k]] * sg, need = ns[k]; if (v >= need) continue; cost += v === 0 ? (need === 1 ? 1 : 2.5) : v > 0 ? 1.5 : 1 + need; }
       if (cost < best) { best = cost; if (!best) break; }
