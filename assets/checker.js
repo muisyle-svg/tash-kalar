@@ -17,7 +17,12 @@ function ckBrushesHTML() {
     <div class="ckbrow ${ckMeCls()}">${ckMeHTML()}${b(1, 'Common')}${b(2, 'Heroic')}${b(3, 'Legendary')}${CK.school === 'Nethervoid' ? b('gw', 'Gateway') : ''}</div>
     <div class="ckbrow ${ckOppCls()}">${ckOppHTML()}${b(-1, 'Common')}${b(-2, 'Heroic')}${b(-3, 'Legendary')}${b(0, 'Empty')}</div></div>`;
 }
-function ckDefault() { return { oppDeck: '', me: '', opp: '', endTrig: false, game: null, turn: null, loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', killLeg: false, legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], next: '', myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
+// The cards in a player's discard pile that matter to effects (warps, frozen effects, Shadow Twins), from the replay.
+function ckDiscOf(st, p, school) {
+  const deck = ckCards(school), pile = (st.discPile && st.discPile[p]) || [];
+  return [...new Set(pile.filter(n => deck.includes(n) && (() => { const k = allCards().find(x => x.name === n); return k && (/🌀|❄/.test(k.effect || '') || /Shadow Twin/.test(n)); })()))];
+}
+function ckDefault() { return { oppDeck: '', me: '', opp: '', endTrig: false, game: null, turn: null, loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], mot: 0, flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', killLeg: false, legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], next: '', myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
 let CK = null, ckWorker = null;
 
 async function pageChecker(arg, arg2, arg3) {
@@ -48,7 +53,7 @@ function ckCards(school) { const d = S.cards.decks.find(x => x.name === school);
 function ckCounts() { let mn = 0, mu = 0, on = 0, ou = 0; for (const v of Object.values(CK.board)) { if (v > 0) { mn++; if (v > 1) mu++; } else if (v < 0) { on++; if (v < -1) ou++; } } return { mn, mu, on, ou }; }
 function ckPos() {
   const hand = [...CK.hand, ...CK.legends].filter(Boolean);
-  return { board: CK.board, gateway: CK.gateway, hand, pending: CK.school === 'Etherweave' ? CK.pending || null : null, frozen: CK.school === 'Everfrost' ? CK.frozen || null : null,
+  return { board: CK.board, gateway: CK.gateway, hand, ...(CK.mot ? { mot: CK.mot } : {}), pending: CK.school === 'Etherweave' ? CK.pending || null : null, frozen: CK.school === 'Everfrost' ? CK.frozen || null : null,
     discard: CK.discard, flare: CK.flare, actions: CK.actions, first: CK.first,
     offer: CK.offer.filter(Boolean), myPoints: +CK.myPoints || 0, oppPoints: +CK.oppPoints || 0, oppPending: !!CK.oppPending, lastTurn: !!CK.lastTurn, deck: CK.deck === '' || CK.deck == null ? null : +CK.deck };
 }
@@ -377,7 +382,7 @@ async function ckLoadGame(n, t) {
   const trig = steps.slice(0, i).flatMap(x => x.desc.map(d => d.text || '')).filter(d => /end of the game has been triggered/i.test(d));
   const trigStep = steps.slice(0, i).find(x => x.desc.some(d => /end of the game has been triggered/i.test(d.text || ''))), trigBy = trigStep ? (/(\w+) will play the last turn/.exec(trigStep.desc.map(d => d.text).join(' ')) || [])[1] || trigStep.p : null;
   Object.assign(CK, { board, school, hand: [0, 1, 2].map(k => beings[k] || ''), legends: [0, 1].map(k => legs[k] || ''), flare: fl ? +fl.replace(/\D/g, '') - 1 : -1,
-    pending: (st.pending && st.pending[p]) || '', frozen: ((st.frozen && st.frozen[p]) || [])[0] || '', discard: [], gateway: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === p ? st.gateway : null,
+    pending: (st.pending && st.pending[p]) || '', frozen: ((st.frozen && st.frozen[p]) || [])[0] || '', discard: ckDiscOf(st, p, school), mot: st.stasis && st.stasis[p] && st.pending && st.pending[p] === 'Merchant of Time' ? (st.stasis[p].p === p ? 1 : -1) * (st.stasis[p].rank + 1) : 0, gateway: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === p ? st.gateway : null,
     actions: firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2, first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), next: st.nextTask || '', myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), me: p, opp: o, endTrig: trig.length > 0,
     endTrigTurn: trigStep ? trigStep.turn : null, endTrigBy: trigBy, deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', killLeg: false, from: `game ${n}, turn ${t} (${p} to play)`,
     mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '' });

@@ -479,7 +479,9 @@ const SV = (() => {
     for (const a of ps) for (const b of ps) if (a !== b) for (let d = 0; d < 8; d++) { const t = clone(s); const a2 = STEP[a][d]; if (!canCmb(t, a, a2)) continue; moveP(t, a, a2); if (t.b[b] <= 0) continue; const b2 = STEP[b][(d + 4) % 8]; if (!canCmb(t, b, b2)) continue; moveP(t, b, b2); out.push(t); }
     return out.length ? out : [s];
   };
-  E['Reality Patch'] = s => each([-1, ...enPieces(s, r => r === 2)], j => { const t = clone(s); if (j >= 0) kill(t, j); return t.pend && t.pend !== 'Merchant of Time' ? [t, withT(t, u => { u.disc = addDisc(u.disc, u.pend); u.pend = null; })[0]] : [t]; });
+  // Reality Patch: destroy up to 1 enemy heroic piece, may discard the pending being, may discard one card of any type from hand.
+  E['Reality Patch'] = s => each(each([-1, ...enPieces(s, r => r === 2)], j => { const t = clone(s); if (j >= 0) kill(t, j); return t.pend && t.pend !== 'Merchant of Time' ? [t, withT(t, u => { u.disc = addDisc(u.disc, u.pend); u.pend = null; })[0]] : [t]; }),
+    t => [t, ...[...new Set(t.hand)].map(c => withT(t, u => { const h = u.hand.slice(); h.splice(h.indexOf(c), 1); u.hand = h; u.disc = addDisc(u.disc, c); })[0]), ...(t.flare >= 0 ? [withT(t, u => { u.flare = -1; })[0]] : [])]);
   E['Singularity'] = s => { const e = empties(s, i => !RED[i] && !GREEN[i]); if (!e.length) return [s]; return each(e, i => { const c = NEI[i].filter(j => R(s.b[j]) === 1); if (!c.length) return [s]; return c.map(l => { const t = clone(s); for (const j of c) if (j !== l) kill(t, j); moveP(t, l, i); return t; }); }); };
   E['Time Traveler'] = (s, st) => opt(s, NEI[st.sq].filter(j => R(s.b[j]) === 1).map(j => withT(s, t => kill(t, j))[0]));
   W['Translocationist'] = s => { s.act++; return [s]; };
@@ -686,7 +688,7 @@ const SV = (() => {
     const b = new Int8Array(81);
     for (const [k, v] of Object.entries(pos.board || {})) { const [x, y] = k.split(',').map(Number); const i = at(x, y); if (i >= 0) b[i] = v; }
     const s = { b, act: pos.actions ?? 2, hand: (pos.hand || []).filter(c => CARD[c]).sort(), pend: pos.pending && CARD[pos.pending] ? pos.pending : null, frozen: pos.frozen && CARD[pos.frozen] ? pos.frozen : null,
-      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: 0, q: [], hit: 0, xd: 0, pr: null };
+      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null };
     for (const c of pos.discard || []) s.disc = addDisc(s.disc, c);
     if (pos.gateway) { const [x, y] = pos.gateway.split(',').map(Number); const i = at(x, y); if (i >= 0 && b[i] > 0 && b[i] < 3) s.gw = i; }
     const c = { m: [0, 0], o: [0, 0] }; for (const i of SQS) { const v = b[i]; if (v) (v > 0 ? c.m : c.o)[R(v) === 3 ? 1 : 0]++; }
@@ -1064,7 +1066,7 @@ const SV = (() => {
         if (g.summon && got.has(g.summon)) continue;
         const wLeft = goals.slice(k).reduce((a, x) => a + (x[1] > 1 ? x[1] : 0), 0) || 1, frac = w <= 1 ? w : w / wLeft;
         const tStop = now + (tWin - now) * frac, STOP = {}; let r;
-        try { r = solve(pos, g, { limit: opts.seedLimit || 4000000, trace: true, raw: true, progress: () => { if (Date.now() > tStop) throw STOP; } }); } catch (e) { if (e !== STOP) throw e; if (opts.log) opts.log('seed stop', JSON.stringify(g), Date.now() - now); continue; }
+        try { r = solve(pos, g, { limit: opts.seedLimit || Math.max(4000000, Math.floor(limit * .7)), trace: true, raw: true, progress: () => { if (Date.now() > tStop) throw STOP; } }); } catch (e) { if (e !== STOP) throw e; if (opts.log) opts.log('seed stop', JSON.stringify(g), Date.now() - now); continue; }
         if (opts.log) opts.log('seed', JSON.stringify(g), r.ok, Date.now() - now, Math.round(tStop - now));
         if (!r.ok || !r.trace) continue;
         const st = r.states.map(x => { const y = clone(x); y.lab = x.lab; y.hit = 0; return y; });

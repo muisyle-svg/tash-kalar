@@ -49,10 +49,10 @@ function buildReplay(g, raw, log) {
   const colorP = {}, tally = { ok: 0, bad: 0, first: [] }, school = {};
   /* What the actions in this turn belong to: null = the player's own actions (placement), or the summon / flare / warp / frozen effect being resolved.
      ctx.place says whether that effect can place pieces; ctx.done is set when its card is discarded (BGA discards it as the effect finishes). */
-  let ctx = null, ctxPlayer = null, possessed = null; const pending = {}, frozen = { Alex: [], Furf: [] }; let lastSummon = null;
+  let ctx = null, ctxPlayer = null, possessed = null; const pending = {}, frozen = { Alex: [], Furf: [] }, discPile = { Alex: [], Furf: [] }, stasisP = {}; let lastSummon = null;
   const whose = (owner, actor, own = 'their') => !owner ? 'a' : owner === actor ? own : `${owner}'s`;
   const via = () => { if (!ctx) return ''; ctx.used = true; return ctx.label; };
-  const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: rpScore(score, board, pending), pending: { ...pending }, frozen: { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }, tasks: [...tasks], nextTask, gateway });
+  const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: rpScore(score, board, pending), pending: { ...pending }, frozen: { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }, discPile: { Alex: [...discPile.Alex], Furf: [...discPile.Furf] }, stasis: { ...stasisP }, tasks: [...tasks], nextTask, gateway });
   const moves = raw.moves.filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
   for (const [mid, time, , ns] of moves) {
     const marks = [], desc = [], seen = {}, ev = []; let endCtx = false, lastFlare = null; const exDisc = [], exRet = []; let exP = null;
@@ -118,6 +118,7 @@ function buildReplay(g, raw, log) {
         case 'pieceCaptured': if (at) {
           const pc = board.get(at);
           desc.push([p, `put ${whose(pc && pc.p, p)} ${pc ? rpPiece(pc) : (a.rank_name || '') + ' piece'} on ${rpSq(at)} into stasis`, via()]);
+          if (pc && p) stasisP[p] = { p: pc.p, rank: pc.rank }; // on the capturing player's Merchant of Time
           board.delete(at); marks.push(['kill', at]);
         } break;
         case 'pieceFreed': if (at) {
@@ -125,7 +126,7 @@ function buildReplay(g, raw, log) {
           let t = `released ${whose(owner, p)} ${a.rank_name || RP_RANK[+a.rank_freed] || ''} piece from stasis onto ${rpSq(at)}`;
           if (a.color_destroyed) { const there = board.get(at); t += killed(pidOf(a.color_destroyed), there ? there.rank : a.rank_destroyed); }
           desc.push([p, t, via()]);
-          board.set(at, { p: owner, rank: +a.rank_freed || 0 }); marks.push(['place', at]);
+          board.set(at, { p: owner, rank: +a.rank_freed || 0 }); marks.push(['place', at]); if (p) delete stasisP[p];
         } break;
         case 'piecePicked': if (at) { board.delete(at); marks.push(['move', at]); } break;
         case 'flarePlayed': {
@@ -158,6 +159,8 @@ function buildReplay(g, raw, log) {
           if (String(a.card_id || '').startsWith('flare_')) { const n = lastFlare = `Flare #${+String(a.card_id).slice(6) + 1}`; for (const q of people) { const i = hand[q].indexOf(n); if (i >= 0) { hand[q].splice(i, 1); break; } } break; }
           const nm = a.card ? a.card.name : cardName[a.card_id]; const pl = a.card ? pidOf(a.card.location_arg) : cur;
           if (nm) (a.to === 'deck' ? exRet : exDisc).push(nm); // named in the discard action's description below
+          // Each player's discard pile (warps / Shadow Twins there matter to effects): the owner is whoever held the card.
+          if (nm && a.to !== 'deck') { const ow = [pl, ...people].filter(Boolean).find(q => hand[q].includes(nm) || pending[q] === nm) || pl; if (ow && discPile[ow]) discPile[ow].push(nm); }
           // Cards returned to the deck carry no card object, and their private notice can come before the move's
           // public ones (so cur may still be the previous player): take the card from whichever hand holds it.
           if (nm) for (const q of [pl, ...people].filter(Boolean)) { const i = hand[q].indexOf(nm); if (i >= 0) { hand[q].splice(i, 1); break; } } break;
@@ -173,9 +176,10 @@ function buildReplay(g, raw, log) {
         case 'discardFrozen': {
           if (ctx && ctx.kind === 'frozen') endCtx = true;
           const nm = a.card && a.card.name || cardName[`4_${a.card_id}`];
-          for (const q of people) { const i = frozen[q].indexOf(nm); if (i >= 0) { frozen[q].splice(i, 1); break; } }
+          for (const q of people) { const i = frozen[q].indexOf(nm); if (i >= 0) { frozen[q].splice(i, 1); if (discPile[q]) discPile[q].push(nm); break; } }
           break;
         }
+        case 'putTopCardOnTop': { const q = pidOf(a.player_id); if (q && discPile[q]) discPile[q].pop(); break; } // top card of the discard pile back on top of the deck
         case 'chooseDeck': if (a.color) colorP[a.color] = pidOf(a.player_id); if (a.school && pidOf(a.player_id)) school[pidOf(a.player_id)] = a.school; break;
         case 'piecesDiff': for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) deckLeft[pidOf(m[1])] = +v; const o = k.match(/^piecesdiff_vs_(\w+)$/); if (o && colorP[o[1]]) seen[colorP[o[1]]] = [+v, +a['upgradeddiff_vs_' + o[1]]]; } break;
         case 'retrieveTasks': if (a.current) tasks = Object.values(a.current).map(t => t.name).filter(Boolean); if (a.next && a.next.name) nextTask = a.next.name; break;
@@ -201,7 +205,7 @@ function buildReplay(g, raw, log) {
       for (const l of lines) { const pl = l[2]; if (people.includes(pl) && l[3] !== 'chose_deck' && (pl !== cur || (l[3] === 'takes' && /extra turn/.test(l[6])))) { cur = pl; turn++; turnOf[pl]++; } }
       snap(mid, lines, marks, items); steps[steps.length - 1].ev = ev;
     } else if ((marks.length || items.length) && steps.length) { // board change with no text: fold into the previous step
-      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board, pending); s.pending = { ...pending }; s.frozen = { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }; s.marks.push(...marks); s.desc = s.desc.concat(items); s.ev = (s.ev || []).concat(ev);
+      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board, pending); s.pending = { ...pending }; s.frozen = { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }; s.discPile = { Alex: [...discPile.Alex], Furf: [...discPile.Furf] }; s.stasis = { ...stasisP }; s.marks.push(...marks); s.desc = s.desc.concat(items); s.ev = (s.ev || []).concat(ev);
     }
   }
   steps.descByMove = descByMove; steps.school = school; steps.tally = tally;
