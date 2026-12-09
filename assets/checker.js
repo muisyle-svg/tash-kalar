@@ -399,7 +399,8 @@ function ckDiff(a, b, sumSq, mv) {
   const out = [], mk = {}, gone = [], added = [], used = new Set();
   // A recorded move (one move per step) is named directly: the board alone can't show a piece moving onto one of the same side.
   if (mv && a[mv[0]] && b[mv[1]] === a[mv[0]] && !b[mv[0]]) { const [i, j, d] = mv, nm = i => ckName(ckSqOf(i));
-    out.push(`move ${ckPc(a[i])} from ${nm(i)} to ${nm(j)}${d ? `, destroying ${ckPc(d)}` : ''}`); mk[ckSqOf(i)] = 'move'; mk[ckSqOf(j)] = d ? 'kill' : 'move'; used.add(i); used.add(j); }
+    if (d && a[j] && Math.abs(d) > Math.abs(a[j])) out.push(`upgrade ${ckPc(a[j])} on ${nm(j)} to ${CK_RANK[Math.abs(d)]}`);
+    out.push(`move ${ckPc(a[i])} from ${nm(i)} to ${nm(j)}${d ? `, destroying ${a[j] && Math.abs(d) > Math.abs(a[j]) ? 'it' : ckPc(d)}` : ''}`); mk[ckSqOf(i)] = 'move'; mk[ckSqOf(j)] = d ? 'kill' : 'move'; used.add(i); used.add(j); }
   for (let i = 0; i < 81; i++) if (a[i] !== b[i]) { if (a[i] && (!b[i] || Math.sign(b[i]) !== Math.sign(a[i]))) gone.push(i); if (b[i] && Math.sign(b[i]) !== Math.sign(a[i] || 0)) added.push(i); }
   const nm = i => ckName(ckSqOf(i));
   // Swaps, then moves (a piece leaves one square and the same piece arrives on another).
