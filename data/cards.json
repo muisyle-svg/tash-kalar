@@ -265,7 +265,7 @@
      "level": 2,
      "effect": "Do either 1 combat move or up to 2 standard moves, using your pieces other than the War Drummer.",
      "pattern": [
-      "S1",
+      "X1",
       "11"
      ]
     },
