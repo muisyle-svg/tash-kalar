@@ -291,9 +291,10 @@ function mountReplay(el, g, steps, opts = {}) {
     // Hands are shown beings first, then legends, then the flare.
     const handOrder = c => /^Flare/.test(c) ? 2 : S.cards.legends.some(l => l.name === c) ? 1 : 0;
     // One panel per player (Alex left, Furf right on wide screens): score, pieces, deck, pending being and hand.
-    const playerHTML = p => `<div class="panel rpp ${s.p === p ? 'turn' : ''}" style="--c:var(--${p === 'Alex' ? 'alex' : 'furf'})">
-      <div class="rpph">${artOn() ? `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">${artPieceSVG(13, 13, 26, decks[p], 0)}</svg>` : ''}<b class="p-${p}">${p}</b>${s.p === p ? '<span class="tag">to play</span>' : ''}<span class="rpsc">${s.score[p] || 0}<small> pts</small></span></div>
-      <p class="small muted" style="margin:4px 0 0">${cnt[p].n} pieces on the board (${cnt[p].up} upgraded)${s.deckLeft[p] != null ? ` · ${s.deckLeft[p]} cards in deck` : ''}</p>
+    // o.head replaces the score (and the deck count) in the header; o.noTag drops the "to play" tag.
+    const playerHTML = (p, o = {}) => `<div class="panel rpp ${s.p === p && !o.noTag ? 'turn' : ''}" style="--c:var(--${p === 'Alex' ? 'alex' : 'furf'})">
+      <div class="rpph">${artOn() ? `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true">${artPieceSVG(13, 13, 26, decks[p], 0)}</svg>` : ''}<b class="p-${p}">${p}</b>${s.p === p && !o.noTag ? '<span class="tag">to play</span>' : ''}${o.head || `<span class="rpsc">${s.score[p] || 0}<small> pts</small></span>`}</div>
+      <p class="small muted" style="margin:4px 0 0">${cnt[p].n} pieces on the board (${cnt[p].up} upgraded)${s.deckLeft[p] != null && !o.head ? ` · ${s.deckLeft[p]} cards in deck` : ''}</p>
       <h4 style="margin:10px 0 4px">Hand</h4><div class="rpcards" data-nocard>${s.hand[p].map((c, i) => [handOrder(c), i, c]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => cardBox(x[2], p)).join('') || '<span class="small muted">empty</span>'}</div>
       ${s.pending && s.pending[p] ? `<h4 style="margin:10px 0 4px">Pending being <span class="small muted">(−2 points until summoned)</span></h4><div class="rpcards" data-nocard>${cardBox(s.pending[p], p)}</div>` : ''}
       ${s.frozen && s.frozen[p] && s.frozen[p].length ? `<h4 style="margin:10px 0 4px">Frozen effect <span class="small muted">(can be thawed for free)</span></h4><div class="rpcards" data-nocard>${s.frozen[p].map(c => cardBox(c, p, true)).join('')}</div>` : ''}</div>`;

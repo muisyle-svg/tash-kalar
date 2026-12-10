@@ -42,8 +42,28 @@ async function pageChecker(arg, arg2, arg3) {
   ckRender();
 }
 const ckStateHTML = () => CK.game == null ? '' : ckPristine() ? '<span class="tag ok" title="Unchanged from the game: Show how and the best move suggestion are available">unchanged</span>' : '<span class="tag" title="Edited: Show how and the best move suggestion are not available">edited</span> <button class="ghost cklink" id="ckReset" title="Reload this turn as it was in the game">reset</button>';
-const ckSave = () => { if (!CK_EMBED) store.set(CK_KEY, CK); else store.set('tk-az-opts', { ...store.get('tk-az-opts', {}), limit: CK.limit, bmLimit: CK.bmLimit }); const el = document.getElementById('ckState'); if (el) el.innerHTML = ckStateHTML(); if (typeof bmSync === 'function') bmSync(); const sb = document.getElementById('ckScore'); if (sb) sb.outerHTML = ckScoreboard(); };
+const ckSave = () => { if (!CK_EMBED) store.set(CK_KEY, CK); else store.set('tk-az-opts', { ...store.get('tk-az-opts', {}), limit: CK.limit, bmLimit: CK.bmLimit }); const el = document.getElementById('ckState'); if (el) el.innerHTML = ckStateHTML(); if (typeof bmSync === 'function') bmSync(); const sb = document.getElementById('ckScore'); if (sb) sb.outerHTML = ckScoreboard();
+  for (const [id, f] of [['ckTurnLine', ckTurnLineHTML], ['ckSc-me', () => ckScoreSideHTML('me')], ['ckSc-opp', () => ckScoreSideHTML('opp')]]) { const e = document.getElementById(id); if (e) e.outerHTML = f(); } };
 // Scoreboard: whose turn it is and the score right now (tasks + legendary pieces on the board − 2 for a pending being).
+// Pieces of the scoreboard for the Game analysis page: the turn line (who plays, turn, tags, who leads) and each side's score + deck.
+function ckScoreNums() {
+  let mL = 0, oL = 0; for (const v of Object.values(CK.board)) { if (v === 3) mL++; else if (v === -3) oL++; }
+  const myPend = CK.school === 'Etherweave' && CK.pending;
+  return { mL, oL, myPend, me: (+CK.myPoints || 0) + mL - (myPend ? 2 : 0), op: (+CK.oppPoints || 0) + oL - (CK.oppPending ? 2 : 0) };
+}
+function ckScoreSideHTML(side) {
+  const n = ckScoreNums(), me = side === 'me', d = me ? CK.deck : CK.oppDeck, l = me ? n.mL : n.oL, pd = me ? n.myPend : CK.oppPending;
+  const why = `${+(me ? CK.myPoints : CK.oppPoints) || 0} from tasks + ${l} legendary piece${l === 1 ? '' : 's'}${pd ? ' − 2 for a pending being' : ''}`;
+  return `<span class="ckhsc" id="ckSc-${side}" title="${why}"><span><span class="big">${me ? n.me : n.op}</span><small> pts</small></span><small>${d === '' || d == null ? 'deck: ?' : `${d} card${+d === 1 ? '' : 's'} left in deck`}</small></span>`;
+}
+function ckTurnLineHTML() {
+  const n = ckScoreNums(), a = CK.me || 'You', b = CK.opp || 'Opponent', ca = CK.me ? `p-${CK.me}` : 'p-Alex';
+  const lead = n.me > n.op ? `${esc(a)} ${CK.me ? 'leads' : 'lead'} by ${n.me - n.op}` : n.op > n.me ? `${esc(b)} leads by ${n.op - n.me}` : 'Tied';
+  const trigTxt = CK.endTrigTurn ? ` on turn ${CK.endTrigTurn}${CK.endTrigBy ? `: ${CK.endTrigBy} plays the last turn` : ''}` : '';
+  const tags = [CK.midStep ? `mid-turn (${CK.actions} action${CK.actions === 1 ? '' : 's'} left)` : '', CK.first ? 'first turn' : '', CK.endTrig ? (CK.lastTurn ? `last turn of the game (end triggered${trigTxt})` : `end of the game triggered${trigTxt}`) : CK.lastTurn ? 'last turn of the game' : ''].filter(Boolean);
+  return `<div class="ckturn" id="ckTurnLine"><span class="ckdot ${ca}"></span><b class="${ca}">${esc(a)}</b> to play${CK.turn && CK.game != null ? ` <span class="muted">· turn ${CK.turn}</span>` : ''}${tags.map(t => ` <span class="tag${/triggered|last turn/.test(t) ? ' trig' : ''}">${esc(t)}</span>`).join('')}<span class="ckleadl">${lead}</span></div>`;
+}
+
 function ckScoreboard() {
   let mL = 0, oL = 0; for (const v of Object.values(CK.board)) { if (v === 3) mL++; else if (v === -3) oL++; }
   const myPend = CK.school === 'Etherweave' && CK.pending, me = (+CK.myPoints || 0) + mL - (myPend ? 2 : 0), op = (+CK.oppPoints || 0) + oL - (CK.oppPending ? 2 : 0);
@@ -221,7 +241,7 @@ function ckRender() {
         <div class="ckbinfo small muted"><span>Click a square to put the chosen piece there (again to clear it). ${CK.art ? `${esc(ckMeName())}${CK.me ? "'s" : 'r'} pieces are ${ckMySkin()}, ${esc(CK.opp ? CK.opp + "'s" : "the opponent's")} ${ckOppSkin()}.` : ''} Pieces on the board: <b class="${ckMeCls()}">${esc(ckMeName())}</b> ${c.mn} (${c.mu} upgraded), <b class="${ckOppCls()}">${esc(ckOppName())}</b> ${c.on} (${c.ou} upgraded).</span><span class="ckbtns">${CK.game != null ? '<button class="ghost" id="ckResetBd" title="Put the position back as it was in the game at this point">Reset</button>' : ''}<button class="ghost" id="ckClear">Clear board</button></span></div>
       </div>`;
   const cardsPanel = `<div class="panel ckmine ${ckMeCls()}">
-        <h3 style="margin-top:0">${CK.me ? `${ckMeHTML(false)}<span class="ckh">'s cards</span> <span class="ckyou ${ckMeCls()}">you</span>` : 'Your cards'}</h3>
+        <h3 style="margin-top:0">${CK.me ? `${ckMeHTML(false)}<span class="ckh">'s cards</span> <span class="ckyou ${ckMeCls()}">you</span>` : 'Your cards'}${CK_EMBED ? ckScoreSideHTML('me') : ''}</h3>
         <div class="ckform">
           <label>School ${sel('ckSchool', CK_SCHOOLS, CK.school, null)}${CK.art && CK.school === 'Imperial' ? ` <span class="small muted">art</span> ${sel('ckMySkin', [['Northern', 'Northern'], ['Southern', 'Southern']], ckMySkin(), null)}` : ''}${CK.art ? ` <span class="small muted">${CK.opp ? esc(CK.opp) + "'s" : "opponent's"} pieces</span> ${sel('ckOppSkin', CK_SKINS.filter(k => k !== ckMySkin()), ckOppSkin(), null)}` : ''}</label>
           ${CK.art ? `<div><div class="ckslots">${[0, 1, 2].map(i => ckSlot('hand', i, CK.hand[i], 'Hand card')).join('')}${[0, 1].map(i => ckSlot('leg', i, CK.legends[i], 'Legend')).join('')}${CK.school === 'Etherweave' ? ckSlot('pend', 0, CK.pending, 'Pending being') : ''}${CK.school === 'Everfrost' ? ckSlot('frozen', 0, CK.frozen, 'Frozen effect') : ''}${ckFlareSlot()}</div><span class="small muted">Click a card to change it.</span></div>` : `<label>Hand ${[0, 1, 2].map(i => sel('ckHand' + i, cards, CK.hand[i])).join(' ')}</label>

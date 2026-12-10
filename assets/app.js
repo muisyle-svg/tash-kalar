@@ -1473,8 +1473,12 @@ async function pageAnalyze(n, t) {
     <p class="muted small">Trial page combining the replay and the task checker. The <a href="#/game/${g.n}">Game page</a> and the <a href="#/checker">Task checker</a> are unchanged.</p>
     <div class="panel azbar"><button class="ghost" id="azPrev" title="Older game" aria-label="Older game">‹</button><select id="azGame" aria-label="Game">${games.map(x => `<option value="${x.n}" ${x.n === g.n ? 'selected' : ''}>Game ${x.n}${x.date ? ' · ' + esc(x.date) : ''}${x.winner ? ' · ' + esc(x.winner) + ' won' : ''}</option>`).join('')}</select><button class="ghost" id="azNext" title="Newer game" aria-label="Newer game">›</button>
       ${g.type === 'bga' ? `<a class="small" href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a>` : ''}<span class="azstate small">Position at the start of the turn: <span id="ckState"></span></span></div>
-    <div id="azCtl"><p class="muted">Loading…</p></div><div id="azScore"></div>
-    <div class="ckgrid azgrid"><div class="azleft"><p id="azNote" class="small muted aznote"></p><div id="azBoard"></div><div id="azLog"></div><details class="panel logacc" id="azFull"><summary><b>Whole game log</b></summary><div class="log" id="azFullLog"><p class="muted small">Loading…</p></div></details></div><div class="ckright"><div id="azHands" class="azhands"></div><div id="azCol"></div><div id="azAssume"></div></div></div>`;
+    <div id="azTop"></div>
+    <div class="ckgrid azgrid"><div class="azleft"><div class="panel azwin"><div class="azhead"><div id="azTurn"></div><button class="ghost small" id="azWide"></button></div><div id="azIn"><div id="azCtl"><p class="muted">Loading…</p></div></div><p id="azNote" class="small muted aznote"></p><div id="azBoard"></div></div><div id="azLog"></div><details class="panel logacc" id="azFull"><summary><b>Whole game log</b></summary><div class="log" id="azFullLog"><p class="muted small">Loading…</p></div></details></div><div class="ckright"><div id="azHands" class="azhands"></div><div id="azCol"></div><div id="azAssume"></div></div></div>`;
+  // The timeline sits in the board window; "Wide timeline" moves it back to a full-width bar above (choice kept per browser).
+  const wide = on => { store.set('tk-az-wide', on); $(on ? '#azTop' : '#azIn').appendChild($('#azCtl'));
+    $('#azWide').textContent = on ? 'Collapse timeline' : 'Expand timeline'; $('#azWide').title = on ? 'Put the timeline back in the board window' : 'Show the timeline as a full-width bar above'; };
+  wide(!!store.get('tk-az-wide', false)); $('#azWide').onclick = () => wide(!store.get('tk-az-wide', false));
   const pick = d => { const i = games.indexOf(g) + d; if (games[i]) location.hash = '#/analyze/' + games[i].n; };
   $('#azGame').onchange = e => { location.hash = '#/analyze/' + e.target.value; };
   $('#azPrev').onclick = () => pick(1); $('#azNext').onclick = () => pick(-1);
@@ -1509,8 +1513,9 @@ async function pageAnalyze(n, t) {
       : kind === 'effect' ? `In the middle of an effect: checks pick up once it has finished, or <button class="ghost cklink" id="azBack">go back to before it</button>.`
       : kind === 'end' ? `End of turn ${steps[m.j].turn}: step forward for the start of turn ${steps[m.j + 1] ? steps[m.j + 1].turn : ''}.` : '&nbsp;';
     if ($('#azBack')) $('#azBack').onclick = () => rp.go(prevOk(si));
+    $('#azTurn').innerHTML = ckTurnLineHTML();
     $('#azBoard').innerHTML = parts.boardPanel;
-    $('#azHands').innerHTML = parts.cardsPanel + R.playerHTML(CK.opp).replace('<span class="tag">to play</span>', '').replace('rpp turn', 'rpp');
+    $('#azHands').innerHTML = parts.cardsPanel + R.playerHTML(CK.opp, { head: ckScoreSideHTML('opp'), noTag: true });
   };
   const load = async v => {
     const my = ++tok, m = vmap[v];
@@ -1524,7 +1529,7 @@ async function pageAnalyze(n, t) {
     CK_EMBED = p => {
       parts = p; if (!$('#azCol')) return;
       $('#azCol').innerHTML = p.colHTML; $('#azAssume').innerHTML = p.assumeHTML;
-      $('#azScore').innerHTML = ckScoreboard(); const st = $('#ckState'); if (st) st.innerHTML = ckStateHTML();
+      const st = $('#ckState'); if (st) st.innerHTML = ckStateHTML();
       place();
     };
     ckRender();
