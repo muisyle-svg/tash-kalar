@@ -299,7 +299,7 @@ function mountReplay(el, g, steps, opts = {}) {
       ${s.frozen && s.frozen[p] && s.frozen[p].length ? `<h4 style="margin:10px 0 4px">Frozen effect <span class="small muted">(can be thawed for free)</span></h4><div class="rpcards" data-nocard>${s.frozen[p].map(c => cardBox(c, p, true)).join('')}</div>` : ''}</div>`;
     const logHTML = `<div class="panel"><p class="small" style="margin:0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p>
       <h4 style="margin:8px 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.desc.map(it => `<li class="${x === s ? 'on' : ''}">${rpItemHTML(it)}</li>`).join('')).join('')}</ol></div>`;
-    if (opts.bare) opts.onStep(s, i, { playerHTML, logHTML, cardBox, decks });
+    if (opts.bare) opts.onStep(s, i, { playerHTML, logHTML, cardBox, decks, playing: !!timer });
     else { for (const p of PEOPLE) $('#rpP-' + p).innerHTML = playerHTML(p);
     $('#rpSide').innerHTML = `<div class="panel"><p class="small" style="margin:0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p>
       <h4 style="margin:8px 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.desc.map(it => `<li class="${x === s ? 'on' : ''}">${rpItemHTML(it)}</li>`).join('')).join('')}</ol></div>
@@ -327,7 +327,7 @@ function mountReplay(el, g, steps, opts = {}) {
   if (opts.starts) { $('#rpT0').onclick = () => go(snap(i - 1)); $('#rpT1').onclick = () => { const k = opts.starts.find(k => k > i); go(k == null ? steps.length - 1 : k); }; }
   else $('#rpT0').onclick = () => { const t0 = steps.findIndex(x => x.turn === steps[i].turn); go(i > t0 ? t0 : steps.findIndex(x => x.turn === steps[i].turn - 1)); };
   if (!opts.starts) $('#rpT1').onclick = () => { const k = steps.findIndex(x => x.turn === steps[i].turn + 1); go(k >= 0 ? k : steps.length - 1); };
-  const stop = () => { clearInterval(timer); timer = null; const b = $('#rpPlay'); if (b) b.textContent = '▶'; };
+  const stop = () => { const was = !!timer; clearInterval(timer); timer = null; const b = $('#rpPlay'); if (b) b.textContent = '▶'; if (was && opts.bare && el.isConnected) draw(); };
   $('#rpPlay').onclick = () => { if (timer) return stop(); $('#rpPlay').textContent = '⏸'; timer = setInterval(() => { if (!el.isConnected || !$('#rpR') || i >= steps.length - 1) return stop(); go(i + 1); }, 700); };
   const key = e => { if (!el.isConnected || !$('#rpR')) { document.removeEventListener('keydown', key); return; } if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.id !== 'rpR') return;
     if (e.key === 'ArrowRight') { e.preventDefault(); e.shiftKey ? $('#rpT1').click() : go(i + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); e.shiftKey ? $('#rpT0').click() : go(i - 1); } else if (e.key === ' ') { e.preventDefault(); $('#rpPlay').click(); } };

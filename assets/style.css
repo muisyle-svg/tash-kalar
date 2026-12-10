@@ -312,3 +312,4 @@ h3 .ckh{color:var(--ink)}
 .azbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.azstate{margin-left:auto}
 .azgrid{margin-top:12px}.azleft #azLog .panel{margin-top:12px}.azleft .rplog{max-height:320px;overflow:auto}
 .azhands>.panel{margin-bottom:12px}
+.azstale{opacity:.45;pointer-events:none;transition:opacity .2s}

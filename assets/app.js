@@ -1483,26 +1483,26 @@ async function pageAnalyze(n, t) {
   const turnAt = i => { const nx = steps[i + 1]; return nx && nx.p ? nx.turn : steps[i].turn; };
   const other = p => PEOPLE.find(q => q !== p);
   // Board and hands for the step on screen: the checker's editors at the start of the turn, the replay's position during it.
+  let loading = false;
   const place = () => {
-    if (!R || !$('#azBoard')) return;
-    const ready = parts && CK && CK.turn === cur && CK.game === g.n, atStart = ready && si === startIdx;
+    if (!R || !$('#azBoard') || loading) return;
+    const ready = parts && CK && CK.turn === cur && CK.game === g.n, playing = R.playing, atStart = ready && !playing && si === startIdx;
+    $('#azCol').classList.toggle('azstale', !ready || playing);
     if (atStart) {
       $('#azBoard').innerHTML = parts.boardPanel;
       // The step shown is the last one of the previous turn, so the opponent's panel would still say "to play".
       $('#azHands').innerHTML = parts.cardsPanel + R.playerHTML(CK.opp).replace('<span class="tag">to play</span>', '').replace('rpp turn', 'rpp');
-    } else if (!ready) {
-      $('#azBoard').innerHTML = '<div class="panel"><p class="muted small">Loading the position…</p></div>';
-      $('#azHands').innerHTML = R.playerHTML(ss.p || PEOPLE[0]) + R.playerHTML(other(ss.p || PEOPLE[0]));
-    } else {
-      const me = (ready && CK.me) || ss.p || PEOPLE[0], bd = {}, mk = {};
-      for (const [k, v] of ss.board) bd[k] = (v.p === me ? 1 : -1) * (v.rank + 1);
-      for (const m of ss.marks || []) for (const k of m.slice(1, m[0] === 'move' ? 3 : 2)) if (typeof k === 'string') mk[k] = m[0];
-      const art = CK.art;
-      $('#azBoard').innerHTML = `<div class="panel"><div class="ckboardro">${art ? ckBoardArtSVG(bd, mk) : ckBoardSVG(bd, mk)}</div>
-        <p class="small muted" style="margin:6px 0 0">${ready ? `During turn ${cur}: the board after this action. Editing and the checks use the start of the turn: <button class="ghost cklink" id="azJump">back to the start of turn ${cur}</button>` : 'Loading the checks for this turn…'}</p></div>`;
-      $('#azHands').innerHTML = R.playerHTML(me) + R.playerHTML(other(me));
-      if (ready) { $('#azJump').onclick = () => rp.go(startIdx); $('#azBoard .ckboardro').onclick = () => rp.go(startIdx); $('#azBoard .ckboardro').title = 'Click to go back to the start of the turn and edit'; }
+      return;
     }
+    // The replay's position, read-only, drawn the same way (seen from the loaded player so colours and piece art stay put).
+    const mover = (steps[si + 1] && steps[si + 1].p) || ss.p || PEOPLE[0];
+    const me = CK && CK.me ? CK.me : 'Alex', bd = {}, mk = {};
+    for (const [k, v] of ss.board) bd[k] = (v.p === me ? 1 : -1) * (v.rank + 1);
+    for (const m of ss.marks || []) for (const k of m.slice(1, m[0] === 'move' ? 3 : 2)) if (typeof k === 'string') mk[k] = m[0];
+    const note = playing ? 'Playing: the checks and editing come back when you pause.' : ready ? `During turn ${cur}: the board after this action. Editing and the checks use the start of the turn: <button class="ghost cklink" id="azJump">back to the start of turn ${cur}</button>` : 'Loading the checks for this turn…';
+    $('#azBoard').innerHTML = `<div class="panel"><div class="ckboardro">${CK ? (CK.art ? ckBoardArtSVG(bd, mk) : ckBoardSVG(bd, mk)) : ''}</div><p class="small muted" style="margin:6px 0 0">${note}</p></div>`;
+    $('#azHands').innerHTML = R.playerHTML(mover) + R.playerHTML(other(mover));
+    if (ready && !playing) { $('#azJump').onclick = () => rp.go(startIdx); const ro = $('#azBoard .ckboardro'); ro.onclick = () => rp.go(startIdx); ro.title = 'Click to go back to the start of the turn and edit'; }
   };
   const load = async turn => {
     if (ckWorker) { ckWorker.terminate(); ckWorker = null; } if (bmWorker) { bmWorker.terminate(); bmWorker = null; }
@@ -1515,7 +1515,8 @@ async function pageAnalyze(n, t) {
       place();
     };
     const k = steps.findIndex(x => x.turn === turn && x.p);
-    if (k < 1 || !(await ckLoadGame(g.n, turn))) { startIdx = -1; $('#azCol').innerHTML = '<p class="muted small">Nothing to check at this step.</p>'; $('#azAssume').innerHTML = $('#azScore').innerHTML = ''; place(); return; }
+    loading = true; const okLoad = k >= 1 && await ckLoadGame(g.n, turn); loading = false;
+    if (!okLoad) { startIdx = -1; $('#azCol').innerHTML = '<p class="muted small">Nothing to check at this step.</p>'; $('#azAssume').innerHTML = $('#azScore').innerHTML = ''; place(); return; }
     if (cur !== turn || !$('#azCol')) return;
     startIdx = k - 1; CK.art = artOn();
     ckRender();
@@ -1527,6 +1528,7 @@ async function pageAnalyze(n, t) {
     si = i; ss = s; R = r;
     $('#azLog').innerHTML = r.logHTML;
     const on = document.querySelector('#azLog .rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
+    if (r.playing) { clearTimeout(azTimer); place(); return; } // no checker loads while playing; stopping redraws this step
     const turn = turnAt(i);
     if (turn !== cur) { cur = turn; parts = null; place(); clearTimeout(azTimer); azTimer = setTimeout(() => load(turn), 250); return; }
     if (CK && parts && CK.art !== artOn()) { CK.art = artOn(); ckRender(); return; } // the Artwork box was changed
