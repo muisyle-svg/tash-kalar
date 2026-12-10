@@ -64,11 +64,36 @@ function bmSync() {
   const out = document.getElementById('bmOut'); if (out && !ok && out.firstElementChild && !out.querySelector('.bmstale')) out.insertAdjacentHTML('afterbegin', '<p class="small bad bmstale">The position has changed since this suggestion was made.</p>');
 }
 
+// The move actually played this turn, rebuilt from the replay as an end-of-turn position for the same rating: the board at
+// the end of the turn, the cards kept from the start of the turn (not the ones drawn at its end), pending / frozen / discard
+// pile, the flare if it was kept, and the task claimed (with Time Elemental's extra turn, an earlier claim counts as points).
+function bmActual(g, steps, i, pos) {
+  const p = steps[i].p, t = steps[i].turn; let e = i; while (e + 1 < steps.length && steps[e + 1].turn === t) e++;
+  // Time Elemental's extra turn is the next turn number, played by the same player: include it.
+  let extra = false; if (e + 1 < steps.length && steps[e + 1].turn === t + 1 && steps.slice(e + 1).find(x => x.p) && steps.slice(e + 1).find(x => x.p).p === p) { extra = true; while (e + 1 < steps.length && steps[e + 1].turn === t + 1) e++; }
+  const st = steps[e], school = fam((steps.school && steps.school[p]) || (g.decks && g.decks[p]) || 'Imperial');
+  const board = {}; for (const [k, v] of st.board) board[k] = (v.p === p ? 1 : -1) * (v.rank + 1);
+  const ev = steps.slice(i, e + 1).flatMap(x => x.ev || []).filter(x => x.p === p);
+  const endHand = (st.hand[p] || []).slice(), kept = [];
+  for (const c of pos.hand) { const k = endHand.indexOf(c); if (k >= 0) { endHand.splice(k, 1); kept.push(c); } }
+  const fl = pos.flare >= 0 && (st.hand[p] || []).includes(`Flare #${pos.flare + 1}`) && !ev.some(x => x.k === 'flare') ? pos.flare : -1;
+  const tasks = ev.filter(x => x.k === 'task'), pts = x => +((/\((\d+) pt/.exec(x.name) || [])[1] || 0);
+  const claim = tasks.length ? tasks[tasks.length - 1].card : null;
+  const end = { ...pos, board, hand: kept, pending: school === 'Etherweave' ? (st.pending && st.pending[p]) || null : null,
+    frozen: school === 'Everfrost' ? ((st.frozen && st.frozen[p]) || [])[0] || null : null, discard: ckDiscOf(st, p, school), flare: fl,
+    myPoints: (pos.myPoints || 0) + tasks.slice(0, -1).reduce((a, x) => a + pts(x), 0) };
+  delete end.mot;
+  const summ = ev.filter(x => x.k === 'summon' || x.k === 'legend').map(x => x.card || x.name);
+  return { pos: end, claim: claim && pos.offer.includes(claim) ? claim : null, summ, flare: ev.some(x => x.k === 'flare'), tasks: tasks.map(x => x.card),
+    extra };
+}
+
 async function bmRun() {
   if (!ckPristine()) return;
   const g = S.games.find(x => x.n === CK.game), steps = g && await ckSteps(g); if (!steps) return;
   const i = steps.findIndex(x => x.turn === CK.turn && x.p); if (i < 1) return;
   const info = bmInfo(g, steps, i, $('#bmPeek').checked), pos = ckPos();
+  let actual = null; try { actual = bmActual(g, steps, i, pos); } catch (err) { console.warn('actual move', err); }
   if (bmWorker) bmWorker.terminate();
   const v = (([...document.scripts].map(s => s.src).find(s => /app\.js\?v=/.test(s)) || '').match(/v=(\d+)/) || [])[1] || Date.now();
   bmWorker = new Worker('assets/solver.js?v=' + v);
@@ -80,11 +105,34 @@ async function bmRun() {
     const m = e.data;
     if (m.error) { out.innerHTML = `<p class="bad small">Error: ${esc(m.error)}</p>`; stop(); return; }
     if (m.progress) { const p = m.progress, el = $('#bmProg'); if (el) el.textContent = p.phase === 'moves' ? `Generating every way to play the turn… ${fmt(p.nodes)} positions` : `Rating the most promising end positions… ${p.done} of ${p.of}`; return; }
-    if (m.best) { stop(); out.innerHTML = bmResultHTML(m.best, info); }
+    if (m.best) { stop(); out.innerHTML = bmResultHTML(m.best, info, actual); }
   };
   bmWorker.onerror = e => { out.innerHTML = `<p class="bad small">Error: ${esc(e.message)}</p>`; stop(); };
   const [limit, ms] = (BM_SIZES.find(x => x[1] === +CK.bmLimit) || BM_SIZES[1]).slice(1);
-  bmWorker.postMessage({ cards: S.cards, pos, best: info, limit, ms });
+  bmWorker.postMessage({ cards: S.cards, pos, best: info, limit, ms, actual: actual && { pos: actual.pos, claim: actual.claim } });
+}
+
+// What was actually played this turn, rated with the same model, against the suggestion.
+function bmActualHTML(r, act) {
+  if (!act) return '';
+  if (!r.actual) return r.actualError ? `<p class="small muted">The move actually played couldn't be rated (${esc(r.actualError)}).</p>` : '';
+  const b = r.best, a = { ...r.actual, labs: [] }, who = esc(CK.me || 'The player');
+  const sumB = [...b.labs.filter(l => l[0] === 'summon').map(l => l[1]), ...(b.f.te ? b.f.te.labs.filter(l => l[0] === 'summon').map(l => l[1]) : [])].sort().join('|');
+  const sumA = act.summ.slice().sort().join('|'), same = sumA === sumB && (act.claim || null) === (b.f.claim || null);
+  const list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+  const played = [act.flare ? 'played a flare' : '', act.summ.length ? `summoned ${list(act.summ.map(bmCard))}` : 'summoned nothing', act.tasks.length ? `claimed ${list(act.tasks.map(bmCard))}` : 'claimed no task'].filter(Boolean).join(', ') + (act.extra ? ' (with Time Elemental\'s extra turn)' : '');
+  // Where the played plan (same beings and claim) sits among the plans the search rated.
+  const plans = r.planList || [], rank = plans.findIndex(([sig]) => { const parts = sig.split('|'); return parts.filter(x => x.startsWith('summon:')).map(x => x.slice(7)).sort().join('|') === sumA && ((parts.find(x => x.startsWith('C:')) || 'C:').slice(2) || null) === (act.claim || null); });
+  const d = b.P - a.P, pp = v => Math.round(Math.abs(v) * 100);
+  let verdict, why = [];
+  if (Math.abs(d) < .015) verdict = `About as good as the suggestion (${bmPct(a.P)} against ${bmPct(b.P)}).`;
+  else if (d > 0) { verdict = `Rated lower than the suggestion: ${bmPct(a.P)} against ${bmPct(b.P)} estimated win chance (about ${pp(d)} fewer wins per 100 games).`; why = bmWhy(b, a).map(l => l.replace(/the alternative/g, 'the move played')); }
+  else { verdict = `Rated higher than the suggestion: ${bmPct(a.P)} against ${bmPct(b.P)}. The search didn't find this line${r.complete ? ' among the positions it rated in detail' : ' (it didn\'t look at every way to play the turn)'}; a bigger search may.`; why = bmWhy(a, b).map(l => l.replace(/the suggested move/g, 'the move played').replace(/the alternative/g, 'the suggestion')); }
+  return `<div class="bmact"><h4>What ${who} actually played</h4>
+    <p class="small">${who} ${played}${same ? '. <b>Same plan as the suggestion</b> (the squares may differ)' : ''}.</p>
+    <p class="small"><b>${verdict}</b>${rank >= 0 ? ` That plan ranked ${rank + 1} of the ${plans.length} plans the search rated.` : ''}</p>
+    ${why.length ? `<ul class="small">${why.map(l => `<li>${esc(l.charAt(0).toUpperCase() + l.slice(1))}</li>`).join('')}</ul>` : ''}
+    <p class="small muted">Rated with what ${who} could know at the table${$('#bmPeek') && $('#bmPeek').checked ? ' plus the opponent\'s real hand' : ''}; the end of the turn is taken from the replay${act.extra ? ', after the extra turn' : ''}.</p></div>`;
 }
 
 // One line per plan: the actions in order, then the claim.
@@ -138,7 +186,7 @@ function bmWhy(best, alt) {
   return lines;
 }
 
-function bmResultHTML(r, info) {
+function bmResultHTML(r, info, actual) {
   bmW = r.W || {};
   const b = r.best, f = b.f, me = CK.me || 'You', op = CK.opp || 'the opponent';
   const confWord = r.conf >= .8 ? 'high' : r.conf >= .6 ? 'medium' : 'low';
@@ -180,6 +228,7 @@ function bmResultHTML(r, info) {
     <p class="small">Estimated win chance after this move: <b>${bmPct(b.P)}</b>${alts[0] ? `; next best plan ${bmPct(alts[0].P)}` : ''}. Rated ${r.evaluated} end positions in detail out of ${r.ends.toLocaleString()} (${r.plans} different plans); ${r.complete ? `every way to play the turn was looked at (${Math.round(r.nodes / 1e3).toLocaleString()}k positions)` : `${Math.round(r.nodes / 1e3).toLocaleString()}k positions searched (stopped by ${r.nodes >= r.limit ? 'the position limit' : 'the time limit'}), not every way to play the turn: a bigger search may find more`}.</p>
     <details class="cksolw" open><summary>Steps</summary>${ckSolutionHTML(b.trace, {})}</details>
     ${f.te ? `<details class="cksolw" open><summary>Extra turn (Time Elemental)</summary><p class="small muted">${f.te.known ? 'All the cards you will hold are known (the draws empty your deck), so this is the extra turn as it can be played.' : `Played with the cards known to be in your hand; the cards you draw at the end of this turn are unknown, and the chance that they can be summoned straight away adds about ${bmPts(f.te.drawBonus)} pt.`}</p>${ckSolutionHTML(f.te.trace, {})}</details>` : ''}
+    ${bmActualHTML(r, actual)}
     <h4>Why</h4><ul class="small">${facts.join('')}</ul>
     ${alts.length ? `<h4>Compared with other plans</h4><ol class="bmalts">${altHTML}</ol>` : ''}
     <h4>Things that could make it not the best move</h4><ul class="small">${cav.map(c => `<li>${c}</li>`).join('')}</ul>

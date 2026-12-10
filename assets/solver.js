@@ -1187,10 +1187,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SV;
 else if (typeof importScripts === 'function' && typeof document === 'undefined') {
   // Web Worker: {cards, pos, goals: [goal...], limit} -> one {i, ok, nodes} message per goal, then {done:true}.
   self.onmessage = e => {
-    const { cards, pos, goals, limit, trace, best, ms } = e.data;
+    const { cards, pos, goals, limit, trace, best, ms, actual } = e.data;
     try {
       SV.setCards(cards);
-      if (best) { const r = SV.bestMove(pos, best, { limit, ms, progress: p => self.postMessage({ progress: p }) }); self.postMessage({ best: r }); return; }
+      if (best) { const r = SV.bestMove(pos, best, { limit, ms, progress: p => self.postMessage({ progress: p }) });
+        // The move actually played (end of the turn rebuilt from the replay), rated the same way.
+        if (actual) try { const [a] = SV.bestMove({ ...pos, myPoints: actual.pos.myPoints }, best, { rate: [{ s: SV._.initState(actual.pos), claim: actual.claim }] }); r.actual = { P: a.P, m: a.m, f: a.f }; } catch (err) { r.actualError = String(err && err.message || err); }
+        self.postMessage({ best: r }); return; }
       goals.forEach((g, i) => { const r = SV.solve(pos, g, { limit, trace, progress: n => self.postMessage({ i, progress: n }) }); self.postMessage({ i, ...r }); });
       self.postMessage({ done: true });
     } catch (err) { self.postMessage({ error: String(err && err.message || err) }); }
