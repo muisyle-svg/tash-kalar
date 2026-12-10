@@ -204,8 +204,8 @@ function buildReplay(g, raw, log) {
     if (lines.length) {
       for (const l of lines) { const pl = l[2]; if (people.includes(pl) && l[3] !== 'chose_deck' && (pl !== cur || (l[3] === 'takes' && /extra turn/.test(l[6])))) { cur = pl; turn++; turnOf[pl]++; } }
       snap(mid, lines, marks, items); steps[steps.length - 1].ev = ev;
-    } else if ((marks.length || items.length) && steps.length) { // board change with no text: fold into the previous step
-      const s = steps[steps.length - 1]; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board, pending); s.pending = { ...pending }; s.frozen = { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }; s.discPile = { Alex: [...discPile.Alex], Furf: [...discPile.Furf] }; s.stasis = { ...stasisP }; s.marks.push(...marks); s.desc = s.desc.concat(items); s.ev = (s.ev || []).concat(ev);
+    } else if (steps.length) { // a move with no log text (board changes, private draws and discards): fold it into the previous step
+      const s = steps[steps.length - 1]; s.hand = { Alex: [...hand.Alex], Furf: [...hand.Furf] }; s.deckLeft = { ...deckLeft }; s.tasks = [...tasks]; s.nextTask = nextTask; s.gateway = gateway; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board, pending); s.pending = { ...pending }; s.frozen = { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }; s.discPile = { Alex: [...discPile.Alex], Furf: [...discPile.Furf] }; s.stasis = { ...stasisP }; s.marks.push(...marks); s.desc = s.desc.concat(items); s.ev = (s.ev || []).concat(ev);
     }
   }
   steps.descByMove = descByMove; steps.school = school; steps.tally = tally;
