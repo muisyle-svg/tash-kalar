@@ -1482,33 +1482,44 @@ async function pageAnalyze(n, t) {
   if (!$('#azCtl')) return;
   if (!steps || !steps.length) { $('#azCtl').innerHTML = '<p class="muted">This game has no replay data.</p>'; return; }
   // A turn in the address starts at the start of that turn (the last step before it).
-  if (t) { const k = steps.findIndex(x => x.turn === +t && x.p); if (k > 0) sessionStorage.setItem('rp-' + g.n, k - 1); history.replaceState(null, '', '#/analyze/' + g.n); }
+  // The timeline shown: every real step, plus a "start of turn" step after each turn's last step. That last step belongs to the
+  // turn that just ended (its log, its player's cards); the start step that follows has the same board, the next turn's log and
+  // the next player's cards. vmap[v] = { j: real step index, start: the turn it starts, or null }.
+  const realStarts = new Set(steps.map((x, k) => k > 0 && x.p && (steps[k - 1].turn !== x.turn || !steps[k - 1].p) ? k - 1 : -1).filter(k => k >= 0));
+  const vsteps = [], vmap = [];
+  steps.forEach((x, j) => {
+    vsteps.push(x); vmap.push({ j, start: null });
+    if (realStarts.has(j)) { const nx = steps[j + 1]; vsteps.push({ ...x, turn: nx.turn, p: nx.p, own: nx.own, marks: [], desc: [], ev: [], vstart: true }); vmap.push({ j, start: nx.turn }); }
+  });
+  vsteps.descByMove = steps.descByMove; vsteps.school = steps.school;
+  const starts = vmap.map((m, v) => m.start != null ? v : -1).filter(v => v >= 0);
+  // Where checks can start: a turn start, or a step between actions (not mid-effect, not the end of a turn).
+  const kindAt = v => { const m = vmap[v]; return m.start != null ? 'start' : realStarts.has(m.j) ? 'end' : !steps[m.j].p ? 'none' : ckCleanAt(steps, m.j) ? 'mid' : 'effect'; };
+  const prevOk = v => { let k = v; while (k > 0 && !['start', 'mid'].includes(kindAt(k))) k--; return k; };
   // The editors always show the step on screen: every step is loaded into the checker as soon as it is shown (no delay, nothing
-  // swapped out), also while the replay plays. Checks only make sense between actions, so mid-effect steps dim the checks.
-  let si = 0, ss = null, R = null, parts = null, tok = 0;
-  const turnAt = i => { const nx = steps[i + 1]; return nx && nx.p ? nx.turn : steps[i].turn; };
-  const prevClean = i => { let k = i; while (k > 0 && !ckCleanAt(steps, k)) k--; return k; };
+  // swapped out), also while the replay plays (locked then). Checks only make sense at a start or between actions; elsewhere they are dimmed.
+  let si = 0, R = null, parts = null, tok = 0, loadedAt = -1;
   const place = () => {
     if (!R || !parts || !$('#azBoard')) return;
-    const clean = ckCleanAt(steps, si), dim = (!clean && ckPristine()) || R.playing;
+    const kind = kindAt(si), ok = kind === 'start' || kind === 'mid', dim = (!ok && ckPristine()) || R.playing;
     $('#azCol').classList.toggle('azstale', dim);
-    // While the replay plays the editors stay on screen but can't be changed.
     for (const id of ['#azBoard', '#azHands']) $(id).classList.toggle('azlocked', !!R.playing);
-    $('#azNote').innerHTML = R.playing ? 'Playing: checks are paused.' : !clean ? `In the middle of an effect: checks pick up once it has finished, or <button class="ghost cklink" id="azBack">go back to before it</button>.` : '&nbsp;';
-    if ($('#azBack')) $('#azBack').onclick = () => rp.go(prevClean(si));
+    const m = vmap[si];
+    $('#azNote').innerHTML = R.playing ? 'Playing: checks are paused.'
+      : kind === 'effect' ? `In the middle of an effect: checks pick up once it has finished, or <button class="ghost cklink" id="azBack">go back to before it</button>.`
+      : kind === 'end' ? `End of turn ${steps[m.j].turn}: step forward for the start of turn ${steps[m.j + 1] ? steps[m.j + 1].turn : ''}.` : '&nbsp;';
+    if ($('#azBack')) $('#azBack').onclick = () => rp.go(prevOk(si));
     $('#azBoard').innerHTML = parts.boardPanel;
-    // At a turn start the step shown is the last one of the previous turn, so the opponent's panel would still say "to play".
     $('#azHands').innerHTML = parts.cardsPanel + R.playerHTML(CK.opp).replace('<span class="tag">to play</span>', '').replace('rpp turn', 'rpp');
   };
-  const load = async at => {
-    const my = ++tok;
+  const load = async v => {
+    const my = ++tok, m = vmap[v];
     if (ckWorker) { ckWorker.terminate(); ckWorker = null; } if (bmWorker) { bmWorker.terminate(); bmWorker = null; }
     Object.assign(opt, store.get('tk-az-opts', {}));
-    const next = Object.assign(ckDefault(), { limit: opt.limit || 2000000, bmLimit: opt.bmLimit, art: artOn() });
-    const prev = CK; CK = next;
-    const ok = await ckLoadGame(g.n, turnAt(at), at);
+    const prev = CK; CK = Object.assign(ckDefault(), { limit: opt.limit || 2000000, bmLimit: opt.bmLimit, art: artOn() });
+    const ok = steps[m.j].p || m.start != null ? await ckLoadGame(g.n, m.start != null ? m.start : steps[m.j].turn, m.j) : false;
     if (my !== tok || !$('#azCol')) return;
-    if (!ok) { CK = prev; return; }
+    if (!ok) { CK = prev; if (parts) place(); return; }
     CK.art = artOn();
     CK_EMBED = p => {
       parts = p; if (!$('#azCol')) return;
@@ -1518,17 +1529,16 @@ async function pageAnalyze(n, t) {
     };
     ckRender();
   };
-  // Turn starts: the step before each turn's first action (the board the player to move sees).
-  const starts = steps.map((x, k) => k > 0 && x.p && (steps[k - 1].turn !== x.turn || !steps[k - 1].p) ? k - 1 : -1).filter(k => k >= 0);
-  { const k0 = +(sessionStorage.getItem('rp-' + g.n) || 0); if (!starts.includes(k0)) { let b = starts[0] || 0; for (const k of starts) if (k <= k0) b = k; sessionStorage.setItem('rp-' + g.n, b); } }
-  let loadedAt = -1;
-  const rp = mountReplay($('#azCtl'), g, steps, { bare: true, starts, onStep: (s, i, r) => {
-    si = i; ss = s; R = r;
+  const key = 'rpa-' + g.n;
+  if (t) { const v = vmap.findIndex(m => m.start === +t); if (v >= 0) sessionStorage.setItem(key, v); history.replaceState(null, '', '#/analyze/' + g.n); }
+  { const k0 = +(sessionStorage.getItem(key) || 0); if (!(k0 < vsteps.length)) sessionStorage.setItem(key, starts[0] || 0); else if (!starts.includes(k0) && kindAt(k0) !== 'mid') { let b = starts[0] || 0; for (const k of starts) if (k <= k0) b = k; sessionStorage.setItem(key, b); } }
+  const rp = mountReplay($('#azCtl'), g, vsteps, { bare: true, starts, storeKey: key, onStep: (s, i, r) => {
+    si = i; R = r;
     $('#azLog').innerHTML = r.logHTML;
     const on = document.querySelector('#azLog .rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
     if (i !== loadedAt) { loadedAt = i; load(i); return; }
     if (CK && parts && CK.art !== artOn()) { CK.art = artOn(); ckRender(); return; } // the Artwork box was changed
-    place(); ckWire(); // pausing: same step, refresh the note and dimming
+    place(); ckWire(); // pausing: same step, refresh the note, dimming and lock
   } });
   // The whole game's text log, folded away under the turn log.
   (async () => { const log = g.table && await loadLog(g.table); const el = $('#azFullLog'); if (!el) return;
