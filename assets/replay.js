@@ -252,7 +252,7 @@ const RP_EVENTS = [['summon', 'Summons'], ['legend', 'Legends'], ['task', 'Tasks
 function pageReplay(n) { location.replace('#/game/' + n); }
 
 /* The replay viewer, drawn into `el` (the game page puts it above the log). */
-function mountReplay(el, g, steps) {
+function mountReplay(el, g, steps, opts = {}) {
   const turnStarts = steps.map((s, i) => i === 0 || s.turn !== steps[i - 1].turn ? i : -1).filter(i => i >= 0);
   let i = Math.min(steps.length - 1, +(sessionStorage.getItem('rp-' + g.n) || 0)), timer = null;
   const evOn = store.get('tk-rpev', {});
@@ -301,8 +301,9 @@ function mountReplay(el, g, steps) {
     $('#rpSide').innerHTML = `<div class="panel"><p class="small" style="margin:0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p>
       <h4 style="margin:8px 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.desc.map(it => `<li class="${x === s ? 'on' : ''}">${rpItemHTML(it)}</li>`).join('')).join('')}</ol></div>
       <div class="panel"><h4 style="margin:0 0 6px">Tasks on offer</h4><div class="rptasks" data-nocard>${s.tasks.map(t => taskBox(t)).join('')}</div>${s.nextTask ? `<div class="small muted" style="margin-top:6px">Next up: ${cardSpan(s.nextTask)}</div>` : ''}</div>
-      ${s.turn >= 1 ? `<p class="small"><a href="#/checker/${g.n}/${s.turn}">Open the start of this turn in the task checker</a></p>` : ''}`;
+      ${s.turn >= 1 && !opts.onStep ? `<p class="small"><a href="#/checker/${g.n}/${s.turn}">Open the start of this turn in the task checker</a></p>` : ''}`;
     const on = document.querySelector('.rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
+    if (opts.onStep) opts.onStep(s, i);
   };
   const go = k => { i = Math.max(0, Math.min(steps.length - 1, k)); draw(); };
   // Optional marker lanes under the slider: one row per chosen kind of event, coloured by player; click a marker to jump there.
@@ -325,4 +326,5 @@ function mountReplay(el, g, steps) {
     if (e.key === 'ArrowRight') { e.preventDefault(); e.shiftKey ? $('#rpT1').click() : go(i + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); e.shiftKey ? $('#rpT0').click() : go(i - 1); } else if (e.key === ' ') { e.preventDefault(); $('#rpPlay').click(); } };
   document.addEventListener('keydown', key);
   draw();
+  return { go: k => go(k) };
 }

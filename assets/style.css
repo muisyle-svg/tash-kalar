@@ -308,3 +308,7 @@ h3 .ckh{color:var(--ink)}
 .ckflslot.on .ckflb{background:#2f8a48}.ckflslot.on .ckslot .art{box-shadow:0 0 0 3px #3d9a55}
 .ckflslot:not(.on) .ckslot .art{filter:saturate(.5) brightness(.9)}
 .bmact{margin-top:12px;padding:8px 12px;border:1px solid var(--line);border-left:4px solid #8a6d3b;border-radius:8px;background:#fbf8f1}.bmact h4{margin:2px 0 4px}
+/* Game analysis test page: replay on top, the turn's checks and best move below (side by side on wide screens). */
+.azbar{align-items:center;gap:6px}
+.azhead{margin-top:18px}.azhead h2{margin-bottom:2px}
+@media (min-width:1100px){.azck .ckcol{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px;align-items:start}.azck .ckcol>*{margin-top:0}}

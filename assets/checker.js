@@ -24,8 +24,12 @@ function ckDiscOf(st, p, school) {
 }
 function ckDefault() { return { oppDeck: '', me: '', opp: '', endTrig: false, game: null, turn: null, loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], mot: 0, flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', killLeg: false, legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], next: '', myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
 let CK = null, ckWorker = null;
+// When set (the combined game analysis page), ckRender draws only the turn checks and the best move into this element.
+let CK_EMBED = null;
+const $o = q => document.querySelector(q) || {};
 
 async function pageChecker(arg, arg2, arg3) {
+  CK_EMBED = null;
   CK = Object.assign(ckDefault(), store.get(CK_KEY, {}));
   // #/checker/<game>/<turn>[/<card>]: with a card, the goal is set to summoning it and destroying an enemy legend with its effect.
   if (arg && arg2) { if (await ckLoadGame(+arg, +arg2) && arg3) { CK.summon = decodeURIComponent(arg3); CK.killLeg = true; ckSave(); } history.replaceState(null, '', '#/checker'); }
@@ -38,7 +42,7 @@ async function pageChecker(arg, arg2, arg3) {
   ckRender();
 }
 const ckStateHTML = () => CK.game == null ? '' : ckPristine() ? '<span class="tag ok" title="Unchanged from the game: Show how and the best move suggestion are available">unchanged</span>' : '<span class="tag" title="Edited: Show how and the best move suggestion are not available">edited</span> <button class="ghost cklink" id="ckReset" title="Reload this turn as it was in the game">reset</button>';
-const ckSave = () => { store.set(CK_KEY, CK); const el = document.getElementById('ckState'); if (el) el.innerHTML = ckStateHTML(); if (typeof bmSync === 'function') bmSync(); const sb = document.getElementById('ckScore'); if (sb) sb.outerHTML = ckScoreboard(); };
+const ckSave = () => { if (!CK_EMBED) store.set(CK_KEY, CK); else store.set('tk-az-opts', { limit: CK.limit, bmLimit: CK.bmLimit, art: CK.art }); const el = document.getElementById('ckState'); if (el) el.innerHTML = ckStateHTML(); if (typeof bmSync === 'function') bmSync(); const sb = document.getElementById('ckScore'); if (sb) sb.outerHTML = ckScoreboard(); };
 // Scoreboard: whose turn it is and the score right now (tasks + legendary pieces on the board − 2 for a pending being).
 function ckScoreboard() {
   let mL = 0, oL = 0; for (const v of Object.values(CK.board)) { if (v === 3) mL++; else if (v === -3) oL++; }
@@ -196,6 +200,22 @@ function ckRender() {
     : `<div class="ckoffer simple">${[0, 1, 2].map(i => `<label class="ckoff"><input type="checkbox" data-offtick="${i}" ${CK.offer[i] && CK.tasks.includes(CK.offer[i]) ? 'checked' : ''} ${CK.offer[i] ? '' : 'disabled'} aria-label="Check this task">${sel('ckOffer' + i, taskOpts, CK.offer[i])}</label>`).join('')}
         <label class="ckoff next"><span class="cksp"></span>${sel('ckNext', taskOpts, CK.next)}<span class="small muted">next up (not on offer yet)</span></label></div>`;
   const otherTasks = Object.entries(groups).map(([type, ts]) => [type, ts.filter(t => !CK.offer.includes(t.name))]).filter(([, ts]) => ts.length);
+  const colHTML = `      <div class="ckcol"><div class="panel">
+        <h3 style="margin-top:0">Check this turn</h3>
+        <div class="small muted" style="margin-bottom:4px">Tasks on offer: tick the ones to check</div>
+        ${offerHTML}
+        <details class="ckother" ${offTicked ? 'open' : ''}><summary class="small">Tasks not on offer${offTicked ? ` <span class="tag">${offTicked} ticked</span>` : ''}</summary>
+          <div class="cktasks ${CK.art ? 'art' : ''}">${otherTasks.map(([type, ts]) => `<div><div class="small muted">${esc(type)}</div>${ts.map(t => CK.art ? `<label class="cktaskart" title="${esc(t.name)}"><input type="checkbox" data-task="${esc(t.name)}" ${CK.tasks.includes(t.name) ? 'checked' : ''}>${artHTML(t.name)}<span class="sr">${esc(t.name)}</span></label>` : `<label><input type="checkbox" data-task="${esc(t.name)}" ${CK.tasks.includes(t.name) ? 'checked' : ''}>${esc(t.name)}</label>`).join('')}</div>`).join('')}</div></details>
+        <div class="small muted" style="margin:10px 0 4px">Other goals</div>
+        <div class="controls ckgoals"><label>Summon ${sel('ckSummon', summonOpts, CK.summon, '(no being)')}</label><label>on square <input id="ckSq" placeholder="any" style="width:60px" value="${CK.summonSq ? ckName(CK.summonSq) : ''}"></label><label title="Counts if the being destroys an enemy legendary piece, either by being summoned on top of it or with its effect. With no being chosen, any being counts (any legend if 'summon any legend' is ticked too)."><input type="checkbox" id="ckKillLeg" ${CK.killLeg ? 'checked' : ''}> and destroy an enemy legend with it</label></div>
+        <div class="ckchecks" style="margin:6px 0 0"><label><input type="checkbox" id="ckLegend" ${CK.legend ? 'checked' : ''}>Summon any legend</label><label><input type="checkbox" id="ckEnd" ${CK.endgame ? 'checked' : ''}>Trigger the end of the game</label><label><input type="checkbox" id="ckLead" ${CK.lead ? 'checked' : ''}>${CK.lastTurn ? 'Win the game (including tiebreakers)' : 'Take the lead'}</label><label><input type="checkbox" id="ckReach" ${CK.reach ? 'checked' : ''}>Reach <input type="number" id="ckReachPts" min="1" max="30" value="${CK.reachPts ?? 9}" style="width:3.5em"> points</label></div>
+        <div class="ckchecks ckmode" style="margin:10px 0 0"><label><input type="radio" name="ckMode" value="0" ${CK.together ? '' : 'checked'}>Each goal separately</label><label title="Only one task can be claimed per turn, so each ticked task is checked together with all the other goals."><input type="radio" name="ckMode" value="1" ${CK.together ? 'checked' : ''}>All in the same turn <span class="small muted">(one check per ticked task)</span></label></div>
+        <div class="controls" style="margin:10px 0 0"><button id="ckGo">Check</button><button class="ghost" id="ckStop" hidden>Stop</button>
+          <label class="small">Search ${sel('ckLimit', CK_LIMITS.map(([l, n]) => [n, `${l} (${n / 1e6}M positions)`]), CK.limit, null)}</label></div>
+        <div id="ckOut"></div>
+      </div>
+      ${bmPanelHTML()}</div>`;
+  if (CK_EMBED) { CK_EMBED.innerHTML = colHTML; ckWire(); return; }
   $('#app').innerHTML = `<h1>Task checker</h1>
   <p class="muted ckintro">Load a turn from a game or set up a position, then check whether a task, a summon or another goal can be done this turn. The checker tries every legal sequence and answers yes or no; for a turn loaded from a game and left unchanged it can also show how.</p>
   ${ckGameBar(games)}
@@ -233,21 +253,7 @@ function ckRender() {
           <p class="small muted" style="margin:0">Points on the board (legendary pieces, −2 for a pending being) come from the position.</p>
         </div>
       </div>
-      <div class="ckcol"><div class="panel">
-        <h3 style="margin-top:0">Check this turn</h3>
-        <div class="small muted" style="margin-bottom:4px">Tasks on offer: tick the ones to check</div>
-        ${offerHTML}
-        <details class="ckother" ${offTicked ? 'open' : ''}><summary class="small">Tasks not on offer${offTicked ? ` <span class="tag">${offTicked} ticked</span>` : ''}</summary>
-          <div class="cktasks ${CK.art ? 'art' : ''}">${otherTasks.map(([type, ts]) => `<div><div class="small muted">${esc(type)}</div>${ts.map(t => CK.art ? `<label class="cktaskart" title="${esc(t.name)}"><input type="checkbox" data-task="${esc(t.name)}" ${CK.tasks.includes(t.name) ? 'checked' : ''}>${artHTML(t.name)}<span class="sr">${esc(t.name)}</span></label>` : `<label><input type="checkbox" data-task="${esc(t.name)}" ${CK.tasks.includes(t.name) ? 'checked' : ''}>${esc(t.name)}</label>`).join('')}</div>`).join('')}</div></details>
-        <div class="small muted" style="margin:10px 0 4px">Other goals</div>
-        <div class="controls ckgoals"><label>Summon ${sel('ckSummon', summonOpts, CK.summon, '(no being)')}</label><label>on square <input id="ckSq" placeholder="any" style="width:60px" value="${CK.summonSq ? ckName(CK.summonSq) : ''}"></label><label title="Counts if the being destroys an enemy legendary piece, either by being summoned on top of it or with its effect. With no being chosen, any being counts (any legend if 'summon any legend' is ticked too)."><input type="checkbox" id="ckKillLeg" ${CK.killLeg ? 'checked' : ''}> and destroy an enemy legend with it</label></div>
-        <div class="ckchecks" style="margin:6px 0 0"><label><input type="checkbox" id="ckLegend" ${CK.legend ? 'checked' : ''}>Summon any legend</label><label><input type="checkbox" id="ckEnd" ${CK.endgame ? 'checked' : ''}>Trigger the end of the game</label><label><input type="checkbox" id="ckLead" ${CK.lead ? 'checked' : ''}>${CK.lastTurn ? 'Win the game (including tiebreakers)' : 'Take the lead'}</label><label><input type="checkbox" id="ckReach" ${CK.reach ? 'checked' : ''}>Reach <input type="number" id="ckReachPts" min="1" max="30" value="${CK.reachPts ?? 9}" style="width:3.5em"> points</label></div>
-        <div class="ckchecks ckmode" style="margin:10px 0 0"><label><input type="radio" name="ckMode" value="0" ${CK.together ? '' : 'checked'}>Each goal separately</label><label title="Only one task can be claimed per turn, so each ticked task is checked together with all the other goals."><input type="radio" name="ckMode" value="1" ${CK.together ? 'checked' : ''}>All in the same turn <span class="small muted">(one check per ticked task)</span></label></div>
-        <div class="controls" style="margin:10px 0 0"><button id="ckGo">Check</button><button class="ghost" id="ckStop" hidden>Stop</button>
-          <label class="small">Search ${sel('ckLimit', CK_LIMITS.map(([l, n]) => [n, `${l} (${n / 1e6}M positions)`]), CK.limit, null)}</label></div>
-        <div id="ckOut"></div>
-      </div>
-      ${bmPanelHTML()}</div>
+${colHTML}
       <details class="panel small"><summary><b>What the checker assumes</b></summary>
         <ul>
           <li>Only this turn counts: Time Elemental's extra turn and cards drawn at the end of the turn are not used.</li>
@@ -270,54 +276,54 @@ function ckWire() {
   const games = S.games.filter(g => g.exact && g.table).sort((a, b) => b.n - a.n);
   const rerender = () => { ckSave(); ckRender(); };
   for (const b of document.querySelectorAll('[data-brush]')) b.onclick = () => { const v = b.dataset.brush; CK.brush = v === 'gw' ? 'gw' : +v; rerender(); };
-  $('#ckBoard').onclick = e => {
+  $o('#ckBoard').onclick = e => {
     const g = e.target.closest('[data-k]'); if (!g) return; const k = g.dataset.k, cur = CK.board[k] || 0;
     if (CK.brush === 'gw') { if (cur > 0 && cur < 3) CK.gateway = CK.gateway === k ? null : k; else toast('The Gateway must be one of your common or heroic pieces.'); }
     else { const v = cur === CK.brush ? 0 : CK.brush; if (v) CK.board[k] = v; else delete CK.board[k]; if (CK.gateway === k && !(v > 0 && v < 3)) CK.gateway = null; }
     CK.from = null; rerender();
   };
-  $('#ckClear').onclick = () => { CK.board = {}; CK.gateway = null; CK.from = null; rerender(); };
-  $('#ckSchool').onchange = e => { CK.school = e.target.value; CK.hand = ['', '', '']; CK.pending = ''; CK.frozen = ''; CK.discard = []; rerender(); };
+  $o('#ckClear').onclick = () => { CK.board = {}; CK.gateway = null; CK.from = null; rerender(); };
+  $o('#ckSchool').onchange = e => { CK.school = e.target.value; CK.hand = ['', '', '']; CK.pending = ''; CK.frozen = ''; CK.discard = []; rerender(); };
   for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => { CK.art = b.dataset.view === '1'; rerender(); };
   for (const b of document.querySelectorAll('[data-slot]')) b.onclick = () => ckPick(b.dataset.slot, +b.dataset.i);
-  if ($('#ckMySkin')) $('#ckMySkin').onchange = e => { CK.mySkin = e.target.value; rerender(); };
-  if ($('#ckOppSkin')) $('#ckOppSkin').onchange = e => { CK.oppSkin = e.target.value; rerender(); };
+  if ($('#ckMySkin')) $o('#ckMySkin').onchange = e => { CK.mySkin = e.target.value; rerender(); };
+  if ($('#ckOppSkin')) $o('#ckOppSkin').onchange = e => { CK.oppSkin = e.target.value; rerender(); };
   [0, 1, 2].forEach(i => { if ($('#ckHand' + i)) $('#ckHand' + i).onchange = e => { CK.hand[i] = e.target.value; rerender(); }; });
   [0, 1].forEach(i => { if ($('#ckLeg' + i)) $('#ckLeg' + i).onchange = e => { CK.legends[i] = e.target.value; rerender(); }; });
-  if ($('#ckPend')) $('#ckPend').onchange = e => { CK.pending = e.target.value; rerender(); };
-  if ($('#ckFrozen')) $('#ckFrozen').onchange = e => { CK.frozen = e.target.value; ckSave(); };
+  if ($('#ckPend')) $o('#ckPend').onchange = e => { CK.pending = e.target.value; rerender(); };
+  if ($('#ckFrozen')) $o('#ckFrozen').onchange = e => { CK.frozen = e.target.value; ckSave(); };
   for (const cb of document.querySelectorAll('[data-disc]')) cb.onchange = () => { CK.discard = [...document.querySelectorAll('[data-disc]:checked')].map(x => x.dataset.disc); ckSave(); };
-  if ($('#ckFlare')) $('#ckFlare').onchange = e => { CK.flare = e.target.value === '' ? -1 : +e.target.value; ckSave(); $('#ckFlareLine').innerHTML = ckFlareLine(); };
-  $('#ckAct').onchange = e => { CK.actions = Math.max(0, Math.min(9, +e.target.value || 0)); ckSave(); };
-  $('#ckFirst').onchange = e => { CK.first = e.target.checked; if (CK.first) { CK.actions = 1; $('#ckAct').value = 1; } ckSave(); };
+  if ($('#ckFlare')) $o('#ckFlare').onchange = e => { CK.flare = e.target.value === '' ? -1 : +e.target.value; ckSave(); $('#ckFlareLine').innerHTML = ckFlareLine(); };
+  $o('#ckAct').onchange = e => { CK.actions = Math.max(0, Math.min(9, +e.target.value || 0)); ckSave(); };
+  $o('#ckFirst').onchange = e => { CK.first = e.target.checked; if (CK.first) { CK.actions = 1; $('#ckAct').value = 1; } ckSave(); };
   const tick = (name, on) => { CK.tasks = CK.tasks.filter(t => t !== name); if (on) CK.tasks.push(name); ckSave(); };
   for (const cb of document.querySelectorAll('[data-task]')) cb.onchange = () => { tick(cb.dataset.task, cb.checked); const n = CK.tasks.filter(t => !CK.offer.includes(t)).length, s = document.querySelector('.ckother summary'); if (s) s.innerHTML = `Tasks not on offer${n ? ` <span class="tag">${n} ticked</span>` : ''}`; };
   for (const cb of document.querySelectorAll('[data-offtick]')) cb.onchange = () => { const n = CK.offer[+cb.dataset.offtick]; if (n) tick(n, cb.checked); };
-  if ($('#ckNext')) $('#ckNext').onchange = e => { CK.next = e.target.value; ckSave(); };
-  $('#ckSummon').onchange = e => { CK.summon = e.target.value; ckSave(); };
-  $('#ckKillLeg').onchange = e => { CK.killLeg = e.target.checked; ckSave(); };
-  $('#ckLegend').onchange = e => { CK.legend = e.target.checked; ckSave(); };
-  $('#ckEnd').onchange = e => { CK.endgame = e.target.checked; ckSave(); };
-  $('#ckLead').onchange = e => { CK.lead = e.target.checked; ckSave(); };
-  $('#ckReach').onchange = e => { CK.reach = e.target.checked; ckSave(); };
-  $('#ckReachPts').oninput = e => { CK.reachPts = Math.max(1, +e.target.value || 1); if (!CK.reach) { CK.reach = true; $('#ckReach').checked = true; } ckSave(); };
+  if ($('#ckNext')) $o('#ckNext').onchange = e => { CK.next = e.target.value; ckSave(); };
+  $o('#ckSummon').onchange = e => { CK.summon = e.target.value; ckSave(); };
+  $o('#ckKillLeg').onchange = e => { CK.killLeg = e.target.checked; ckSave(); };
+  $o('#ckLegend').onchange = e => { CK.legend = e.target.checked; ckSave(); };
+  $o('#ckEnd').onchange = e => { CK.endgame = e.target.checked; ckSave(); };
+  $o('#ckLead').onchange = e => { CK.lead = e.target.checked; ckSave(); };
+  $o('#ckReach').onchange = e => { CK.reach = e.target.checked; ckSave(); };
+  $o('#ckReachPts').oninput = e => { CK.reachPts = Math.max(1, +e.target.value || 1); if (!CK.reach) { CK.reach = true; $('#ckReach').checked = true; } ckSave(); };
   for (const r of document.querySelectorAll('[name=ckMode]')) r.onchange = () => { CK.together = $('[name=ckMode]:checked').value === '1'; ckSave(); };
-  $('#ckMyPts').onchange = e => { CK.myPoints = Math.max(0, +e.target.value || 0); ckSave(); };
-  $('#ckOppPts').onchange = e => { CK.oppPoints = Math.max(0, +e.target.value || 0); ckSave(); };
-  $('#ckOppPend').onchange = e => { CK.oppPending = e.target.checked; ckSave(); };
-  $('#ckLast').onchange = e => { CK.lastTurn = e.target.checked; rerender(); };
-  $('#ckOppDeck').onchange = e => { CK.oppDeck = e.target.value === '' ? '' : Math.max(0, +e.target.value || 0); ckSave(); };
-  $('#ckDeck').onchange = e => { CK.deck = e.target.value === '' ? '' : Math.max(0, +e.target.value || 0); ckSave(); };
+  $o('#ckMyPts').onchange = e => { CK.myPoints = Math.max(0, +e.target.value || 0); ckSave(); };
+  $o('#ckOppPts').onchange = e => { CK.oppPoints = Math.max(0, +e.target.value || 0); ckSave(); };
+  $o('#ckOppPend').onchange = e => { CK.oppPending = e.target.checked; ckSave(); };
+  $o('#ckLast').onchange = e => { CK.lastTurn = e.target.checked; rerender(); };
+  $o('#ckOppDeck').onchange = e => { CK.oppDeck = e.target.value === '' ? '' : Math.max(0, +e.target.value || 0); ckSave(); };
+  $o('#ckDeck').onchange = e => { CK.deck = e.target.value === '' ? '' : Math.max(0, +e.target.value || 0); ckSave(); };
   [0, 1, 2].forEach(i => { if ($('#ckOffer' + i)) $('#ckOffer' + i).onchange = e => { ckSetOffer(i, e.target.value); rerender(); }; });
   // "reset" next to the edited tag reloads the turn as it was in the game.
   const st = $('#ckState'); if (st) st.onclick = e => { if (e.target.closest('#ckReset') && CK.game != null && CK.turn != null) ckGoto(CK.game, CK.turn); };
-  $('#ckSq').onchange = e => { const v = e.target.value.trim(); const k = v ? ckKeyOf(v) : ''; if (v && !k) { toast('Write a square like E5 (column A–I, row 1–9).'); e.target.value = ''; } CK.summonSq = k || ''; rerender(); };
-  $('#ckLimit').onchange = e => { CK.limit = +e.target.value; ckSave(); };
-  ckWireGameBar(games);
-  $('#ckGo').onclick = ckRun;
-  if ($('#bmGo')) $('#bmGo').onclick = bmRun;
-  if ($('#bmLimit')) $('#bmLimit').onchange = e => { CK.bmLimit = +e.target.value; store.set(CK_KEY, CK); };
-  $('#ckStop').onclick = () => { if (ckWorker) ckWorker.terminate(); ckWorker = null; $('#ckGo').disabled = false; $('#ckStop').hidden = true; const r = document.querySelector('#ckOut .run'); if (r) r.innerHTML = '<span class="muted">stopped</span>'; };
+  $o('#ckSq').onchange = e => { const v = e.target.value.trim(); const k = v ? ckKeyOf(v) : ''; if (v && !k) { toast('Write a square like E5 (column A–I, row 1–9).'); e.target.value = ''; } CK.summonSq = k || ''; rerender(); };
+  $o('#ckLimit').onchange = e => { CK.limit = +e.target.value; ckSave(); };
+  if ($('#ckGame')) ckWireGameBar(games);
+  $o('#ckGo').onclick = ckRun;
+  if ($('#bmGo')) $o('#bmGo').onclick = bmRun;
+  if ($('#bmLimit')) $o('#bmLimit').onchange = e => { CK.bmLimit = +e.target.value; ckSave(); };
+  $o('#ckStop').onclick = () => { if (ckWorker) ckWorker.terminate(); ckWorker = null; $('#ckGo').disabled = false; $('#ckStop').hidden = true; const r = document.querySelector('#ckOut .run'); if (r) r.innerHTML = '<span class="muted">stopped</span>'; };
 }
 
 /* Copy the position at the start of turn `t` of game `n` (from the replay data), seen from the player to move. */
@@ -392,7 +398,7 @@ async function ckLoadGame(n, t) {
     actions: firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2, first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), next: st.nextTask || '', myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), me: p, opp: o, endTrig: trig.length > 0,
     endTrigTurn: trigStep ? trigStep.turn : null, endTrigBy: trigBy, deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', killLeg: false, from: `game ${n}, turn ${t} (${p} to play)`,
     mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '' });
-  CK.game = n; CK.turn = t; store.set('tk-ck-game', n); store.set('tk-ck-turn', t);
+  CK.game = n; CK.turn = t; if (!CK_EMBED) { store.set('tk-ck-game', n); store.set('tk-ck-turn', t); }
   CK.loadedSig = ckSig(); ckSave(); return true;
 }
 

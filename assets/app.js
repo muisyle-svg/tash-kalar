@@ -1452,6 +1452,52 @@ async function pageGame(n) {
 }
 
 
+/* Game analysis (test page, #/analyze/<game>[/<turn>]): the replay with the task checker and best move suggestion for the turn
+   on screen underneath. The Game page and the Checker stay as they are until this is either kept or dropped. */
+let azTimer = null;
+async function pageAnalyze(n, t) {
+  const games = S.games.filter(g => g.exact && g.table).sort((a, b) => b.n - a.n);
+  const g = games.find(x => x.n === +n) || games[0];
+  if (!g) { $('#app').innerHTML = '<p>No games with full data.</p>'; return; }
+  CK_EMBED = null;
+  const opt = store.get('tk-az-opts', {});
+  $('#app').innerHTML = `<h1>Game analysis <span class="tag">test</span></h1>
+    <p class="muted small">Trial page: the replay with the task checker and best move suggestion for the turn on screen. The <a href="#/game/${g.n}">Game page</a> and the <a href="#/checker">Task checker</a> are unchanged.</p>
+    <div class="controls azbar"><button class="ghost" id="azPrev" title="Older game" aria-label="Older game">‹</button><select id="azGame" aria-label="Game">${games.map(x => `<option value="${x.n}" ${x.n === g.n ? 'selected' : ''}>Game ${x.n}${x.date ? ' · ' + esc(x.date) : ''}${x.winner ? ' · ' + esc(x.winner) + ' won' : ''}</option>`).join('')}</select><button class="ghost" id="azNext" title="Newer game" aria-label="Newer game">›</button>
+      <a class="small" href="#/game/${g.n}">game page and log</a></div>
+    <div id="azRp"><p class="muted">Loading…</p></div>`;
+  const pick = d => { const i = games.indexOf(g) + d; if (games[i]) location.hash = '#/analyze/' + games[i].n; };
+  $('#azGame').onchange = e => { location.hash = '#/analyze/' + e.target.value; };
+  $('#azPrev').onclick = () => pick(1); $('#azNext').onclick = () => pick(-1);
+  const steps = await ckSteps(g);
+  if (!$('#azRp')) return;
+  if (!steps || !steps.length) { $('#azRp').innerHTML = '<p class="muted">This game has no replay data.</p>'; return; }
+  // A turn in the address starts the replay at the start of that turn (the last step before it).
+  if (t) { const k = steps.findIndex(x => x.turn === +t && x.p); if (k > 0) sessionStorage.setItem('rp-' + g.n, k - 1); history.replaceState(null, '', '#/analyze/' + g.n); }
+  $('#azRp').innerHTML = '<div id="rpWrap"></div><div id="azCkHead" class="azhead"></div><div id="azCk" class="azck"></div>';
+  let cur = null;
+  // The turn a step belongs to: at a turn's last step the board is the start of the next turn, so that one is analysed.
+  const turnAt = i => { const nx = steps[i + 1]; return nx && nx.p ? nx.turn : steps[i].turn; };
+  const load = async turn => {
+    if (ckWorker) { ckWorker.terminate(); ckWorker = null; } if (bmWorker) { bmWorker.terminate(); bmWorker = null; }
+    CK = Object.assign(ckDefault(), { limit: opt.limit || 2000000, bmLimit: opt.bmLimit });
+    CK_EMBED = $('#azCk'); if (!CK_EMBED) return;
+    const k = steps.findIndex(x => x.turn === turn && x.p);
+    const head = $('#azCkHead');
+    if (k < 1 || !(await ckLoadGame(g.n, turn))) { head.innerHTML = ''; CK_EMBED.innerHTML = '<p class="muted small">Nothing to check at this step.</p>'; return; }
+    if (cur !== turn || !$('#azCk')) return;
+    CK.art = artOn();
+    head.innerHTML = `<h2>Turn ${turn}: <span class="p-${CK.me}">${esc(CK.me)}</span> to play</h2><p class="small muted">The checks and the best move are for the start of this turn${''}. <button class="ghost cklink" id="azJump">Show the start of turn ${turn} in the replay</button></p>`;
+    $('#azJump').onclick = () => rp.go(k - 1);
+    ckRender();
+  };
+  const rp = mountReplay($('#rpWrap'), g, steps, { onStep: (s, i) => {
+    const turn = turnAt(i); if (turn === cur) return; cur = turn;
+    clearTimeout(azTimer); azTimer = setTimeout(() => load(turn), 250);
+  } });
+}
+
+
 function patternHTML(rows, px = 18) {
   if (!rows || !rows.length) return '';
   const w = Math.max(...rows.map(r => r.length));
@@ -1733,7 +1779,7 @@ function route() {
   const more = document.getElementById('more'); if (more) { more.open = false; more.classList.toggle('on', ['add', 'import', 'settings'].includes(page)); }
   window.scrollTo(0, 0);
   if (['add', 'import', 'settings'].includes(page) && !adminUnlocked()) return pageLocked();
-  ({ stats: pageStats, analysis: pageAnalysis, games: pageGames, game: () => pageGame(arg), replay: () => pageReplay(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, checker: () => pageChecker(arg, arg2, arg3), add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
+  ({ stats: pageStats, analysis: pageAnalysis, games: pageGames, game: () => pageGame(arg), replay: () => pageReplay(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, checker: () => pageChecker(arg, arg2, arg3), analyze: () => pageAnalyze(arg, arg2), add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
 }
 /* ---------- hover cards: any card, legend or task name on the page shows the card ---------- */
 let cardIndex = null, cardRe = null;
