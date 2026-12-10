@@ -328,7 +328,7 @@ function mountReplay(el, g, steps, opts = {}) {
   else $('#rpT0').onclick = () => { const t0 = steps.findIndex(x => x.turn === steps[i].turn); go(i > t0 ? t0 : steps.findIndex(x => x.turn === steps[i].turn - 1)); };
   if (!opts.starts) $('#rpT1').onclick = () => { const k = steps.findIndex(x => x.turn === steps[i].turn + 1); go(k >= 0 ? k : steps.length - 1); };
   const stop = () => { const was = !!timer; clearInterval(timer); timer = null; const b = $('#rpPlay'); if (b) b.textContent = '▶'; if (was && opts.bare && el.isConnected) draw(); };
-  $('#rpPlay').onclick = () => { if (timer) return stop(); $('#rpPlay').textContent = '⏸'; timer = setInterval(() => { if (!el.isConnected || !$('#rpR') || i >= steps.length - 1) return stop(); go(i + 1); }, 700); };
+  $('#rpPlay').onclick = () => { if (timer) return stop(); $('#rpPlay').textContent = '⏸'; timer = setInterval(() => { if (!el.isConnected || !$('#rpR') || i >= steps.length - 1) return stop(); go(i + 1); }, 700); if (opts.bare) draw(); };
   const key = e => { if (!el.isConnected || !$('#rpR')) { document.removeEventListener('keydown', key); return; } if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.id !== 'rpR') return;
     if (e.key === 'ArrowRight') { e.preventDefault(); e.shiftKey ? $('#rpT1').click() : go(i + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); e.shiftKey ? $('#rpT0').click() : go(i - 1); } else if (e.key === ' ') { e.preventDefault(); $('#rpPlay').click(); } };
   document.addEventListener('keydown', key);

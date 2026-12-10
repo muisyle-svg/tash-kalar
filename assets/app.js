@@ -1492,6 +1492,8 @@ async function pageAnalyze(n, t) {
     if (!R || !parts || !$('#azBoard')) return;
     const clean = ckCleanAt(steps, si), dim = (!clean && ckPristine()) || R.playing;
     $('#azCol').classList.toggle('azstale', dim);
+    // While the replay plays the editors stay on screen but can't be changed.
+    for (const id of ['#azBoard', '#azHands']) $(id).classList.toggle('azlocked', !!R.playing);
     $('#azNote').innerHTML = R.playing ? 'Playing: checks are paused.' : !clean ? `In the middle of an effect: checks pick up once it has finished, or <button class="ghost cklink" id="azBack">go back to before it</button>.` : '&nbsp;';
     if ($('#azBack')) $('#azBack').onclick = () => rp.go(prevClean(si));
     $('#azBoard').innerHTML = parts.boardPanel;

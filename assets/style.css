@@ -314,3 +314,5 @@ h3 .ckh{color:var(--ink)}
 .azhands>.panel{margin-bottom:12px}
 .azstale{opacity:.45;pointer-events:none;transition:opacity .2s}
 .aznote{min-height:1.4em;margin:0 0 6px}#azFull{margin-top:12px}#azFull .log{max-height:520px;overflow:auto}
+.azlocked .ckboard,.azlocked .ckbrushes,.azlocked .ckmine,.azlocked button,.azlocked input,.azlocked select{pointer-events:none}.azlocked .ckboard,.azlocked .ckmine .ckform{opacity:.85}
+.ckbtns{display:flex;gap:6px;flex:none}

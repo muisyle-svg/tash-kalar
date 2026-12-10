@@ -218,7 +218,7 @@ function ckRender() {
   const boardPanel = `<div class="panel">
         ${ckBrushesHTML()}
         <div id="ckBoard">${CK.art ? ckBoardArtSVG() : ckBoardSVG()}</div>
-        <div class="ckbinfo small muted"><span>Click a square to put the chosen piece there (again to clear it). ${CK.art ? `${esc(ckMeName())}${CK.me ? "'s" : 'r'} pieces are ${ckMySkin()}, ${esc(CK.opp ? CK.opp + "'s" : "the opponent's")} ${ckOppSkin()}.` : ''} Pieces on the board: <b class="${ckMeCls()}">${esc(ckMeName())}</b> ${c.mn} (${c.mu} upgraded), <b class="${ckOppCls()}">${esc(ckOppName())}</b> ${c.on} (${c.ou} upgraded).</span><button class="ghost" id="ckClear">Clear board</button></div>
+        <div class="ckbinfo small muted"><span>Click a square to put the chosen piece there (again to clear it). ${CK.art ? `${esc(ckMeName())}${CK.me ? "'s" : 'r'} pieces are ${ckMySkin()}, ${esc(CK.opp ? CK.opp + "'s" : "the opponent's")} ${ckOppSkin()}.` : ''} Pieces on the board: <b class="${ckMeCls()}">${esc(ckMeName())}</b> ${c.mn} (${c.mu} upgraded), <b class="${ckOppCls()}">${esc(ckOppName())}</b> ${c.on} (${c.ou} upgraded).</span><span class="ckbtns">${CK.game != null ? '<button class="ghost" id="ckResetBd" title="Put the position back as it was in the game at this point">Reset</button>' : ''}<button class="ghost" id="ckClear">Clear board</button></span></div>
       </div>`;
   const cardsPanel = `<div class="panel ckmine ${ckMeCls()}">
         <h3 style="margin-top:0">${CK.me ? `${ckMeHTML(false)}<span class="ckh">'s cards</span> <span class="ckyou ${ckMeCls()}">you</span>` : 'Your cards'}</h3>
@@ -318,7 +318,10 @@ function ckWire() {
   $o('#ckDeck').onchange = e => { CK.deck = e.target.value === '' ? '' : Math.max(0, +e.target.value || 0); ckSave(); };
   [0, 1, 2].forEach(i => { if ($('#ckOffer' + i)) $('#ckOffer' + i).onchange = e => { ckSetOffer(i, e.target.value); rerender(); }; });
   // "reset" next to the edited tag reloads the turn as it was in the game.
-  const st = $('#ckState'); if (st) st.onclick = e => { if (e.target.closest('#ckReset') && CK.game != null && CK.turn != null) ckGoto(CK.game, CK.turn); };
+  // Reset: reload the loaded position (the turn start, or the step it was loaded from) as it was in the game.
+  const resetPos = () => { if (CK.game != null && CK.turn != null) { const keep = { art: CK.art, limit: CK.limit, bmLimit: CK.bmLimit }; ckGoto(CK.game, CK.turn, CK.at ?? null).then(() => { if (CK.art !== keep.art) { Object.assign(CK, keep); ckRender(); } }); } };
+  const st = $('#ckState'); if (st) st.onclick = e => { if (e.target.closest('#ckReset')) resetPos(); };
+  $o('#ckResetBd').onclick = resetPos;
   $o('#ckSq').onchange = e => { const v = e.target.value.trim(); const k = v ? ckKeyOf(v) : ''; if (v && !k) { toast('Write a square like E5 (column A–I, row 1–9).'); e.target.value = ''; } CK.summonSq = k || ''; rerender(); };
   $o('#ckLimit').onchange = e => { CK.limit = +e.target.value; ckSave(); };
   if ($('#ckGame')) ckWireGameBar(games);
@@ -353,7 +356,7 @@ function ckGameBar(games) {
     <div class="ckview" role="group" aria-label="View"><button class="ghost ${CK.art ? '' : 'on'}" data-view="0">Simple</button><button class="ghost ${CK.art ? 'on' : ''}" data-view="1">Artwork</button></div>
   </div>`;
 }
-async function ckGoto(n, t) { if (await ckLoadGame(n, t)) { ckRender(); return true; } return false; }
+async function ckGoto(n, t, at = null) { if (await ckLoadGame(n, t, at)) { ckRender(); return true; } return false; }
 function ckWireGameBar(games) {
   const n = +$('#ckGame').value, g = games.find(x => x.n === n);
   // Fetch the turn list for the selected game if it is not cached yet.
@@ -429,7 +432,7 @@ async function ckLoadGame(n, t, at = null) {
     ...(() => { const base = firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2; if (!mid) return { actions: base, done: null, midStep: 0 }; const dn = ckDoneSoFar(steps, i, at, p, o); return { actions: Math.max(0, base - dn.used), done: { d: dn.d, sm: dn.sm, du: dn.du }, midStep: dn.n }; })(), first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), next: st.nextTask || '', myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), me: p, opp: o, endTrig: trig.length > 0,
     endTrigTurn: trigStep ? trigStep.turn : null, endTrigBy: trigBy, deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', killLeg: false, from: `game ${n}, turn ${t}${mid ? ' (mid-turn)' : ''} (${p} to play)`,
     mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '' });
-  CK.game = n; CK.turn = t; if (!CK_EMBED) { store.set('tk-ck-game', n); store.set('tk-ck-turn', t); }
+  CK.game = n; CK.turn = t; CK.at = mid ? at : null; if (!CK_EMBED) { store.set('tk-ck-game', n); store.set('tk-ck-turn', t); }
   CK.loadedSig = ckSig(); ckSave(); return true;
 }
 
