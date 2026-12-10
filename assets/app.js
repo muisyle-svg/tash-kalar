@@ -1498,7 +1498,7 @@ async function pageAnalyze(n, t) {
   vsteps.descByMove = steps.descByMove; vsteps.school = steps.school;
   const starts = vmap.map((m, v) => m.start != null ? v : -1).filter(v => v >= 0);
   // Where checks can start: a turn start, or a step between actions (not mid-effect, not the end of a turn).
-  const kindAt = v => { const m = vmap[v]; return m.start != null ? 'start' : realStarts.has(m.j) ? 'end' : !steps[m.j].p ? 'none' : ckCleanAt(steps, m.j) ? 'mid' : 'effect'; };
+  const kindAt = v => { const m = vmap[v]; return m.start != null ? 'start' : !steps[m.j].p ? 'none' : realStarts.has(m.j) ? 'end' : ckCleanAt(steps, m.j) ? 'mid' : 'effect'; };
   const prevOk = v => { let k = v; while (k > 0 && !['start', 'mid'].includes(kindAt(k))) k--; return k; };
   // The editors always show the step on screen: every step is loaded into the checker as soon as it is shown (no delay, nothing
   // swapped out), also while the replay plays (locked then). Checks only make sense at a start or between actions; elsewhere they are dimmed.
@@ -1511,7 +1511,7 @@ async function pageAnalyze(n, t) {
     const m = vmap[si];
     $('#azNote').innerHTML = R.playing ? 'Playing: checks are paused.'
       : kind === 'effect' ? `In the middle of an effect: checks pick up once it has finished, or <button class="ghost cklink" id="azBack">go back to before it</button>.`
-      : kind === 'end' ? `End of turn ${steps[m.j].turn}: step forward for the start of turn ${steps[m.j + 1] ? steps[m.j + 1].turn : ''}.` : '&nbsp;';
+      : kind === 'end' ? `End of turn ${steps[m.j].turn}: step forward for the start of turn ${steps[m.j + 1] ? steps[m.j + 1].turn : ''}.` : kind === 'none' ? 'Before the first turn: the checker shows the start of turn 1.' : '&nbsp;';
     if ($('#azBack')) $('#azBack').onclick = () => rp.go(prevOk(si));
     $('#azTurn').innerHTML = ckTurnLineHTML();
     $('#azBoard').innerHTML = parts.boardPanel;
@@ -1522,7 +1522,8 @@ async function pageAnalyze(n, t) {
     if (ckWorker) { ckWorker.terminate(); ckWorker = null; } if (bmWorker) { bmWorker.terminate(); bmWorker = null; }
     Object.assign(opt, store.get('tk-az-opts', {}));
     const prev = CK; CK = Object.assign(ckDefault(), { limit: opt.limit || 2000000, bmLimit: opt.bmLimit, art: artOn() });
-    const ok = steps[m.j].p || m.start != null ? await ckLoadGame(g.n, m.start != null ? m.start : steps[m.j].turn, m.j) : false;
+    // Steps before the first turn (game set-up) load the start of the first turn.
+    const ok = await ckLoadGame(g.n, m.start != null ? m.start : steps[m.j].p ? steps[m.j].turn : vmap[starts[0]].start, m.j);
     if (my !== tok || !$('#azCol')) return;
     if (!ok) { CK = prev; if (parts) place(); return; }
     CK.art = artOn();

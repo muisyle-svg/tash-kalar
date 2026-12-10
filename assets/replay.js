@@ -265,7 +265,7 @@ function mountReplay(el, g, steps, opts = {}) {
     <p class="small muted">Rebuilt from BGA's full data for this game, without undone tries. With artwork on, pieces show each player's deck colour (see the piece next to each name); with simple icons, blue = Alex, orange = Furf, a white ring marks a heroic piece and gold with an L a legend. Outlined squares changed in this action (red = something was destroyed); the purple dashed square is the Nethervoid Gateway. Squares are named by column letter and row number, as in the log. Hover a summoned piece or any card name to see the card. Keys: ← → step, Shift+← → turn, space play.</p>`}`;
   const draw = () => {
     const s = steps[i]; sessionStorage.setItem(opts.storeKey || 'rp-' + g.n, i);
-    $('#rpR').value = i; $('#rpPos').textContent = s.vstart ? `Start of turn ${s.turn} · step ${i + 1} of ${steps.length}` : `Turn ${s.turn} · action ${i + 1} of ${steps.length}`;
+    $('#rpR').value = i; $('#rpPos').textContent = s.vstart ? `Start of turn ${s.turn} · step ${i + 1} of ${steps.length}` : !s.p && !s.turn ? `Game set-up · step ${i + 1} of ${steps.length}` : `Turn ${s.turn} · action ${i + 1} of ${steps.length}`;
     if (!opts.bare) $('#rpBoard').innerHTML = replayBoardSVG(s, 468, decks);
     const tl = steps.filter(x => x.turn === s.turn);
     const cnt = rpCount(s.board), flareTag = (c, p) => { const e = rpFlare(c, p, cnt); if (!e) return `<span class="tag">${esc(c)}</span>`; const on = [e.upper && 'upper', e.lower && 'lower'].filter(Boolean); return `<span class="tag ${on.length ? 'leg' : ''}" title="Upper (${esc(e.f.heroic_effect)}) needs the opponent ${e.f.heroic}+ upgraded pieces ahead; lower (${esc(e.f.total_effect)}) needs them ${e.f.total}+ pieces ahead.">${esc(c)}${on.length ? ' · ' + on.join(' + ') + ' ready' : ''}</span>`; };
@@ -322,7 +322,7 @@ function mountReplay(el, g, steps, opts = {}) {
   $('#rpArt').onchange = e => { store.set('tk-art', e.target.checked ? 'art' : 'icons'); draw(); };
   $('#rpR').oninput = e => go(+e.target.value);
   // opts.starts (game analysis page): turn buttons and the slider land on turn starts, where the position can be edited.
-  const snap = v => { let b = 0; for (const k of opts.starts) if (k <= v) b = k; return b; };
+  const snap = v => { let b = opts.starts[0] || 0; for (const k of opts.starts) if (k <= v) b = k; return b; };
   if (opts.starts) $('#rpR').onchange = e => go(snap(+e.target.value));
   $('#rpS0').onclick = () => go(i - 1); $('#rpS1').onclick = () => go(i + 1);
   if (opts.starts) { $('#rpT0').onclick = () => go(snap(i - 1)); $('#rpT1').onclick = () => { const k = opts.starts.find(k => k > i); go(k == null ? steps.length - 1 : k); }; }
