@@ -690,6 +690,8 @@ const SV = (() => {
     const s = { b, act: pos.actions ?? 2, hand: (pos.hand || []).filter(c => CARD[c]).sort(), pend: pos.pending && CARD[pos.pending] ? pos.pending : null, frozen: pos.frozen && CARD[pos.frozen] ? pos.frozen : null,
       flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null };
     for (const c of pos.discard || []) s.disc = addDisc(s.disc, c);
+    // Mid-turn start: what was already done this turn (enemy pieces destroyed, beings summoned, discard action used).
+    if (pos.done) { if (pos.done.d) s.d = pos.done.d.slice(0, 3); if (pos.done.sm) s.sm = pos.done.sm.slice(0, 5); if (pos.done.du) s.du = 1; }
     if (pos.gateway) { const [x, y] = pos.gateway.split(',').map(Number); const i = at(x, y); if (i >= 0 && b[i] > 0 && b[i] < 3) s.gw = i; }
     const c = { m: [0, 0], o: [0, 0] }; for (const i of SQS) { const v = b[i]; if (v) (v > 0 ? c.m : c.o)[R(v) === 3 ? 1 : 0]++; }
     const sp = pos.supply || {};

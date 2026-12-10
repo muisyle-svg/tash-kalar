@@ -22,7 +22,7 @@ function ckDiscOf(st, p, school) {
   const deck = ckCards(school), pile = (st.discPile && st.discPile[p]) || [];
   return [...new Set(pile.filter(n => deck.includes(n) && (() => { const k = allCards().find(x => x.name === n); return k && (/🌀|❄/.test(k.effect || '') || /Shadow Twin/.test(n)); })()))];
 }
-function ckDefault() { return { oppDeck: '', me: '', opp: '', endTrig: false, game: null, turn: null, loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], mot: 0, flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', killLeg: false, legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], next: '', myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
+function ckDefault() { return { oppDeck: '', me: '', opp: '', endTrig: false, game: null, turn: null, loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], mot: 0, done: null, midStep: 0, flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', killLeg: false, legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], next: '', myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
 let CK = null, ckWorker = null;
 // When set (the combined game analysis page), ckRender draws only the turn checks and the best move into this element.
 let CK_EMBED = null; // a function on the combined game analysis page: it gets the panels' HTML and places them
@@ -52,7 +52,7 @@ function ckScoreboard() {
   const deckTxt = d => d === '' || d == null ? 'deck: ?' : `${d} card${+d === 1 ? '' : 's'} left in deck`;
   const why = (n, t, l, pd) => `${n} from tasks + ${l} legendary piece${l === 1 ? '' : 's'}${pd ? ' − 2 for a pending being' : ''}`;
   const trigTxt = CK.endTrigTurn ? ` on turn ${CK.endTrigTurn}${CK.endTrigBy ? `: ${CK.endTrigBy} plays the last turn` : ''}` : '';
-  const tags = [CK.first ? 'first turn' : '', CK.endTrig ? (CK.lastTurn ? `last turn of the game (end triggered${trigTxt})` : `end of the game triggered${trigTxt}`) : CK.lastTurn ? 'last turn of the game' : ''].filter(Boolean);
+  const tags = [CK.midStep ? `mid-turn (${CK.actions} action${CK.actions === 1 ? '' : 's'} left)` : '', CK.first ? 'first turn' : '', CK.endTrig ? (CK.lastTurn ? `last turn of the game (end triggered${trigTxt})` : `end of the game triggered${trigTxt}`) : CK.lastTurn ? 'last turn of the game' : ''].filter(Boolean);
   return `<div class="panel ckscore" id="ckScore">
     <div class="ckturn"><span class="ckdot ${ca}"></span><b class="${ca}">${esc(a)}</b> ${CK.me ? 'to play' : 'to play (you)'}${CK.turn && CK.game != null ? ` <span class="muted">· turn ${CK.turn}</span>` : ''}${tags.map(t => ` <span class="tag${/triggered|last turn/.test(t) ? ' trig' : ''}">${esc(t)}</span>`).join('')}</div>
     <div class="ckpts"><span class="ckside" title="${why(+CK.myPoints || 0, 0, mL, myPend)}"><span><b class="${ca}">${esc(a)}</b>${CK.me ? ' <span class="ckyou">you</span>' : ''} <span class="big">${me}</span></span><small>${deckTxt(CK.deck)}</small></span><span class="muted">–</span><span class="ckside r" title="${why(+CK.oppPoints || 0, 0, oL, CK.oppPending)}"><span><span class="big">${op}</span> <b class="${cb}">${esc(b)}</b></span><small>${deckTxt(CK.oppDeck)}</small></span><span class="ckleadl">${lead}</span></div>
@@ -64,7 +64,7 @@ function ckCounts() { let mn = 0, mu = 0, on = 0, ou = 0; for (const v of Object
 function ckPos() {
   const hand = [...CK.hand, ...CK.legends].filter(Boolean);
   return { board: CK.board, gateway: CK.gateway, hand, ...(CK.mot ? { mot: CK.mot } : {}), pending: CK.school === 'Etherweave' ? CK.pending || null : null, frozen: CK.school === 'Everfrost' ? CK.frozen || null : null,
-    discard: CK.discard, flare: CK.flare, actions: CK.actions, first: CK.first,
+    discard: CK.discard, flare: CK.flare, actions: CK.actions, first: CK.first, ...(CK.done ? { done: CK.done } : {}),
     offer: CK.offer.filter(Boolean), myPoints: +CK.myPoints || 0, oppPoints: +CK.oppPoints || 0, oppPending: !!CK.oppPending, lastTurn: !!CK.lastTurn, deck: CK.deck === '' || CK.deck == null ? null : +CK.deck };
 }
 
@@ -378,12 +378,41 @@ document.addEventListener('keydown', e => {
   if ($(b)) { e.preventDefault(); $(b).click(); }
 });
 
-async function ckLoadGame(n, t) {
+// Can a check start from step j of a game? Only between actions: not while a summon's, flare's, warp's or frozen effect is still resolving
+// (the next step of the same turn has to start something new).
+function ckCleanAt(steps, j) {
+  const s = steps[j], nx = steps[j + 1]; if (!s || !nx || !nx.p || !s.p || nx.turn !== s.turn) return true;
+  const h = (nx.desc[0] || {}).how || ''; return h === '' || h === 'placement action' || h === 'discard action';
+}
+// What the player to move has already done this turn up to step `at`: actions used/gained, the discard action, enemy pieces destroyed
+// (by rank; converting counts, Titan's don't) and beings summoned (for the destroy / summoning tasks).
+function ckDoneSoFar(steps, i, at, p, o) {
+  const d = { d: [0, 0, 0], sm: [0, 0, 0, 0, 0], du: 0 }, R = new Set(RP_RED), G = new Set(RP_GREEN), RK = ['common', 'heroic', 'legendary'];
+  let used = 0;
+  const re = new RegExp(`(?:destroyed|converted) ${o}'s (?:[^()]*?\\((common|heroic|legendary)\\)|(common|heroic|legendary) piece)`, 'g');
+  for (let k = i; k <= at; k++) {
+    for (const it of steps[k].desc) {
+      if (it.p !== p) continue; const h = it.how || '', tx = it.text || '';
+      if (h === 'placement action') used++;
+      else if (h === 'discard action') { used++; d.du = 1; }
+      else if (h === '' && / summoned /.test(tx)) used++;
+      if (/gained an action/.test(tx)) used--;
+      if (/\blos[te]s? an action/.test(tx)) used++;
+      if (!/^Titan/.test(h)) for (const m of tx.matchAll(re)) d.d[RK.indexOf(m[1] || m[2])]++;
+    }
+    for (const m of steps[k].marks || []) if (m[0] === 'summon' && steps[k].p === p) {
+      d.sm[0]++; if (R.has(m[1])) d.sm[1]++; if (G.has(m[1])) d.sm[2]++; if (R.has(m[1]) || G.has(m[1])) d.sm[3]++; if (S.cards.legends.some(l => l.name === m[2])) d.sm[4]++;
+    }
+  }
+  d.used = used; d.n = at - i + 1; return d;
+}
+async function ckLoadGame(n, t, at = null) {
   const g = S.games.find(x => x.n === n); if (!g || !g.table) { toast('Game not found.'); return false; }
   const steps = await ckSteps(g); if (!steps) { toast('This game has no full data to load from.'); return false; }
   const i = steps.findIndex(x => x.turn === t && x.p);
   if (i < 1) { toast(`Game ${n} has no turn ${t}.`); return false; }
-  const st = steps[i - 1], p = steps[i].p, school = fam((steps.school && steps.school[p]) || (g.decks && g.decks[p]) || 'Imperial');
+  if (at != null && (at < i - 1 || steps[at].turn !== (at === i - 1 ? steps[i - 1].turn : t))) at = null;
+  const mid = at != null && at >= i, st = steps[mid ? at : i - 1], p = steps[i].p, school = fam((steps.school && steps.school[p]) || (g.decks && g.decks[p]) || 'Imperial');
   const board = {}; for (const [k, v] of st.board) board[k] = (v.p === p ? 1 : -1) * (v.rank + 1);
   const hand = st.hand[p] || [], isLeg = c => S.cards.legends.some(l => l.name === c), deck = ckCards(school);
   const beings = hand.filter(c => deck.includes(c)), legs = hand.filter(isLeg), fl = hand.find(c => /^Flare/.test(c));
@@ -397,8 +426,8 @@ async function ckLoadGame(n, t) {
   const trigStep = steps.slice(0, i).find(x => x.desc.some(d => /end of the game has been triggered/i.test(d.text || ''))), trigBy = trigStep ? (/(\w+) will play the last turn/.exec(trigStep.desc.map(d => d.text).join(' ')) || [])[1] || trigStep.p : null;
   Object.assign(CK, { board, school, hand: [0, 1, 2].map(k => beings[k] || ''), legends: [0, 1].map(k => legs[k] || ''), flare: fl ? +fl.replace(/\D/g, '') - 1 : -1,
     pending: (st.pending && st.pending[p]) || '', frozen: ((st.frozen && st.frozen[p]) || [])[0] || '', discard: ckDiscOf(st, p, school), mot: st.stasis && st.stasis[p] && st.pending && st.pending[p] === 'Merchant of Time' ? (st.stasis[p].p === p ? 1 : -1) * (st.stasis[p].rank + 1) : 0, gateway: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === p ? st.gateway : null,
-    actions: firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2, first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), next: st.nextTask || '', myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), me: p, opp: o, endTrig: trig.length > 0,
-    endTrigTurn: trigStep ? trigStep.turn : null, endTrigBy: trigBy, deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', killLeg: false, from: `game ${n}, turn ${t} (${p} to play)`,
+    ...(() => { const base = firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2; if (!mid) return { actions: base, done: null, midStep: 0 }; const dn = ckDoneSoFar(steps, i, at, p, o); return { actions: Math.max(0, base - dn.used), done: { d: dn.d, sm: dn.sm, du: dn.du }, midStep: dn.n }; })(), first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), next: st.nextTask || '', myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), me: p, opp: o, endTrig: trig.length > 0,
+    endTrigTurn: trigStep ? trigStep.turn : null, endTrigBy: trigBy, deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', killLeg: false, from: `game ${n}, turn ${t}${mid ? ' (mid-turn)' : ''} (${p} to play)`,
     mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '' });
   CK.game = n; CK.turn = t; if (!CK_EMBED) { store.set('tk-ck-game', n); store.set('tk-ck-turn', t); }
   CK.loadedSig = ckSig(); ckSave(); return true;
