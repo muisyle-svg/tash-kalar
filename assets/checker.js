@@ -25,7 +25,7 @@ function ckDiscOf(st, p, school) {
 function ckDefault() { return { oppDeck: '', me: '', opp: '', endTrig: false, game: null, turn: null, loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], mot: 0, flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', killLeg: false, legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], next: '', myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
 let CK = null, ckWorker = null;
 // When set (the combined game analysis page), ckRender draws only the turn checks and the best move into this element.
-let CK_EMBED = null;
+let CK_EMBED = null, CK_EMBED_EDIT = false;
 const $o = q => document.querySelector(q) || {};
 
 async function pageChecker(arg, arg2, arg3) {
@@ -42,7 +42,7 @@ async function pageChecker(arg, arg2, arg3) {
   ckRender();
 }
 const ckStateHTML = () => CK.game == null ? '' : ckPristine() ? '<span class="tag ok" title="Unchanged from the game: Show how and the best move suggestion are available">unchanged</span>' : '<span class="tag" title="Edited: Show how and the best move suggestion are not available">edited</span> <button class="ghost cklink" id="ckReset" title="Reload this turn as it was in the game">reset</button>';
-const ckSave = () => { if (!CK_EMBED) store.set(CK_KEY, CK); else store.set('tk-az-opts', { limit: CK.limit, bmLimit: CK.bmLimit, art: CK.art }); const el = document.getElementById('ckState'); if (el) el.innerHTML = ckStateHTML(); if (typeof bmSync === 'function') bmSync(); const sb = document.getElementById('ckScore'); if (sb) sb.outerHTML = ckScoreboard(); };
+const ckSave = () => { if (!CK_EMBED) store.set(CK_KEY, CK); else store.set('tk-az-opts', { ...store.get('tk-az-opts', {}), limit: CK.limit, bmLimit: CK.bmLimit }); const el = document.getElementById('ckState'); if (el) el.innerHTML = ckStateHTML(); if (typeof bmSync === 'function') bmSync(); const sb = document.getElementById('ckScore'); if (sb) sb.outerHTML = ckScoreboard(); };
 // Scoreboard: whose turn it is and the score right now (tasks + legendary pieces on the board − 2 for a pending being).
 function ckScoreboard() {
   let mL = 0, oL = 0; for (const v of Object.values(CK.board)) { if (v === 3) mL++; else if (v === -3) oL++; }
@@ -194,7 +194,9 @@ function ckRender() {
   const summonOpts = [...new Set([...CK.hand, ...CK.legends, CK.school === 'Etherweave' ? CK.pending : ''].filter(Boolean))];
   const offTicked = CK.tasks.filter(t => !CK.offer.includes(t)).length;
   const taskOpts = S.cards.tasks.map(t => t.name);
-  const offerHTML = CK.art
+  const offerHTML = CK_EMBED && !CK_EMBED_EDIT
+    ? `<div class="ckchecks ckoffer compact">${[0, 1, 2].filter(i => CK.offer[i]).map(i => `<label><input type="checkbox" data-offtick="${i}" ${CK.tasks.includes(CK.offer[i]) ? 'checked' : ''}> ${esc(CK.offer[i])}</label>`).join('')}</div>`
+    : CK.art
     ? `<div class="ckslots task ckoffer">${[0, 1, 2].map(i => `<div class="ckoff">${ckSlot('offer', i, CK.offer[i], 'Task on offer')}${CK.offer[i] ? `<label class="cktick"><input type="checkbox" data-offtick="${i}" ${CK.tasks.includes(CK.offer[i]) ? 'checked' : ''}> Check</label>` : ''}</div>`).join('')}
         <div class="ckoff next">${ckSlot('next', 0, CK.next, 'Next task')}<span class="small muted" title="Comes on offer after a task is claimed; it cannot be claimed this turn">Next up</span></div></div>`
     : `<div class="ckoffer simple">${[0, 1, 2].map(i => `<label class="ckoff"><input type="checkbox" data-offtick="${i}" ${CK.offer[i] && CK.tasks.includes(CK.offer[i]) ? 'checked' : ''} ${CK.offer[i] ? '' : 'disabled'} aria-label="Check this task">${sel('ckOffer' + i, taskOpts, CK.offer[i])}</label>`).join('')}
@@ -215,11 +217,12 @@ function ckRender() {
         <div id="ckOut"></div>
       </div>
       ${bmPanelHTML()}</div>`;
-  if (CK_EMBED) { CK_EMBED.innerHTML = colHTML; ckWire(); return; }
-  $('#app').innerHTML = `<h1>Task checker</h1>
+  if (CK_EMBED && !CK_EMBED_EDIT) { CK_EMBED.innerHTML = colHTML; ckWire(); return; }
+  const top = CK_EMBED ? `<p class="small">Position: <span id="ckState">${ckStateHTML()}</span></p>${ckScoreboard()}` : `<h1>Task checker</h1>
   <p class="muted ckintro">Load a turn from a game or set up a position, then check whether a task, a summon or another goal can be done this turn. The checker tries every legal sequence and answers yes or no; for a turn loaded from a game and left unchanged it can also show how.</p>
   ${ckGameBar(games)}
-  ${ckScoreboard()}
+  ${ckScoreboard()}`;
+  (CK_EMBED || $('#app')).innerHTML = `${top}
   <div class="ckgrid ${CK.art ? 'art' : ''}">
     <div>
       <div class="panel">

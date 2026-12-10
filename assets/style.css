@@ -312,3 +312,5 @@ h3 .ckh{color:var(--ink)}
 .azbar{align-items:center;gap:6px}
 .azhead{margin-top:18px}.azhead h2{margin-bottom:2px}
 @media (min-width:1100px){.azck .ckcol{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px;align-items:start}.azck .ckcol>*{margin-top:0}}
+.ckoffer.compact{margin:2px 0 4px}
+.azck .ckgrid .ckcol{display:block}

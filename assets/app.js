@@ -1480,16 +1480,23 @@ async function pageAnalyze(n, t) {
   const turnAt = i => { const nx = steps[i + 1]; return nx && nx.p ? nx.turn : steps[i].turn; };
   const load = async turn => {
     if (ckWorker) { ckWorker.terminate(); ckWorker = null; } if (bmWorker) { bmWorker.terminate(); bmWorker = null; }
-    CK = Object.assign(ckDefault(), { limit: opt.limit || 2000000, bmLimit: opt.bmLimit });
+    Object.assign(opt, store.get('tk-az-opts', {})); CK = Object.assign(ckDefault(), { limit: opt.limit || 2000000, bmLimit: opt.bmLimit });
     CK_EMBED = $('#azCk'); if (!CK_EMBED) return;
     const k = steps.findIndex(x => x.turn === turn && x.p);
     const head = $('#azCkHead');
     if (k < 1 || !(await ckLoadGame(g.n, turn))) { head.innerHTML = ''; CK_EMBED.innerHTML = '<p class="muted small">Nothing to check at this step.</p>'; return; }
     if (cur !== turn || !$('#azCk')) return;
     CK.art = artOn();
-    head.innerHTML = `<h2>Turn ${turn}: <span class="p-${CK.me}">${esc(CK.me)}</span> to play</h2><p class="small muted">The checks and the best move are for the start of this turn${''}. <button class="ghost cklink" id="azJump">Show the start of turn ${turn} in the replay</button></p>`;
-    $('#azJump').onclick = () => rp.go(k - 1);
-    ckRender();
+    const draw = () => {
+      CK_EMBED_EDIT = !!opt.edit;
+      head.innerHTML = `<h2>Turn ${turn}: <span class="p-${CK.me}">${esc(CK.me)}</span> to play</h2><p class="small muted azbtns">The checks and the best move are for the start of this turn. <button class="ghost cklink" id="azJump">Show the start of turn ${turn} in the replay</button>
+        <button class="ghost cklink" id="azEdit" title="Change pieces, cards, tasks or scores and check the changed position">${opt.edit ? 'Hide the position editor' : 'Edit the position'}</button></p>
+        ${opt.edit ? '<p class="small muted">Edits stay until you move the replay to another turn. Show how and the best move suggestion need the position unchanged (reset brings it back).</p>' : ''}`;
+      $('#azJump').onclick = () => rp.go(k - 1);
+      $('#azEdit').onclick = () => { opt.edit = !opt.edit; store.set('tk-az-opts', { ...store.get('tk-az-opts', {}), edit: opt.edit }); draw(); };
+      ckRender();
+    };
+    draw();
   };
   const rp = mountReplay($('#rpWrap'), g, steps, { onStep: (s, i) => {
     const turn = turnAt(i); if (turn === cur) return; cur = turn;

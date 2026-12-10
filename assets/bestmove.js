@@ -56,7 +56,7 @@ function bmPanelHTML() {
     <p class="small muted" id="bmNote" style="margin:6px 0 0" ${ok ? 'hidden' : ''}>${bmNote()}</p>
     <div id="bmOut"></div></div>`;
 }
-const bmNote = () => CK.game == null ? 'Load a turn from a game with the bar at the top.' : 'This position has been edited: reload the turn (the turn slider) to get a suggestion.';
+const bmNote = () => CK.game == null ? 'Load a turn from a game with the bar at the top.' : 'This position has been edited: press reset (or reload the turn) to get a suggestion.';
 // Called on every change to the position: the suggestion is only offered while the loaded position is unchanged.
 function bmSync() {
   const b = document.getElementById('bmGo'), n = document.getElementById('bmNote'); if (!b) return; const ok = ckPristine();
