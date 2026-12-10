@@ -1452,8 +1452,11 @@ async function pageGame(n) {
 }
 
 
-/* Game analysis (test page, #/analyze/<game>[/<turn>]): the replay with the task checker and best move suggestion for the turn
-   on screen underneath. The Game page and the Checker stay as they are until this is either kept or dropped. */
+/* Game analysis (test page, #/analyze/<game>[/<turn>]): one view built from the replay and the task checker.
+   Top: game picker, the replay's controls, the checker's scoreboard. Left: the checker's board (editable at the start of a turn,
+   the replay's position read-only during the turn) with the turn's log under it. Right: both hands (the player to move's as the
+   checker's card editor at the start of the turn), then the checks with the tasks on offer and the best move suggestion.
+   The Game page and the Task checker stay as they are until this is kept or dropped. */
 let azTimer = null;
 async function pageAnalyze(n, t) {
   const games = S.games.filter(g => g.exact && g.table).sort((a, b) => b.n - a.n);
@@ -1462,48 +1465,71 @@ async function pageAnalyze(n, t) {
   CK_EMBED = null;
   const opt = store.get('tk-az-opts', {});
   $('#app').innerHTML = `<h1>Game analysis <span class="tag">test</span></h1>
-    <p class="muted small">Trial page: the replay with the task checker and best move suggestion for the turn on screen. The <a href="#/game/${g.n}">Game page</a> and the <a href="#/checker">Task checker</a> are unchanged.</p>
-    <div class="controls azbar"><button class="ghost" id="azPrev" title="Older game" aria-label="Older game">‹</button><select id="azGame" aria-label="Game">${games.map(x => `<option value="${x.n}" ${x.n === g.n ? 'selected' : ''}>Game ${x.n}${x.date ? ' · ' + esc(x.date) : ''}${x.winner ? ' · ' + esc(x.winner) + ' won' : ''}</option>`).join('')}</select><button class="ghost" id="azNext" title="Newer game" aria-label="Newer game">›</button>
-      <a class="small" href="#/game/${g.n}">game page and log</a></div>
-    <div id="azRp"><p class="muted">Loading…</p></div>`;
+    <p class="muted small">Trial page combining the replay and the task checker. The <a href="#/game/${g.n}">Game page</a> and the <a href="#/checker">Task checker</a> are unchanged.</p>
+    <div class="panel azbar"><button class="ghost" id="azPrev" title="Older game" aria-label="Older game">‹</button><select id="azGame" aria-label="Game">${games.map(x => `<option value="${x.n}" ${x.n === g.n ? 'selected' : ''}>Game ${x.n}${x.date ? ' · ' + esc(x.date) : ''}${x.winner ? ' · ' + esc(x.winner) + ' won' : ''}</option>`).join('')}</select><button class="ghost" id="azNext" title="Newer game" aria-label="Newer game">›</button>
+      <a class="small" href="#/game/${g.n}">game page and log</a><span class="azstate small">Position at the start of the turn: <span id="ckState"></span></span></div>
+    <div id="azCtl"><p class="muted">Loading…</p></div><div id="azScore"></div>
+    <div class="ckgrid azgrid"><div class="azleft"><div id="azBoard"></div><div id="azLog"></div></div><div class="ckright"><div id="azHands" class="azhands"></div><div id="azCol"></div><div id="azAssume"></div></div></div>`;
   const pick = d => { const i = games.indexOf(g) + d; if (games[i]) location.hash = '#/analyze/' + games[i].n; };
   $('#azGame').onchange = e => { location.hash = '#/analyze/' + e.target.value; };
   $('#azPrev').onclick = () => pick(1); $('#azNext').onclick = () => pick(-1);
   const steps = await ckSteps(g);
-  if (!$('#azRp')) return;
-  if (!steps || !steps.length) { $('#azRp').innerHTML = '<p class="muted">This game has no replay data.</p>'; return; }
-  // A turn in the address starts the replay at the start of that turn (the last step before it).
+  if (!$('#azCtl')) return;
+  if (!steps || !steps.length) { $('#azCtl').innerHTML = '<p class="muted">This game has no replay data.</p>'; return; }
+  // A turn in the address starts at the start of that turn (the last step before it).
   if (t) { const k = steps.findIndex(x => x.turn === +t && x.p); if (k > 0) sessionStorage.setItem('rp-' + g.n, k - 1); history.replaceState(null, '', '#/analyze/' + g.n); }
-  $('#azRp').innerHTML = '<div id="rpWrap"></div><div id="azCkHead" class="azhead"></div><div id="azCk" class="azck"></div>';
-  let cur = null;
+  let cur = null, si = 0, ss = null, R = null, parts = null, startIdx = -1;
   // The turn a step belongs to: at a turn's last step the board is the start of the next turn, so that one is analysed.
   const turnAt = i => { const nx = steps[i + 1]; return nx && nx.p ? nx.turn : steps[i].turn; };
+  const other = p => PEOPLE.find(q => q !== p);
+  // Board and hands for the step on screen: the checker's editors at the start of the turn, the replay's position during it.
+  const place = () => {
+    if (!R || !$('#azBoard')) return;
+    const ready = parts && CK && CK.turn === cur && CK.game === g.n, atStart = ready && si === startIdx;
+    if (atStart) {
+      $('#azBoard').innerHTML = parts.boardPanel;
+      // The step shown is the last one of the previous turn, so the opponent's panel would still say "to play".
+      $('#azHands').innerHTML = parts.cardsPanel + R.playerHTML(CK.opp).replace('<span class="tag">to play</span>', '').replace('rpp turn', 'rpp');
+    } else if (!ready) {
+      $('#azBoard').innerHTML = '<div class="panel"><p class="muted small">Loading the position…</p></div>';
+      $('#azHands').innerHTML = R.playerHTML(ss.p || PEOPLE[0]) + R.playerHTML(other(ss.p || PEOPLE[0]));
+    } else {
+      const me = (ready && CK.me) || ss.p || PEOPLE[0], bd = {}, mk = {};
+      for (const [k, v] of ss.board) bd[k] = (v.p === me ? 1 : -1) * (v.rank + 1);
+      for (const m of ss.marks || []) for (const k of m.slice(1, m[0] === 'move' ? 3 : 2)) if (typeof k === 'string') mk[k] = m[0];
+      const art = CK.art;
+      $('#azBoard').innerHTML = `<div class="panel"><div class="ckboardro">${art ? ckBoardArtSVG(bd, mk) : ckBoardSVG(bd, mk)}</div>
+        <p class="small muted" style="margin:6px 0 0">${ready ? `During turn ${cur}: the board after this action. The checks are for the start of the turn. <button class="ghost cklink" id="azJump">Go to the start of turn ${cur}</button> to edit the position.` : 'Loading the checks for this turn…'}</p></div>`;
+      $('#azHands').innerHTML = R.playerHTML(me) + R.playerHTML(other(me));
+      if (ready) $('#azJump').onclick = () => rp.go(startIdx);
+    }
+  };
   const load = async turn => {
     if (ckWorker) { ckWorker.terminate(); ckWorker = null; } if (bmWorker) { bmWorker.terminate(); bmWorker = null; }
-    Object.assign(opt, store.get('tk-az-opts', {})); CK = Object.assign(ckDefault(), { limit: opt.limit || 2000000, bmLimit: opt.bmLimit });
-    CK_EMBED = $('#azCk'); if (!CK_EMBED) return;
-    const k = steps.findIndex(x => x.turn === turn && x.p);
-    const head = $('#azCkHead');
-    if (k < 1 || !(await ckLoadGame(g.n, turn))) { head.innerHTML = ''; CK_EMBED.innerHTML = '<p class="muted small">Nothing to check at this step.</p>'; return; }
-    if (cur !== turn || !$('#azCk')) return;
-    CK.art = artOn();
-    const draw = () => {
-      CK_EMBED_EDIT = !!opt.edit;
-      head.innerHTML = `<h2>Turn ${turn}: <span class="p-${CK.me}">${esc(CK.me)}</span> to play</h2><p class="small muted azbtns">The checks and the best move are for the start of this turn. <button class="ghost cklink" id="azJump">Show the start of turn ${turn} in the replay</button>
-        <button class="ghost cklink" id="azEdit" title="Change pieces, cards, tasks or scores and check the changed position">${opt.edit ? 'Hide the position editor' : 'Edit the position'}</button></p>
-        ${opt.edit ? '<p class="small muted">Edits stay until you move the replay to another turn. Show how and the best move suggestion need the position unchanged (reset brings it back).</p>' : ''}`;
-      $('#azJump').onclick = () => rp.go(k - 1);
-      $('#azEdit').onclick = () => { opt.edit = !opt.edit; store.set('tk-az-opts', { ...store.get('tk-az-opts', {}), edit: opt.edit }); draw(); };
-      ckRender();
+    Object.assign(opt, store.get('tk-az-opts', {}));
+    CK = Object.assign(ckDefault(), { limit: opt.limit || 2000000, bmLimit: opt.bmLimit }); parts = null;
+    CK_EMBED = p => {
+      parts = p; if (!$('#azCol')) return;
+      $('#azCol').innerHTML = p.colHTML; $('#azAssume').innerHTML = p.assumeHTML;
+      $('#azScore').innerHTML = ckScoreboard(); const st = $('#ckState'); if (st) st.innerHTML = ckStateHTML();
+      place();
     };
-    draw();
+    const k = steps.findIndex(x => x.turn === turn && x.p);
+    if (k < 1 || !(await ckLoadGame(g.n, turn))) { startIdx = -1; $('#azCol').innerHTML = '<p class="muted small">Nothing to check at this step.</p>'; $('#azAssume').innerHTML = $('#azScore').innerHTML = ''; place(); return; }
+    if (cur !== turn || !$('#azCol')) return;
+    startIdx = k - 1; CK.art = artOn();
+    ckRender();
   };
-  const rp = mountReplay($('#rpWrap'), g, steps, { onStep: (s, i) => {
-    const turn = turnAt(i); if (turn === cur) return; cur = turn;
-    clearTimeout(azTimer); azTimer = setTimeout(() => load(turn), 250);
+  const rp = mountReplay($('#azCtl'), g, steps, { bare: true, onStep: (s, i, r) => {
+    si = i; ss = s; R = r;
+    $('#azLog').innerHTML = r.logHTML;
+    const on = document.querySelector('#azLog .rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
+    const turn = turnAt(i);
+    if (turn !== cur) { cur = turn; parts = null; place(); clearTimeout(azTimer); azTimer = setTimeout(() => load(turn), 250); return; }
+    if (CK && parts && CK.art !== artOn()) { CK.art = artOn(); ckRender(); return; } // the Artwork box was changed
+    place(); if (parts && si === startIdx) ckWire();
   } });
 }
-
 
 function patternHTML(rows, px = 18) {
   if (!rows || !rows.length) return '';

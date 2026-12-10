@@ -260,13 +260,13 @@ function mountReplay(el, g, steps, opts = {}) {
   const decks = {}; for (const p of PEOPLE) decks[p] = (steps.school && steps.school[p]) || (g.decks && g.decks[p]) || 'Northern';
   el.innerHTML = `<div class="rpctl panel"><div class="rpbtns"><button class="ghost" id="rpT0" title="previous turn (Shift+←)">⏮</button><button class="ghost" id="rpS0" title="previous action (←)">◀</button><button id="rpPlay" title="play / pause (space)">▶</button><button class="ghost" id="rpS1" title="next action (→)">▶</button><button class="ghost" id="rpT1" title="next turn (Shift+→)">⏭</button></div>
       <div class="rpslider"><input type="range" id="rpR" min="0" max="${steps.length - 1}" value="${i}"><div class="rpticks">${turnStarts.map(t => `<i style="left:${100 * t / Math.max(1, steps.length - 1)}%"></i>`).join('')}</div><div id="rpLanes"></div>
-        <div class="rpshow small muted">Show on the timeline: ${RP_EVENTS.map(([k, label]) => `<label><input type="checkbox" data-ev="${k}" ${evOn[k] ? 'checked' : ''}><span class="rpmk rpmk-${k}"></span>${label}</label>`).join('')}<label title="Card and piece artwork or simple icons (also in Settings)"><input type="checkbox" id="rpArt" ${artOn() ? 'checked' : ''}>Artwork</label></div></div><span id="rpPos" class="small muted"></span></div>
+        <div class="rpshow small muted">Show on the timeline: ${RP_EVENTS.map(([k, label]) => `<label><input type="checkbox" data-ev="${k}" ${evOn[k] ? 'checked' : ''}><span class="rpmk rpmk-${k}"></span>${label}</label>`).join('')}<label title="Card and piece artwork or simple icons (also in Settings)"><input type="checkbox" id="rpArt" ${artOn() ? 'checked' : ''}>Artwork</label></div></div><span id="rpPos" class="small muted"></span></div>${opts.bare ? '' : `
     <div class="rpgrid"><div id="rpP-Alex" class="rpside"></div><div class="rpmid"><div class="panel rpbd" id="rpBoard"></div><div id="rpSide"></div></div><div id="rpP-Furf" class="rpside"></div></div>
-    <p class="small muted">Rebuilt from BGA's full data for this game, without undone tries. With artwork on, pieces show each player's deck colour (see the piece next to each name); with simple icons, blue = Alex, orange = Furf, a white ring marks a heroic piece and gold with an L a legend. Outlined squares changed in this action (red = something was destroyed); the purple dashed square is the Nethervoid Gateway. Squares are named by column letter and row number, as in the log. Hover a summoned piece or any card name to see the card. Keys: ← → step, Shift+← → turn, space play.</p>`;
+    <p class="small muted">Rebuilt from BGA's full data for this game, without undone tries. With artwork on, pieces show each player's deck colour (see the piece next to each name); with simple icons, blue = Alex, orange = Furf, a white ring marks a heroic piece and gold with an L a legend. Outlined squares changed in this action (red = something was destroyed); the purple dashed square is the Nethervoid Gateway. Squares are named by column letter and row number, as in the log. Hover a summoned piece or any card name to see the card. Keys: ← → step, Shift+← → turn, space play.</p>`}`;
   const draw = () => {
     const s = steps[i]; sessionStorage.setItem('rp-' + g.n, i);
     $('#rpR').value = i; $('#rpPos').textContent = `Turn ${s.turn} · action ${i + 1} of ${steps.length}`;
-    $('#rpBoard').innerHTML = replayBoardSVG(s, 468, decks);
+    if (!opts.bare) $('#rpBoard').innerHTML = replayBoardSVG(s, 468, decks);
     const tl = steps.filter(x => x.turn === s.turn);
     const cnt = rpCount(s.board), flareTag = (c, p) => { const e = rpFlare(c, p, cnt); if (!e) return `<span class="tag">${esc(c)}</span>`; const on = [e.upper && 'upper', e.lower && 'lower'].filter(Boolean); return `<span class="tag ${on.length ? 'leg' : ''}" title="Upper (${esc(e.f.heroic_effect)}) needs the opponent ${e.f.heroic}+ upgraded pieces ahead; lower (${esc(e.f.total_effect)}) needs them ${e.f.total}+ pieces ahead.">${esc(c)}${on.length ? ' · ' + on.join(' + ') + ' ready' : ''}</span>`; };
     // Hands as small cards: name, rank, summoning pattern and effect; flares show both halves and which are usable now.
@@ -297,13 +297,16 @@ function mountReplay(el, g, steps, opts = {}) {
       <h4 style="margin:10px 0 4px">Hand</h4><div class="rpcards" data-nocard>${s.hand[p].map((c, i) => [handOrder(c), i, c]).sort((x, y) => x[0] - y[0] || x[1] - y[1]).map(x => cardBox(x[2], p)).join('') || '<span class="small muted">empty</span>'}</div>
       ${s.pending && s.pending[p] ? `<h4 style="margin:10px 0 4px">Pending being <span class="small muted">(−2 points until summoned)</span></h4><div class="rpcards" data-nocard>${cardBox(s.pending[p], p)}</div>` : ''}
       ${s.frozen && s.frozen[p] && s.frozen[p].length ? `<h4 style="margin:10px 0 4px">Frozen effect <span class="small muted">(can be thawed for free)</span></h4><div class="rpcards" data-nocard>${s.frozen[p].map(c => cardBox(c, p, true)).join('')}</div>` : ''}</div>`;
-    for (const p of PEOPLE) $('#rpP-' + p).innerHTML = playerHTML(p);
+    const logHTML = `<div class="panel"><p class="small" style="margin:0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p>
+      <h4 style="margin:8px 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.desc.map(it => `<li class="${x === s ? 'on' : ''}">${rpItemHTML(it)}</li>`).join('')).join('')}</ol></div>`;
+    if (opts.bare) opts.onStep(s, i, { playerHTML, logHTML, cardBox, decks });
+    else { for (const p of PEOPLE) $('#rpP-' + p).innerHTML = playerHTML(p);
     $('#rpSide').innerHTML = `<div class="panel"><p class="small" style="margin:0">Turn ${s.turn}${s.p ? ` · <span class="p-${s.p}">${s.p}</span>'s turn ${s.own}` : ''}</p>
       <h4 style="margin:8px 0 6px">This turn</h4><ol class="rplog">${tl.map(x => x.desc.map(it => `<li class="${x === s ? 'on' : ''}">${rpItemHTML(it)}</li>`).join('')).join('')}</ol></div>
       <div class="panel"><h4 style="margin:0 0 6px">Tasks on offer</h4><div class="rptasks" data-nocard>${s.tasks.map(t => taskBox(t)).join('')}</div>${s.nextTask ? `<div class="small muted" style="margin-top:6px">Next up: ${cardSpan(s.nextTask)}</div>` : ''}</div>
-      ${s.turn >= 1 && !opts.onStep ? `<p class="small"><a href="#/checker/${g.n}/${s.turn}">Open the start of this turn in the task checker</a></p>` : ''}`;
+      ${s.turn >= 1 && !opts.onStep ? `<p class="small"><a href="#/checker/${g.n}/${s.turn}">Open the start of this turn in the task checker</a></p>` : ''}`; }
     const on = document.querySelector('.rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
-    if (opts.onStep) opts.onStep(s, i);
+    if (opts.onStep && !opts.bare) opts.onStep(s, i);
   };
   const go = k => { i = Math.max(0, Math.min(steps.length - 1, k)); draw(); };
   // Optional marker lanes under the slider: one row per chosen kind of event, coloured by player; click a marker to jump there.
@@ -321,8 +324,8 @@ function mountReplay(el, g, steps, opts = {}) {
   $('#rpT0').onclick = () => { const t0 = steps.findIndex(x => x.turn === steps[i].turn); go(i > t0 ? t0 : steps.findIndex(x => x.turn === steps[i].turn - 1)); };
   $('#rpT1').onclick = () => { const k = steps.findIndex(x => x.turn === steps[i].turn + 1); go(k >= 0 ? k : steps.length - 1); };
   const stop = () => { clearInterval(timer); timer = null; const b = $('#rpPlay'); if (b) b.textContent = '▶'; };
-  $('#rpPlay').onclick = () => { if (timer) return stop(); $('#rpPlay').textContent = '⏸'; timer = setInterval(() => { if (!$('#rpBoard') || i >= steps.length - 1) return stop(); go(i + 1); }, 700); };
-  const key = e => { if (!$('#rpBoard')) { document.removeEventListener('keydown', key); return; } if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.id !== 'rpR') return;
+  $('#rpPlay').onclick = () => { if (timer) return stop(); $('#rpPlay').textContent = '⏸'; timer = setInterval(() => { if (!el.isConnected || !$('#rpR') || i >= steps.length - 1) return stop(); go(i + 1); }, 700); };
+  const key = e => { if (!el.isConnected || !$('#rpR')) { document.removeEventListener('keydown', key); return; } if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) && e.target.id !== 'rpR') return;
     if (e.key === 'ArrowRight') { e.preventDefault(); e.shiftKey ? $('#rpT1').click() : go(i + 1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); e.shiftKey ? $('#rpT0').click() : go(i - 1); } else if (e.key === ' ') { e.preventDefault(); $('#rpPlay').click(); } };
   document.addEventListener('keydown', key);
   draw();

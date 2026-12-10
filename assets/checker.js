@@ -25,7 +25,7 @@ function ckDiscOf(st, p, school) {
 function ckDefault() { return { oppDeck: '', me: '', opp: '', endTrig: false, game: null, turn: null, loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], mot: 0, flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', killLeg: false, legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], next: '', myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
 let CK = null, ckWorker = null;
 // When set (the combined game analysis page), ckRender draws only the turn checks and the best move into this element.
-let CK_EMBED = null, CK_EMBED_EDIT = false;
+let CK_EMBED = null; // a function on the combined game analysis page: it gets the panels' HTML and places them
 const $o = q => document.querySelector(q) || {};
 
 async function pageChecker(arg, arg2, arg3) {
@@ -194,9 +194,7 @@ function ckRender() {
   const summonOpts = [...new Set([...CK.hand, ...CK.legends, CK.school === 'Etherweave' ? CK.pending : ''].filter(Boolean))];
   const offTicked = CK.tasks.filter(t => !CK.offer.includes(t)).length;
   const taskOpts = S.cards.tasks.map(t => t.name);
-  const offerHTML = CK_EMBED && !CK_EMBED_EDIT
-    ? `<div class="ckchecks ckoffer compact">${[0, 1, 2].filter(i => CK.offer[i]).map(i => `<label><input type="checkbox" data-offtick="${i}" ${CK.tasks.includes(CK.offer[i]) ? 'checked' : ''}> ${esc(CK.offer[i])}</label>`).join('')}</div>`
-    : CK.art
+  const offerHTML = CK.art
     ? `<div class="ckslots task ckoffer">${[0, 1, 2].map(i => `<div class="ckoff">${ckSlot('offer', i, CK.offer[i], 'Task on offer')}${CK.offer[i] ? `<label class="cktick"><input type="checkbox" data-offtick="${i}" ${CK.tasks.includes(CK.offer[i]) ? 'checked' : ''}> Check</label>` : ''}</div>`).join('')}
         <div class="ckoff next">${ckSlot('next', 0, CK.next, 'Next task')}<span class="small muted" title="Comes on offer after a task is claimed; it cannot be claimed this turn">Next up</span></div></div>`
     : `<div class="ckoffer simple">${[0, 1, 2].map(i => `<label class="ckoff"><input type="checkbox" data-offtick="${i}" ${CK.offer[i] && CK.tasks.includes(CK.offer[i]) ? 'checked' : ''} ${CK.offer[i] ? '' : 'disabled'} aria-label="Check this task">${sel('ckOffer' + i, taskOpts, CK.offer[i])}</label>`).join('')}
@@ -217,22 +215,12 @@ function ckRender() {
         <div id="ckOut"></div>
       </div>
       ${bmPanelHTML()}</div>`;
-  if (CK_EMBED && !CK_EMBED_EDIT) { CK_EMBED.innerHTML = colHTML; ckWire(); return; }
-  const top = CK_EMBED ? `<p class="small">Position: <span id="ckState">${ckStateHTML()}</span></p>${ckScoreboard()}` : `<h1>Task checker</h1>
-  <p class="muted ckintro">Load a turn from a game or set up a position, then check whether a task, a summon or another goal can be done this turn. The checker tries every legal sequence and answers yes or no; for a turn loaded from a game and left unchanged it can also show how.</p>
-  ${ckGameBar(games)}
-  ${ckScoreboard()}`;
-  (CK_EMBED || $('#app')).innerHTML = `${top}
-  <div class="ckgrid ${CK.art ? 'art' : ''}">
-    <div>
-      <div class="panel">
+  const boardPanel = `<div class="panel">
         ${ckBrushesHTML()}
         <div id="ckBoard">${CK.art ? ckBoardArtSVG() : ckBoardSVG()}</div>
         <div class="ckbinfo small muted"><span>Click a square to put the chosen piece there (again to clear it). ${CK.art ? `${esc(ckMeName())}${CK.me ? "'s" : 'r'} pieces are ${ckMySkin()}, ${esc(CK.opp ? CK.opp + "'s" : "the opponent's")} ${ckOppSkin()}.` : ''} Pieces on the board: <b class="${ckMeCls()}">${esc(ckMeName())}</b> ${c.mn} (${c.mu} upgraded), <b class="${ckOppCls()}">${esc(ckOppName())}</b> ${c.on} (${c.ou} upgraded).</span><button class="ghost" id="ckClear">Clear board</button></div>
-      </div>
-    </div>
-    <div class="ckright">
-      <div class="panel ckmine ${ckMeCls()}">
+      </div>`;
+  const cardsPanel = `<div class="panel ckmine ${ckMeCls()}">
         <h3 style="margin-top:0">${CK.me ? `${ckMeHTML(false)}<span class="ckh">'s cards</span> <span class="ckyou ${ckMeCls()}">you</span>` : 'Your cards'}</h3>
         <div class="ckform">
           <label>School ${sel('ckSchool', CK_SCHOOLS, CK.school, null)}${CK.art && CK.school === 'Imperial' ? ` <span class="small muted">art</span> ${sel('ckMySkin', [['Northern', 'Northern'], ['Southern', 'Southern']], ckMySkin(), null)}` : ''}${CK.art ? ` <span class="small muted">${CK.opp ? esc(CK.opp) + "'s" : "opponent's"} pieces</span> ${sel('ckOppSkin', CK_SKINS.filter(k => k !== ckMySkin()), ckOppSkin(), null)}` : ''}</label>
@@ -255,9 +243,8 @@ function ckRender() {
             <label><input type="checkbox" id="ckOppPend" ${CK.oppPending ? 'checked' : ''}> ${CK.opp ? `<b class="${ckOppCls()}">${esc(CK.opp)}</b>` : 'Opponent'} has a pending being (−2)</label></div>
           <p class="small muted" style="margin:0">Points on the board (legendary pieces, −2 for a pending being) come from the position.</p>
         </div>
-      </div>
-${colHTML}
-      <details class="panel small"><summary><b>What the checker assumes</b></summary>
+      </div>`;
+  const assumeHTML = `<details class="panel small"><summary><b>What the checker assumes</b></summary>
         <ul>
           <li>Only this turn counts: Time Elemental's extra turn and cards drawn at the end of the turn are not used.</li>
           <li>Only one task can be claimed per turn. With "All in the same turn", each ticked task is checked on its own together with every other goal ticked.</li>
@@ -269,7 +256,19 @@ ${colHTML}
           <li>"Not possible" means every sequence was tried. If the search limit is reached first, it says it could not tell.</li>
           <li>The next task is shown for reference only: it cannot be claimed this turn.</li>
         </ul>
-      </details>
+      </details>`;
+  // The combined game analysis page lays the parts out itself.
+  if (typeof CK_EMBED === 'function') { CK_EMBED({ boardPanel, cardsPanel, colHTML, assumeHTML }); ckWire(); return; }
+  const top = `<h1>Task checker</h1>
+  <p class="muted ckintro">Load a turn from a game or set up a position, then check whether a task, a summon or another goal can be done this turn. The checker tries every legal sequence and answers yes or no; for a turn loaded from a game and left unchanged it can also show how.</p>
+  ${ckGameBar(games)}
+  ${ckScoreboard()}`;
+  $('#app').innerHTML = `${top}
+  <div class="ckgrid ${CK.art ? 'art' : ''}">
+    <div>${boardPanel}</div>
+    <div class="ckright">${cardsPanel}
+${colHTML}
+      ${assumeHTML}
     </div>
   </div>`;
   ckWire();
