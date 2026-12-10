@@ -1,4 +1,4 @@
-/* Best move suggestion for the Task checker (only for a turn loaded from a game and left unchanged).
+/* Best move suggestion for the Replay page's turn checks (only for a turn loaded from a game and left unchanged).
    bmInfo() collects what the player to move could know at the table; the search and scoring are SV.bestMove in solver.js.
    By default nothing hidden is used: the opponent's hand, flare and deck order stay unknown, and their possible cards are the
    cards of their school not yet seen in play (summoned, pending or frozen), legends not yet summoned and not in your hand.

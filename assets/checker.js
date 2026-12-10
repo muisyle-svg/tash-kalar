@@ -1,4 +1,4 @@
-/* Task checker page (#/checker): set up a position and ask whether a task can be claimed, or a being summoned, this turn.
+/* Turn checks for the Replay page (#/replay): whether a task can be claimed, a being summoned, etc. from the position on screen (the old stand-alone Task checker page is in archive/).
    The search runs in a Web Worker (assets/solver.js) and only ever answers yes / no, never how. */
 const CK_KEY = 'tk-checker';
 const CK_SCHOOLS = ['Imperial', 'Highland', 'Sylvan', 'Everfrost', 'Nethervoid', 'Etherweave'];
@@ -28,22 +28,8 @@ let CK = null, ckWorker = null;
 let CK_EMBED = null; // a function on the combined game analysis page: it gets the panels' HTML and places them
 const $o = q => document.querySelector(q) || {};
 
-async function pageChecker(arg, arg2, arg3) {
-  CK_EMBED = null;
-  CK = Object.assign(ckDefault(), store.get(CK_KEY, {}));
-  // #/checker/<game>/<turn>[/<card>]: with a card, the goal is set to summoning it and destroying an enemy legend with its effect.
-  if (arg && arg2) { if (await ckLoadGame(+arg, +arg2) && arg3) { CK.summon = decodeURIComponent(arg3); CK.killLeg = true; ckSave(); } history.replaceState(null, '', '#/checker'); }
-  // A turn loaded earlier and left unchanged is loaded again from the game, so it picks up anything the loader learned since
-  // (e.g. the discard pile, added 2026-12-09); the goals set on it are kept.
-  else if (CK.game != null && CK.turn != null && ckPristine()) {
-    const keep = {}; for (const k of ['summon', 'summonSq', 'killLeg', 'legend', 'endgame', 'lead', 'reach', 'reachPts', 'together', 'tasks', 'limit', 'bmLimit']) if (k in CK) keep[k] = CK[k];
-    if (await ckLoadGame(CK.game, CK.turn)) { Object.assign(CK, keep); ckSave(); }
-  }
-  ckRender();
-}
 const ckStateHTML = () => CK.game == null ? '' : ckPristine() ? '<span class="tag ok" title="Unchanged from the game: Show how and the best move suggestion are available">unchanged</span>' : '<span class="tag" title="Edited: Show how and the best move suggestion are not available">edited</span> <button class="ghost cklink" id="ckReset" title="Reload this turn as it was in the game">reset</button>';
-const ckSave = () => { if (!CK_EMBED) store.set(CK_KEY, CK); else store.set('tk-az-opts', { ...store.get('tk-az-opts', {}), limit: CK.limit, bmLimit: CK.bmLimit }); const el = document.getElementById('ckState'); if (el) el.innerHTML = ckStateHTML(); if (typeof bmSync === 'function') bmSync(); const sb = document.getElementById('ckScore'); if (sb) sb.outerHTML = ckScoreboard();
-  for (const [id, f] of [['ckTurnLine', ckTurnLineHTML], ['ckSc-me', () => ckScoreSideHTML('me')], ['ckSc-opp', () => ckScoreSideHTML('opp')]]) { const e = document.getElementById(id); if (e) e.outerHTML = f(); } };
+const ckSave = () => { if (!CK_EMBED) store.set(CK_KEY, CK); else store.set('tk-az-opts', { ...store.get('tk-az-opts', {}), limit: CK.limit, bmLimit: CK.bmLimit }); const el = document.getElementById('ckState'); if (el) el.innerHTML = ckStateHTML(); if (typeof bmSync === 'function') bmSync(); for (const [id, f] of [['ckTurnLine', ckTurnLineHTML], ['ckSc-me', () => ckScoreSideHTML('me')], ['ckSc-opp', () => ckScoreSideHTML('opp')]]) { const e = document.getElementById(id); if (e) e.outerHTML = f(); } };
 // Scoreboard: whose turn it is and the score right now (tasks + legendary pieces on the board − 2 for a pending being).
 // Pieces of the scoreboard for the Game analysis page: the turn line (who plays, turn, tags, who leads) and each side's score + deck.
 function ckScoreNums() {
@@ -64,20 +50,6 @@ function ckTurnLineHTML() {
   return `<div class="ckturn" id="ckTurnLine"><span class="ckdot ${ca}"></span><b class="${ca}">${esc(a)}</b> to play${CK.turn && CK.game != null ? ` <span class="muted">· turn ${CK.turn}</span>` : ''}${tags.map(t => ` <span class="tag${/triggered|last turn/.test(t) ? ' trig' : ''}">${esc(t)}</span>`).join('')}<span class="ckleadl">${lead}</span></div>`;
 }
 
-function ckScoreboard() {
-  let mL = 0, oL = 0; for (const v of Object.values(CK.board)) { if (v === 3) mL++; else if (v === -3) oL++; }
-  const myPend = CK.school === 'Etherweave' && CK.pending, me = (+CK.myPoints || 0) + mL - (myPend ? 2 : 0), op = (+CK.oppPoints || 0) + oL - (CK.oppPending ? 2 : 0);
-  const a = CK.me || 'You', b = CK.opp || 'Opponent', ca = CK.me ? `p-${CK.me}` : 'p-Alex', cb = CK.opp ? `p-${CK.opp}` : 'p-Furf';
-  const lead = me > op ? `${esc(a)} ${CK.me ? 'leads' : 'lead'} by ${me - op}` : op > me ? `${esc(b)} leads by ${op - me}` : 'Tied';
-  const deckTxt = d => d === '' || d == null ? 'deck: ?' : `${d} card${+d === 1 ? '' : 's'} left in deck`;
-  const why = (n, t, l, pd) => `${n} from tasks + ${l} legendary piece${l === 1 ? '' : 's'}${pd ? ' − 2 for a pending being' : ''}`;
-  const trigTxt = CK.endTrigTurn ? ` on turn ${CK.endTrigTurn}${CK.endTrigBy ? `: ${CK.endTrigBy} plays the last turn` : ''}` : '';
-  const tags = [CK.midStep ? `mid-turn (${CK.actions} action${CK.actions === 1 ? '' : 's'} left)` : '', CK.first ? 'first turn' : '', CK.endTrig ? (CK.lastTurn ? `last turn of the game (end triggered${trigTxt})` : `end of the game triggered${trigTxt}`) : CK.lastTurn ? 'last turn of the game' : ''].filter(Boolean);
-  return `<div class="panel ckscore" id="ckScore">
-    <div class="ckturn"><span class="ckdot ${ca}"></span><b class="${ca}">${esc(a)}</b> ${CK.me ? 'to play' : 'to play (you)'}${CK.turn && CK.game != null ? ` <span class="muted">· turn ${CK.turn}</span>` : ''}${tags.map(t => ` <span class="tag${/triggered|last turn/.test(t) ? ' trig' : ''}">${esc(t)}</span>`).join('')}</div>
-    <div class="ckpts"><span class="ckside" title="${why(+CK.myPoints || 0, 0, mL, myPend)}"><span><b class="${ca}">${esc(a)}</b>${CK.me ? ' <span class="ckyou">you</span>' : ''} <span class="big">${me}</span></span><small>${deckTxt(CK.deck)}</small></span><span class="muted">–</span><span class="ckside r" title="${why(+CK.oppPoints || 0, 0, oL, CK.oppPending)}"><span><span class="big">${op}</span> <b class="${cb}">${esc(b)}</b></span><small>${deckTxt(CK.oppDeck)}</small></span><span class="ckleadl">${lead}</span></div>
-  </div>`;
-}
 
 function ckCards(school) { const d = S.cards.decks.find(x => x.name === school); return d ? d.cards.map(c => c.name) : []; }
 function ckCounts() { let mn = 0, mu = 0, on = 0, ou = 0; for (const v of Object.values(CK.board)) { if (v > 0) { mn++; if (v > 1) mu++; } else if (v < 0) { on++; if (v < -1) ou++; } } return { mn, mu, on, ou }; }
@@ -209,7 +181,6 @@ function ckRender() {
   const sel = (id, opts, val, blank = '—') => `<select id="${id}">${blank != null ? `<option value="">${blank}</option>` : ''}${opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`; }).join('')}</select>`;
   const cards = ckCards(CK.school), legends = S.cards.legends.map(c => c.name), c = ckCounts();
   const discOpts = cards.filter(n => { const k = allCards().find(x => x.name === n); return /🌀|❄/.test(k.effect || '') || /Shadow Twin/.test(n); });
-  const games = S.games.filter(g => g.exact && g.table).sort((a, b) => b.n - a.n);
   const groups = {}; for (const t of S.cards.tasks) (groups[t.type] = groups[t.type] || []).push(t);
   const summonOpts = [...new Set([...CK.hand, ...CK.legends, CK.school === 'Etherweave' ? CK.pending : ''].filter(Boolean))];
   const offTicked = CK.tasks.filter(t => !CK.offer.includes(t)).length;
@@ -278,24 +249,11 @@ function ckRender() {
         </ul>
       </details>`;
   // The combined game analysis page lays the parts out itself.
-  if (typeof CK_EMBED === 'function') { CK_EMBED({ boardPanel, cardsPanel, colHTML, assumeHTML }); ckWire(); return; }
-  const top = `<h1>Task checker</h1>
-  <p class="muted ckintro">Load a turn from a game or set up a position, then check whether a task, a summon or another goal can be done this turn. The checker tries every legal sequence and answers yes or no; for a turn loaded from a game and left unchanged it can also show how.</p>
-  ${ckGameBar(games)}
-  ${ckScoreboard()}`;
-  $('#app').innerHTML = `${top}
-  <div class="ckgrid ${CK.art ? 'art' : ''}">
-    <div>${boardPanel}</div>
-    <div class="ckright">${cardsPanel}
-${colHTML}
-      ${assumeHTML}
-    </div>
-  </div>`;
-  ckWire();
+  // The Replay page lays the parts out itself (it sets CK_EMBED); with nothing to draw into, do nothing.
+  if (typeof CK_EMBED === 'function') { CK_EMBED({ boardPanel, cardsPanel, colHTML, assumeHTML }); ckWire(); }
 }
 
 function ckWire() {
-  const games = S.games.filter(g => g.exact && g.table).sort((a, b) => b.n - a.n);
   const rerender = () => { ckSave(); ckRender(); };
   for (const b of document.querySelectorAll('[data-brush]')) b.onclick = () => { const v = b.dataset.brush; CK.brush = v === 'gw' ? 'gw' : +v; rerender(); };
   $o('#ckBoard').onclick = e => {
@@ -344,7 +302,6 @@ function ckWire() {
   $o('#ckResetBd').onclick = resetPos;
   $o('#ckSq').onchange = e => { const v = e.target.value.trim(); const k = v ? ckKeyOf(v) : ''; if (v && !k) { toast('Write a square like E5 (column A–I, row 1–9).'); e.target.value = ''; } CK.summonSq = k || ''; rerender(); };
   $o('#ckLimit').onchange = e => { CK.limit = +e.target.value; ckSave(); };
-  if ($('#ckGame')) ckWireGameBar(games);
   $o('#ckGo').onclick = ckRun;
   if ($('#bmGo')) $o('#bmGo').onclick = bmRun;
   if ($('#bmLimit')) $o('#bmLimit').onchange = e => { CK.bmLimit = +e.target.value; ckSave(); };
@@ -359,47 +316,7 @@ async function ckSteps(g) {
   const [log, raw] = [await loadLog(g.table), await loadRaw(g.table)];
   const steps = log && raw ? buildReplay(g, raw, log) : null; CK_STEPS.set(g.n, steps); return steps;
 }
-const ckTurns = steps => { const out = []; for (const x of steps || []) if (x.p && !out.some(o => o[0] === x.turn)) out.push([x.turn, x.p]); return out; };
-function ckGameBar(games) {
-  const n = CK.game ?? store.get('tk-ck-game', games[0] && games[0].n), steps = CK_STEPS.get(n), turns = ckTurns(steps);
-  const ti = Math.max(0, turns.findIndex(x => x[0] === CK.turn)), cur = turns[ti], g = games.find(x => x.n === n);
-  const state = `<span id="ckState">${ckStateHTML()}</span>`;
-  return `<div class="panel ckgame">
-    <div class="ckgame-g"><button class="ghost" id="ckGPrev" title="Previous game (Shift+←)" aria-label="Previous game">‹</button>
-      <select id="ckGame" aria-label="Game">${games.map(x => `<option value="${x.n}" ${x.n === n ? 'selected' : ''}>Game ${x.n}${x.date ? ' · ' + esc(x.date) : ''}${x.winner ? ' · ' + esc(x.winner) + ' won' : ''}</option>`).join('')}</select>
-      <button class="ghost" id="ckGNext" title="Next game (Shift+→)" aria-label="Next game">›</button>${g ? ` <a class="small" href="#/game/${n}">replay</a>` : ''}</div>
-    ${turns.length ? `<div class="ckgame-t"><button class="ghost" id="ckTPrev" title="Previous turn (←)" aria-label="Previous turn">◀</button>
-      <input type="range" id="ckTurnR" min="0" max="${turns.length - 1}" value="${ti}" aria-label="Turn">
-      <button class="ghost" id="ckTNext" title="Next turn (→)" aria-label="Next turn">▶</button>
-      <span id="ckTurnL" class="ckturnl">${CK.game === n && cur ? `Turn ${cur[0]} of ${turns[turns.length - 1][0]} · <b class="p-${cur[1]}">${cur[1]}</b> to play` : ''}</span> ${CK.game === n ? state : ''}</div>`
-      : `<div class="ckgame-t small muted">Loading turns…</div>`}
-    <div class="ckview" role="group" aria-label="View"><button class="ghost ${CK.art ? '' : 'on'}" data-view="0">Simple</button><button class="ghost ${CK.art ? 'on' : ''}" data-view="1">Artwork</button></div>
-  </div>`;
-}
 async function ckGoto(n, t, at = null) { if (await ckLoadGame(n, t, at)) { ckRender(); return true; } return false; }
-function ckWireGameBar(games) {
-  const n = +$('#ckGame').value, g = games.find(x => x.n === n);
-  // Fetch the turn list for the selected game if it is not cached yet.
-  if (g && !CK_STEPS.has(n)) ckSteps(g).then(() => { if ($('#ckGame') && +$('#ckGame').value === n) ckRender(); });
-  const turns = () => ckTurns(CK_STEPS.get(+$('#ckGame').value));
-  const gameAt = d => { const i = games.findIndex(x => x.n === +$('#ckGame').value) + d; return games[i]; };
-  const openGame = async x => { if (!x) return; const st = await ckSteps(x), ts = ckTurns(st); if (!ts.length) { toast('This game has no full data to load from.'); return; } await ckGoto(x.n, ts[0][0]); };
-  $('#ckGame').onchange = () => openGame(games.find(x => x.n === +$('#ckGame').value));
-  $('#ckGPrev').onclick = () => openGame(gameAt(1)); $('#ckGNext').onclick = () => openGame(gameAt(-1));
-  const r = $('#ckTurnR'); if (!r) return;
-  const at = i => { const ts = turns(); return ts[Math.max(0, Math.min(ts.length - 1, i))]; };
-  r.oninput = () => { const ts = turns(), x = at(+r.value); $('#ckTurnL').innerHTML = `Turn ${x[0]} of ${ts[ts.length - 1][0]} · <b class="p-${x[1]}">${x[1]}</b> to play`; };
-  r.onchange = () => ckGoto(+$('#ckGame').value, at(+r.value)[0]);
-  $('#ckTPrev').onclick = () => ckGoto(+$('#ckGame').value, at(+r.value - 1)[0]);
-  $('#ckTNext').onclick = () => ckGoto(+$('#ckGame').value, at(+r.value + 1)[0]);
-}
-// Keys: ← → previous/next turn, Shift+← → previous/next game (not while typing in a field).
-document.addEventListener('keydown', e => {
-  if (!/^#\/checker/.test(location.hash) || e.altKey || e.ctrlKey || e.metaKey || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-  if (e.target.closest && e.target.closest('input,select,textarea,.ckpick')) return;
-  const b = e.shiftKey ? (e.key === 'ArrowLeft' ? '#ckGPrev' : '#ckGNext') : (e.key === 'ArrowLeft' ? '#ckTPrev' : '#ckTNext');
-  if ($(b)) { e.preventDefault(); $(b).click(); }
-});
 
 // Can a check start from step j of a game? Only between actions: not while a summon's, flare's, warp's or frozen effect is still resolving
 // (the next step of the same turn has to start something new).

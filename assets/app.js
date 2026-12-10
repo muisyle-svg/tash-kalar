@@ -146,7 +146,7 @@ function undoStats(gs) {
     ${row('Undos per game', x => `${f1(x.total, x.u.length)} <span class="pm">median ${med(x.u)}</span>`)}
     ${row('Undos per own turn', x => f1(x.total, x.turns))}
     ${row('Turns with an undo', x => pct(x.any, x.turns), 'share of your own turns in which you undid at least once')}
-    ${row('Most in one game', x => x.max ? `${x.max[1]} <a class="pm" href="#/game/${x.max[0].n}">game ${x.max[0].n}</a>` : '–')}
+    ${row('Most in one game', x => x.max ? `${x.max[1]} <a class="pm" href="#/replay/${x.max[0].n}">game ${x.max[0].n}</a>` : '–')}
     ${row('Share of all undos', x => pct(x.total, all))}
     ${row('Per turn: early / middle / late game', x => x.stage.map(a => f1(a[0], a[1])).join(' / '), 'each game split into thirds by turn')}
     ${row('Per turn: ahead / level / behind', x => ['ahead', 'level', 'behind'].map(k => f1(x.st[k][0], x.st[k][1])).join(' / '), 'standing on points at the start of the turn')}
@@ -191,8 +191,8 @@ function pageStats() {
   const M = {}; for (const g of gs) { if (!g.decks) continue; for (const p of mxPeople) { const a = fam(g.decks[p]), b = fam(g.decks[other(p)]); if (!a || !b) continue; const k = a + '|' + b; M[k] = M[k] || [0, 0]; M[k][1]++; if (g.winner === p) M[k][0]++; } }
   const mx = `<table class="matrix"><tr><th>Deck ↓ vs →</th>${DECKS.map(d => `<th>${deckTag(d)}</th>`).join('')}</tr>${DECKS.map(a => `<tr><th>${deckTag(a)}</th>${DECKS.map(b => { const v = M[a + '|' + b]; if (!v) return '<td class="muted">·</td>'; const x = v[0] / v[1]; return `<td style="background:rgba(${x < .5 ? '178,58,58' : '46,125,79'},${Math.abs(x - .5) * 1.4})" title="${v[0]} won of ${v[1]} games">${pct(v[0], v[1])}<div class="small muted">${v[0]}–${v[1] - v[0]}</div></td>`; }).join('')}</tr>`).join('')}</table>`;
   // Sections: one shown at a time (#/stats/<id>); the game filter at the top applies to all of them.
-  const sec = ['overview', 'creatures', 'legends', 'flares', 'tasks', 'undos'].includes(location.hash.split('/')[2]) ? location.hash.split('/')[2] : 'overview';
-  const SECS = [['overview', 'Overview'], ['creatures', 'Creatures'], ['legends', 'Legends'], ['flares', 'Flares'], ['tasks', 'Tasks'], ['undos', 'Undos']];
+  const sec = ['overview', 'games', 'creatures', 'legends', 'flares', 'tasks', 'undos'].includes(location.hash.split('/')[2]) ? location.hash.split('/')[2] : 'overview';
+  const SECS = [['overview', 'Overview'], ['games', 'Games'], ['creatures', 'Creatures'], ['legends', 'Legends'], ['flares', 'Flares'], ['tasks', 'Tasks'], ['undos', 'Undos']];
   const cardHead = (title, more) => `<div class="controls" style="margin-top:6px"><h2 style="margin:0;flex:1">${title}</h2>${whoSelect('cw', cWho)}</div>
   <p class="small muted">Card stats use BGA logs only.${(() => { const k = gs.filter(g => g.undo_checked === false).length; return k ? ` ${k} BGA game${k === 1 ? '' : 's'} still waiting for undo removal ${k === 1 ? 'is' : 'are'} left out of this section until re-imported (Import page).` : ''; })()}</p>${more ? `<p class="small muted">${more}</p>` : ''}`;
   const body = {
@@ -222,14 +222,15 @@ function pageStats() {
     legends: () => cardHead('Legends', 'See also <a href="#/analysis/key">Analysis: key cards and legend killers</a>.') + legendSection(cleanGames(gs), cWho),
     flares: () => cardHead('Flares') + flareSection(cleanGames(gs), cWho),
     tasks: () => cardHead('Tasks') + taskSection(cleanGames(gs), cWho),
+    games: () => gamesSection(gs),
     undos: () => undoStats(gs).replace('<h2 style="margin-top:26px">Undos</h2>', '<h2>Undos</h2>'),
   }[sec];
   $('#app').innerHTML = `
   <div class="controls"><h1 style="margin:0;flex:1">Head-to-head stats</h1>${filterControl()}</div>
   <nav class="chapters">${SECS.map(([id, t]) => `<a href="#/stats/${id}" class="${id === sec ? 'on' : ''}">${t}</a>`).join('')}</nav>
   ${body()}`;
-  bindSortable(); bindViewTabs(pageStats);
-  $('#app').querySelectorAll('tr.click[data-n]').forEach(tr => tr.onclick = () => location.hash = '#/game/' + tr.dataset.n);
+  bindSortable(); bindViewTabs(pageStats); bindGamesSection(pageStats);
+  $('#app').querySelectorAll('tr.click[data-n]').forEach(tr => tr.onclick = () => location.hash = '#/replay/' + tr.dataset.n);
   [['#crd', 'tk-cdeck'], ['#crk', 'tk-crank']].forEach(([id, k]) => { const el = $(id); if (el) el.onchange = () => { store.set(k, el.value); pageStats(); }; });
   if ($('#cw')) $('#cw').onchange = e => { store.set('tk-cw', e.target.value); pageStats(); };
   bindFilter(pageStats);
@@ -1025,9 +1026,9 @@ function heldKillerSection(gs) {
   window.HK_RECS = recs;
   const held = recs.filter(r => !['played', 'discarded'].includes(r.res)), k = kind => held.filter(r => hkKind(r) === kind).length;
   const kills = held.filter(r => r.res === 'kill');
-  const sq = r => `<a href="#/checker/${r.n}/${r.turn}/${encodeURIComponent(r.card)}">game ${r.n}, turn ${r.turn}</a>`;
+  const sq = r => `<a href="#/replay/${r.n}/${r.turn}/${encodeURIComponent(r.card)}">game ${r.n}, turn ${r.turn}</a>`;
   return `<h3>Holding a legend killer</h3>
-  <p>Each time a player started a turn with one of these cards in hand (or as their pending being) while the opponent had a legend on the board, counted once per card. If the card wasn't summoned or discarded that turn, the task checker's solver replayed the position and searched every legal line of play to see whether the card could have been summoned, and whether its effect could then have destroyed an enemy legend. It works from the start of the turn, so it also finds lines that needed both actions, a flare or a frozen effect to set up.</p>
+  <p>Each time a player started a turn with one of these cards in hand (or as their pending being) while the opponent had a legend on the board, counted once per card. If the card wasn't summoned or discarded that turn, the turn checker's solver replayed the position and searched every legal line of play to see whether the card could have been summoned, and whether its effect could then have destroyed an enemy legend. It works from the start of the turn, so it also finds lines that needed both actions, a flare or a frozen effect to set up.</p>
   <div class="grid g4">
     <div class="kpi"><div class="v">${recs.length}</div><div class="l">chances: a legend killer in hand with an enemy legend on the board (${covered} games checked)</div></div>
     <div class="kpi"><div class="v">${pct(held.length, recs.length)}</div><div class="l">of them the card was held (${held.length}); ${pct(recs.filter(r => r.res === 'played').length, recs.length)} it was summoned</div></div>
@@ -1037,7 +1038,7 @@ function heldKillerSection(gs) {
   <div class="tablewrap" style="margin-top:12px"><table class="sortable">${HK_HEAD('<th>Player</th>')}<tbody>${hkRows(recs, r => r.p, p => `<td><b class="p-${p}">${p}</b></td>`)}${hkRows(recs, () => 'Both', () => '<td>Both</td>')}</tbody></table></div>
   <div class="controls" style="margin-top:12px"><b style="flex:1">By card</b><select id="hkWhoSel" onchange="hkWho(this.value)">${[['both', 'Both players'], ...PEOPLE.map(p => [p, p])].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></div>
   <div class="tablewrap" id="hkCards">${hkCardTable('both')}</div>
-  ${kills.length ? `<details style="margin-top:10px"><summary>The ${kills.length} times a legend kill was there and the card was held</summary><ul class="small">${kills.map(r => `<li>${sq(r)}: <b class="p-${r.p}">${r.p}</b> held ${cardSpan(r.card)} (${r.legs} enemy legend${r.legs > 1 ? 's' : ''} on the board)</li>`).join('')}</ul><p class="small muted">Each link opens the start of that turn in the task checker with the goal set to summoning the card and destroying an enemy legend with it; "Show how" then gives one line that works. A kill can still have been the wrong play: it may have cost the task or the summon that mattered more that turn.</p></details>` : ''}
+  ${kills.length ? `<details style="margin-top:10px"><summary>The ${kills.length} times a legend kill was there and the card was held</summary><ul class="small">${kills.map(r => `<li>${sq(r)}: <b class="p-${r.p}">${r.p}</b> held ${cardSpan(r.card)} (${r.legs} enemy legend${r.legs > 1 ? 's' : ''} on the board)</li>`).join('')}</ul><p class="small muted">Each link opens the start of that turn on the Replay page with the goal set to summoning the card and destroying an enemy legend with it; "Show how" then gives one line that works. A kill can still have been the wrong play: it may have cost the task or the summon that mattered more that turn.</p></details>` : ''}
   <p class="small muted">"Discarded" means the card left the hand that turn without being summoned (the discard action or an effect). "Couldn't tell" means the search hit its limit (up to ${(H.limit / 1e6).toFixed(0)} million positions) before settling it. The solver's card readings are the checker's: see the Task checker page for its interpretations.</p>`;
 }
 
@@ -1391,25 +1392,24 @@ function pageAnalysis() {
   [['#dvd', 'tk-dvd'], ['#dvs', 'tk-dvs']].forEach(([id, k]) => { const el = $(id); if (el) el.onchange = () => { store.set(k, el.value); const y = scrollY; pageAnalysis(); scrollTo(0, y); }; });
 }
 
-function pageGames() {
-  const q = store.get('tk-gq', { type: 'all', deck: '', winner: '' });
-  const gs = S.games.filter(g => (q.type === 'all' || g.type === q.type) && (!q.winner || g.winner === q.winner) && (!q.deck || (g.decks && Object.values(g.decks).some(d => fam(d) === q.deck)))).sort((a, b) => b.n - a.n);
+// Stats → Games: every game (the stats filter at the top applies), with its own deck/winner filters; a row opens its replay.
+function gamesSection(base) {
+  const q = store.get('tk-gq', { deck: '', winner: '' });
+  const gs = base.filter(g => (!q.winner || g.winner === q.winner) && (!q.deck || (g.decks && Object.values(g.decks).some(d => fam(d) === q.deck)))).sort((a, b) => b.n - a.n);
   const opt = (v, l, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`;
-  $('#app').innerHTML = `<h1>Games <span class="muted small">${gs.length} shown</span></h1>
-  <div class="controls">
-    <select id="qt">${opt('all', 'All types', q.type)}${opt('bga', 'BGA', q.type)}${opt('live', 'Live', q.type)}${opt('draft', 'DraftKalar', q.type)}</select>
+  return `<div class="controls" style="margin-top:6px"><h2 style="margin:0;flex:1">Games <span class="muted small">${gs.length} shown</span></h2>
     <select id="qd">${opt('', 'Any deck', q.deck)}${DECKS.map(d => opt(d, d, q.deck)).join('')}</select>
-    <select id="qw">${opt('', 'Any winner', q.winner)}${PEOPLE.map(p => opt(p, p + ' won', q.winner)).join('')}</select>
-  </div>
+    <select id="qw">${opt('', 'Any winner', q.winner)}${PEOPLE.map(p => opt(p, p + ' won', q.winner)).join('')}</select></div>
+  <p class="small muted">Click a game to open its replay. Live and DraftKalar games have no move data, so no replay.</p>
   <div class="tablewrap"><table class="sortable"><thead><tr><th class="num" data-help="#">#</th><th>Date</th><th data-tip="BGA, live, or DraftKalar">Type</th><th data-help="First">First</th><th data-tip="Alex's deck">Alex</th><th data-tip="Furf's deck">Furf</th><th data-help="Winner">Winner</th><th class="num" data-help="Score">Score</th><th data-help="Ended">Ended</th><th class="num" data-tip="undos, Alex–Furf (BGA games with full data)">Undos</th><th data-help="TE">TE</th><th data-help="Trigger">Trigger</th></tr></thead><tbody>
-  ${gs.map(g => `<tr class="click" data-n="${g.n}"><td class="num">${g.n}</td><td>${esc(g.date || '')}</td><td><span class="tag">${g.type === 'draft' ? 'Draft' : g.type.toUpperCase()}</span></td><td>${who(g.first)}</td>
+  ${gs.map(g => `<tr class="${g.exact && g.table ? 'click' : ''}" ${g.exact && g.table ? `data-n="${g.n}" title="Open the replay of game ${g.n}"` : 'title="No replay: no move data for this game"'}><td class="num">${g.n}</td><td>${esc(g.date || '')}</td><td><span class="tag">${g.type === 'draft' ? 'Draft' : g.type.toUpperCase()}</span></td><td>${who(g.first)}</td>
     <td>${deckTag(g.decks?.Alex)}</td><td>${deckTag(g.decks?.Furf)}</td><td>${who(g.winner)}</td>
     <td class="num" data-v="${g.scores && g.scores.Alex != null ? g.scores.Alex - g.scores.Furf : -1e9}" title="sorts by Alex's margin">${g.scores && g.scores.Alex != null ? `${g.scores.Alex}–${g.scores.Furf}` : ''}</td><td class="small">${g.ended_by === 'concession' ? 'concession' : g.ended_by ? 'points' : ''}</td><td class="num" data-v="${g.undos ? g.undos.Alex + g.undos.Furf : -1}">${g.undos ? `${g.undos.Alex}–${g.undos.Furf}` : ''}</td><td>${esc(g.te || '')}</td><td>${who(g.trigger)}</td></tr>`).join('')}
   </tbody></table></div>`;
-  bindSortable();
-  const save = () => { store.set('tk-gq', { type: $('#qt').value, deck: $('#qd').value, winner: $('#qw').value }); pageGames(); };
-  ['#qt', '#qd', '#qw'].forEach(s => $(s).onchange = save);
-  $('#app').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => location.hash = '#/game/' + tr.dataset.n);
+}
+function bindGamesSection(rerender) {
+  const save = () => { store.set('tk-gq', { deck: $('#qd').value, winner: $('#qw').value }); rerender(); };
+  ['#qd', '#qw'].forEach(id => { const el = $(id); if (el) el.onchange = save; });
 }
 
 // The whole game's log, one block per turn: the replay's plain-English lines where raw data exists, BGA's text otherwise.
@@ -1430,57 +1430,37 @@ function gameLogHTML(log, desc, showUndone) {
   flush();
   return html;
 }
-async function pageGame(n) {
-  const g = S.games.find(x => x.n === +n); if (!g) { $('#app').innerHTML = '<p>Game not found.</p>'; return; }
-  const showUndone = store.get('tk-undone', false);
-  const head = `<p><a href="#/games">← All games</a></p><h1>Game ${g.n} ${g.type === 'bga' ? `<span class="muted small">BGA table ${g.table} · <a href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a></span>` : ''}</h1>
-  <div class="panel">${g.variant ? `<p><b>${esc(g.variant)}</b></p>` : ''}
-    <p><b>Winner:</b> ${who(g.winner)} ${g.scores && g.scores.Alex != null ? `(${g.scores.Alex}–${g.scores.Furf}, Alex–Furf)` : ''} ${g.ended_by === 'concession' ? '· by concession' : ''}</p>
-    ${g.decks ? `<p><b>Decks:</b> ${who('Alex')} ${deckTag(g.decks.Alex)} vs ${who('Furf')} ${deckTag(g.decks.Furf)} · <b>First:</b> ${who(g.first)}</p>` : ''}
-    <p class="small muted">${[g.date && 'Date: ' + g.date, g.start && `Played ${g.start} – ${g.end}`, g.duration_min && g.duration_min + ' min', g.trigger && 'End triggered by: ' + g.trigger, g.te && 'TE: ' + g.te, g.undos && `Undos: Alex ${g.undos.Alex}, Furf ${g.undos.Furf}`, g.notes].filter(Boolean).map(esc).join(' · ')}</p></div>`;
-  if (!g.table) { $('#app').innerHTML = head + '<p class="muted">Live game: no move log.</p>'; return; }
-  $('#app').innerHTML = head + '<p class="muted">Loading…</p>';
-  const log = await loadLog(g.table);
-  if (!log) { $('#app').innerHTML = head + '<p class="muted">No log saved for this game.</p>'; return; }
-  const raw = g.exact ? await loadRaw(g.table) : null;
-  let desc = null, steps = null; if (raw) try { steps = buildReplay(g, raw, log); desc = steps.descByMove; } catch (e) { console.error(e); }
-  const html = gameLogHTML(log, desc, showUndone);
-  const nUndone = log.lines.filter(l => l[5]).length;
-  const open = sessionStorage.getItem('tk-logopen') === '1';
-  const hasReplay = steps && steps.length;
-  $('#app').innerHTML = head + (hasReplay ? '<h2>Replay</h2><div id="rpWrap"></div>' : g.type === 'bga' ? '<p class="small muted">No replay yet: this game needs re-importing with the current import tool.</p>' : '') +
-    `<details class="logacc panel" id="logacc" ${open ? 'open' : ''}><summary><h2>Log</h2></summary><div class="controls" style="justify-content:flex-end">
-    ${log.undo_checked ? `<label class="small"><input type="checkbox" id="su" ${showUndone ? 'checked' : ''}> show ${nUndone} undone tries</label>` : '<span class="tag">undo check pending: may include undone tries</span>'}</div><div class="log">${html}</div></details>`;
-  if (hasReplay) mountReplay($('#rpWrap'), g, steps);
-  $('#logacc').ontoggle = e => sessionStorage.setItem('tk-logopen', e.target.open ? '1' : '0');
-  const su = $('#su'); if (su) su.onchange = () => { store.set('tk-undone', su.checked); pageGame(n); };
-}
 
 
-/* Game analysis (test page, #/analyze/<game>[/<turn>]): one view built from the replay and the task checker.
+/* Replay (#/replay/<game>[/<turn>[/<card>]]): one view built from the replay and the turn checks (replaced the Game page and the
+   Task checker on 2026-12-10; their last code is in archive/). With a card, its summon + "destroy an enemy legend" goal is preset.
    Top: game picker, the replay's controls, the checker's scoreboard. Left: the checker's board (editable at the start of a turn,
    the replay's position read-only during the turn) with the turn's log under it. Right: both hands (the player to move's as the
    checker's card editor at the start of the turn), then the checks with the tasks on offer and the best move suggestion.
-   The Game page and the Task checker stay as they are until this is kept or dropped. */
+*/
 let azTimer = null;
-async function pageAnalyze(n, t) {
+async function pageAnalyze(n, t, card) {
   const games = S.games.filter(g => g.exact && g.table).sort((a, b) => b.n - a.n);
-  const g = games.find(x => x.n === +n) || games[0];
+  const any = S.games.find(x => x.n === +n);
+  const info = x => [x.winner && `${who(x.winner)} won${x.scores && x.scores.Alex != null ? ` ${x.scores.Alex}–${x.scores.Furf} (Alex–Furf)` : ''}${x.ended_by === 'concession' ? ' by concession' : ''}`,
+    x.decks && `${who('Alex')} ${deckTag(x.decks.Alex)} vs ${who('Furf')} ${deckTag(x.decks.Furf)}`, x.first && `${who(x.first)} went first`, x.date && esc(x.date), x.duration_min && x.duration_min + ' min', x.notes && esc(x.notes)].filter(Boolean).join(' · ');
+  if (any && !(any.exact && any.table)) { $('#app').innerHTML = `<h1>Replay · game ${any.n}</h1><div class="panel"><p class="small">${info(any)}</p><p class="muted">No replay for this game: it was ${any.type === 'bga' ? 'imported without move data' : 'played live'}, so there are no moves to show.</p></div><p><a href="#/stats/games">← All games</a></p>`; return; }
+  const g = any || games[0];
   if (!g) { $('#app').innerHTML = '<p>No games with full data.</p>'; return; }
+  let preset = card && t ? decodeURIComponent(card) : null;
   CK_EMBED = null;
   const opt = store.get('tk-az-opts', {});
-  $('#app').innerHTML = `<h1>Game analysis <span class="tag">test</span></h1>
-    <p class="muted small">Trial page combining the replay and the task checker. The <a href="#/game/${g.n}">Game page</a> and the <a href="#/checker">Task checker</a> are unchanged.</p>
+  $('#app').innerHTML = `<h1>Replay</h1>
     <div class="panel azbar"><button class="ghost" id="azPrev" title="Older game" aria-label="Older game">‹</button><select id="azGame" aria-label="Game">${games.map(x => `<option value="${x.n}" ${x.n === g.n ? 'selected' : ''}>Game ${x.n}${x.date ? ' · ' + esc(x.date) : ''}${x.winner ? ' · ' + esc(x.winner) + ' won' : ''}</option>`).join('')}</select><button class="ghost" id="azNext" title="Newer game" aria-label="Newer game">›</button>
-      ${g.type === 'bga' ? `<a class="small" href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a>` : ''}<span class="azstate small">Position at the start of the turn: <span id="ckState"></span></span></div>
+      ${g.type === 'bga' ? `<a class="small" href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a>` : ''}<a class="small" href="#/stats/games">all games</a><span class="azstate small">Position: <span id="ckState"></span></span><div class="azinfo small muted">${info(g)}</div></div>
     <div id="azTop"></div>
     <div class="ckgrid azgrid"><div class="azleft"><div class="panel azwin"><div class="azhead"><div id="azTurn"></div><button class="ghost small" id="azWide"></button></div><div id="azIn"><div id="azCtl"><p class="muted">Loading…</p></div></div><p id="azNote" class="small muted aznote"></p><div id="azBoard"></div></div><div id="azLog"></div><details class="panel logacc" id="azFull"><summary><b>Whole game log</b></summary><div class="log" id="azFullLog"><p class="muted small">Loading…</p></div></details></div><div class="ckright"><div id="azHands" class="azhands"></div><div id="azCol"></div><div id="azAssume"></div></div></div>`;
   // The timeline sits in the board window; "Wide timeline" moves it back to a full-width bar above (choice kept per browser).
   const wide = on => { store.set('tk-az-wide', on); $(on ? '#azTop' : '#azIn').appendChild($('#azCtl'));
     $('#azWide').textContent = on ? 'Collapse timeline' : 'Expand timeline'; $('#azWide').title = on ? 'Put the timeline back in the board window' : 'Show the timeline as a full-width bar above'; };
   wide(!!store.get('tk-az-wide', false)); $('#azWide').onclick = () => wide(!store.get('tk-az-wide', false));
-  const pick = d => { const i = games.indexOf(g) + d; if (games[i]) location.hash = '#/analyze/' + games[i].n; };
-  $('#azGame').onchange = e => { location.hash = '#/analyze/' + e.target.value; };
+  const pick = d => { const i = games.indexOf(g) + d; if (games[i]) location.hash = '#/replay/' + games[i].n; };
+  $('#azGame').onchange = e => { location.hash = '#/replay/' + e.target.value; };
   $('#azPrev').onclick = () => pick(1); $('#azNext').onclick = () => pick(-1);
   const steps = await ckSteps(g);
   if (!$('#azCtl')) return;
@@ -1527,6 +1507,7 @@ async function pageAnalyze(n, t) {
     if (my !== tok || !$('#azCol')) return;
     if (!ok) { CK = prev; if (parts) place(); return; }
     CK.art = artOn();
+    if (preset && m.start === +t) { CK.summon = preset; CK.killLeg = true; preset = null; } // from a "Holding a legend killer" link
     CK_EMBED = p => {
       parts = p; if (!$('#azCol')) return;
       $('#azCol').innerHTML = p.colHTML; $('#azAssume').innerHTML = p.assumeHTML;
@@ -1536,7 +1517,7 @@ async function pageAnalyze(n, t) {
     ckRender();
   };
   const key = 'rpa-' + g.n;
-  if (t) { const v = vmap.findIndex(m => m.start === +t); if (v >= 0) sessionStorage.setItem(key, v); history.replaceState(null, '', '#/analyze/' + g.n); }
+  if (t) { const v = vmap.findIndex(m => m.start === +t); if (v >= 0) sessionStorage.setItem(key, v); history.replaceState(null, '', '#/replay/' + g.n); }
   { const k0 = +(sessionStorage.getItem(key) || 0); if (!(k0 < vsteps.length)) sessionStorage.setItem(key, starts[0] || 0); else if (!starts.includes(k0) && kindAt(k0) !== 'mid') { let b = starts[0] || 0; for (const k of starts) if (k <= k0) b = k; sessionStorage.setItem(key, b); } }
   const rp = mountReplay($('#azCtl'), g, vsteps, { bare: true, starts, storeKey: key, onStep: (s, i, r) => {
     si = i; R = r;
@@ -1655,7 +1636,7 @@ function pageAdd() {
       data.games.push(g);
       await commitFiles({ 'data/games.json': gamesFile(data.games, data.players) }, `Add live game ${g.n}: ${g.winner} wins`);
       S.games = data.games; S.players = data.players;
-      toast(`Saved as game ${g.n}. The live site updates in about a minute.`); location.hash = '#/game/' + g.n;
+      toast(`Saved as game ${g.n}. The live site updates in about a minute.`); location.hash = '#/replay/' + g.n;
     } catch (err) { $('#fs').textContent = err.message; btn.disabled = false; }
   };
 }
@@ -1832,7 +1813,10 @@ function route() {
   const more = document.getElementById('more'); if (more) { more.open = false; more.classList.toggle('on', ['add', 'import', 'settings'].includes(page)); }
   window.scrollTo(0, 0);
   if (['add', 'import', 'settings'].includes(page) && !adminUnlocked()) return pageLocked();
-  ({ stats: pageStats, analysis: pageAnalysis, games: pageGames, game: () => pageGame(arg), replay: () => pageReplay(arg), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, checker: () => pageChecker(arg, arg2, arg3), analyze: () => pageAnalyze(arg, arg2), add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
+  // Old addresses (the Games list, Game page, Task checker and the test page) lead to the Replay page / Stats → Games.
+  const to = h => location.replace(h);
+  ({ stats: pageStats, analysis: pageAnalysis, games: () => to('#/stats/games'), game: () => to('#/replay/' + (arg || '')), replay: () => pageAnalyze(arg, arg2, arg3), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker,
+    checker: () => to('#/replay' + (arg && arg2 ? `/${arg}/${arg2}${arg3 ? '/' + arg3 : ''}` : '')), analyze: () => to('#/replay' + (arg ? '/' + arg + (arg2 ? '/' + arg2 : '') : '')), add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
 }
 /* ---------- hover cards: any card, legend or task name on the page shows the card ---------- */
 let cardIndex = null, cardRe = null;
