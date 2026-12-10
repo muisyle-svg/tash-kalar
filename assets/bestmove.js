@@ -80,11 +80,20 @@ function bmActual(g, steps, i, pos) {
   const tasks = ev.filter(x => x.k === 'task'), pts = x => +((/\((\d+) pt/.exec(x.name) || [])[1] || 0);
   const claim = tasks.length ? tasks[tasks.length - 1].card : null;
   const end = { ...pos, board, hand: kept, pending: school === 'Etherweave' ? (st.pending && st.pending[p]) || null : null,
-    frozen: school === 'Everfrost' ? ((st.frozen && st.frozen[p]) || [])[0] || null : null, discard: ckDiscOf(st, p, school), flare: fl,
+    frozen: school === 'Everfrost' ? ((st.frozen && st.frozen[p]) || [])[0] || null : null, discard: ckDiscOf(st, p, school), flare: fl, actions: 0,
     myPoints: (pos.myPoints || 0) + tasks.slice(0, -1).reduce((a, x) => a + pts(x), 0) };
   delete end.mot;
   const summ = ev.filter(x => x.k === 'summon' || x.k === 'legend').map(x => x.card || x.name);
-  return { pos: end, claim: claim && pos.offer.includes(claim) ? claim : null, summ, flare: ev.some(x => x.k === 'flare'), tasks: tasks.map(x => x.card),
+  // The turn as it was played, one group per BGA move: what the player did (from the replay's plain-English log) and the board after.
+  const groups = [];
+  for (let j = i; j <= e; j++) {
+    const x = steps[j], lines = (x.desc || []).filter(d => (!d.p || d.p === p) && d.text && !/\bdrew\b|extra turn/i.test(d.text)).map(d => d.text.replace(new RegExp('^' + p + ' '), ''));
+    if (!lines.length) continue;
+    const bd = {}; for (const [k, v] of x.board) bd[k] = (v.p === p ? 1 : -1) * (v.rank + 1);
+    const mk = {}; for (const [kind, at] of x.marks || []) if (at) mk[at] = kind === 'kill' ? 'kill' : 'move';
+    groups.push({ head: lines[0], lines: lines.slice(1), bd, mk, extra: x.turn !== t });
+  }
+  return { pos: end, groups, claim: claim && pos.offer.includes(claim) ? claim : null, summ, flare: ev.some(x => x.k === 'flare'), tasks: tasks.map(x => x.card),
     extra };
 }
 
@@ -132,6 +141,7 @@ function bmActualHTML(r, act) {
     <p class="small">${who} ${played}${same ? '. <b>Same plan as the suggestion</b> (the squares may differ)' : ''}.</p>
     <p class="small"><b>${verdict}</b>${rank >= 0 ? ` That plan ranked ${rank + 1} of the ${plans.length} plans the search rated.` : ''}</p>
     ${why.length ? `<ul class="small">${why.map(l => `<li>${esc(l.charAt(0).toUpperCase() + l.slice(1))}</li>`).join('')}</ul>` : ''}
+    ${act.groups && act.groups.length ? `<details class="cksolw"><summary>Steps and end of the turn</summary><ol class="cksol">${act.groups.map((g, k) => `${g.extra && (!k || !act.groups[k - 1].extra) ? '<li class="small muted" style="display:block"><b>Extra turn (Time Elemental)</b></li>' : ''}<li><div><b>${esc(g.head.charAt(0).toUpperCase() + g.head.slice(1))}</b>${g.lines.length ? `<ul>${g.lines.map(l => `<li>${esc(l.charAt(0).toUpperCase() + l.slice(1))}</li>`).join('')}</ul>` : ''}</div><div class="cksolb">${CK.art ? ckBoardArtSVG(g.bd, g.mk) : ckBoardSVG(g.bd, g.mk)}</div></li>`).join('')}${r.actual.end ? `<li class="end">${ckEndHTML(r.actual.end, CK.art ? ckBoardArtSVG(act.pos.board, {}) : ckBoardSVG(act.pos.board, {}))}</li>` : ''}</ol></details>` : ''}
     <p class="small muted">Rated with what ${who} could know at the table${$('#bmPeek') && $('#bmPeek').checked ? ' plus the opponent\'s real hand' : ''}; the end of the turn is taken from the replay${act.extra ? ', after the extra turn' : ''}.</p></div>`;
 }
 

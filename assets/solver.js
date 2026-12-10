@@ -1033,8 +1033,15 @@ const SV = (() => {
         counts: { mn: c.mn, mu: c.mu, on: c.on, ou: c.ou, mL: c.mL, oL: c.oL }, flareKept: s.flare >= 0, actLeft: s.act,
         raw: { eBeing, eTaskMe, eTaskOpp: eTask, myFl, hold: s.flare >= 0 ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
     };
+    // The end of the turn, in the shape the checker's "Show how" uses.
+    const endInfo = x => {
+      const s = x.s, c = count(s), e = endOf(s, c, x.claim), ok = offer.filter(t => TASKS[t](s));
+      return { task: x.claim, claim: x.claim ? VAL[x.claim] || 0 : 0, myTasks: pos.myPoints || 0, oppTasks: pos.oppPoints || 0, mineL: c.mL, oppL: c.oL, myPend: s.pend || null, oppPend: !!pos.oppPending,
+        me: e.me, op: e.op, lastTurn: !!pos.lastTurn, win: e.me > e.op || (e.me === e.op && tbOf(c) > 0), deck: pos.deck, draws: e.draws, deckOut: e.deckOut, ends: e.trig,
+        met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.slice(), frozen: s.frozen, flare: s.flare, sup: s.sup.slice() };
+    };
     // Rate given end positions only (no search): used by tools/tune-bestmove.js.
-    if (opts.rate) return opts.rate.map(r => full({ s: r.s, claim: r.claim || null, ovr: r.ovr }));
+    if (opts.rate) return opts.rate.map(r => { const x = full({ s: r.s, claim: r.claim || null, ovr: r.ovr }); if (opts.endInfo) x.end = endInfo(x); return x; });
     /* 1. Every end of turn: keep the best few of each plan (which cards, flare, claim, trigger). Each state points to the one
        before it (par), so the line that led to a position can be read back. */
     let seen = new Seen(opts.bits || (limit > 3e6 ? 24 : 22)), nodes = 0, ends = 0, complete = false, mode = 'all', beamW = 0, seeds = 0;
@@ -1155,13 +1162,6 @@ const SV = (() => {
     ev.sort((a, b) => value(b) - value(a));
     // Plans: the best position of each distinct plan.
     const plans = []; const gotSig = new Set(); for (const x of ev) if (!gotSig.has(x.sig)) { gotSig.add(x.sig); plans.push(x); }
-    // The end of the turn, in the shape the checker's "Show how" uses.
-    const endInfo = x => {
-      const s = x.s, c = count(s), e = endOf(s, c, x.claim), ok = offer.filter(t => TASKS[t](s));
-      return { task: x.claim, claim: x.claim ? VAL[x.claim] || 0 : 0, myTasks: pos.myPoints || 0, oppTasks: pos.oppPoints || 0, mineL: c.mL, oppL: c.oL, myPend: s.pend || null, oppPend: !!pos.oppPending,
-        me: e.me, op: e.op, lastTurn: !!pos.lastTurn, win: e.me > e.op || (e.me === e.op && tbOf(c) > 0), deck: pos.deck, draws: e.draws, deckOut: e.deckOut, ends: e.trig,
-        met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.slice(), frozen: s.frozen, flare: s.flare, sup: s.sup.slice() };
-    };
     const out = x => ({ P: x.P, m: x.m, f: x.f, sig: x.sig, labs: x.trail.filter(t => t.lab).map(t => t.lab), trace: traceOf(x.trail, NOGOAL, endInfo(x)), ...(opts.state ? { s: x.s } : {}) });
     const best = plans[0], second = plans[1];
     const sameVariants = ev.filter(x => x.sig === best.sig && value(best) - value(x) < .005).length;
@@ -1192,7 +1192,7 @@ else if (typeof importScripts === 'function' && typeof document === 'undefined')
       SV.setCards(cards);
       if (best) { const r = SV.bestMove(pos, best, { limit, ms, progress: p => self.postMessage({ progress: p }) });
         // The move actually played (end of the turn rebuilt from the replay), rated the same way.
-        if (actual) try { const [a] = SV.bestMove({ ...pos, myPoints: actual.pos.myPoints }, best, { rate: [{ s: SV._.initState(actual.pos), claim: actual.claim }] }); r.actual = { P: a.P, m: a.m, f: a.f }; } catch (err) { r.actualError = String(err && err.message || err); }
+        if (actual) try { const [a] = SV.bestMove({ ...pos, myPoints: actual.pos.myPoints }, best, { rate: [{ s: SV._.initState(actual.pos), claim: actual.claim }], endInfo: true }); r.actual = { P: a.P, m: a.m, f: a.f, end: a.end }; } catch (err) { r.actualError = String(err && err.message || err); }
         self.postMessage({ best: r }); return; }
       goals.forEach((g, i) => { const r = SV.solve(pos, g, { limit, trace, progress: n => self.postMessage({ i, progress: n }) }); self.postMessage({ i, ...r }); });
       self.postMessage({ done: true });
