@@ -1412,20 +1412,8 @@ function pageGames() {
   $('#app').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => location.hash = '#/game/' + tr.dataset.n);
 }
 
-async function pageGame(n) {
-  const g = S.games.find(x => x.n === +n); if (!g) { $('#app').innerHTML = '<p>Game not found.</p>'; return; }
-  const showUndone = store.get('tk-undone', false);
-  const head = `<p><a href="#/games">← All games</a></p><h1>Game ${g.n} ${g.type === 'bga' ? `<span class="muted small">BGA table ${g.table} · <a href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a></span>` : ''}</h1>
-  <div class="panel">${g.variant ? `<p><b>${esc(g.variant)}</b></p>` : ''}
-    <p><b>Winner:</b> ${who(g.winner)} ${g.scores && g.scores.Alex != null ? `(${g.scores.Alex}–${g.scores.Furf}, Alex–Furf)` : ''} ${g.ended_by === 'concession' ? '· by concession' : ''}</p>
-    ${g.decks ? `<p><b>Decks:</b> ${who('Alex')} ${deckTag(g.decks.Alex)} vs ${who('Furf')} ${deckTag(g.decks.Furf)} · <b>First:</b> ${who(g.first)}</p>` : ''}
-    <p class="small muted">${[g.date && 'Date: ' + g.date, g.start && `Played ${g.start} – ${g.end}`, g.duration_min && g.duration_min + ' min', g.trigger && 'End triggered by: ' + g.trigger, g.te && 'TE: ' + g.te, g.undos && `Undos: Alex ${g.undos.Alex}, Furf ${g.undos.Furf}`, g.notes].filter(Boolean).map(esc).join(' · ')}</p></div>`;
-  if (!g.table) { $('#app').innerHTML = head + '<p class="muted">Live game: no move log.</p>'; return; }
-  $('#app').innerHTML = head + '<p class="muted">Loading…</p>';
-  const log = await loadLog(g.table);
-  if (!log) { $('#app').innerHTML = head + '<p class="muted">No log saved for this game.</p>'; return; }
-  const raw = g.exact ? await loadRaw(g.table) : null;
-  let desc = null, steps = null; if (raw) try { steps = buildReplay(g, raw, log); desc = steps.descByMove; } catch (e) { console.error(e); }
+// The whole game's log, one block per turn: the replay's plain-English lines where raw data exists, BGA's text otherwise.
+function gameLogHTML(log, desc, showUndone) {
   const lines = log.lines.filter(l => showUndone || !l[5]);
   let html = '', cur = null, buf = '';
   const flush = () => { if (buf) html += `<div class="turn" style="--c:var(--${cur === 'Alex' ? 'alex' : cur === 'Furf' ? 'furf' : 'line'})">${buf}</div>`; buf = ''; };
@@ -1440,6 +1428,23 @@ async function pageGame(n) {
     row(l[2] || null, l[1], l[0], esc(desc ? rpNames(l[6]) : l[6]), l[5]);
   }
   flush();
+  return html;
+}
+async function pageGame(n) {
+  const g = S.games.find(x => x.n === +n); if (!g) { $('#app').innerHTML = '<p>Game not found.</p>'; return; }
+  const showUndone = store.get('tk-undone', false);
+  const head = `<p><a href="#/games">← All games</a></p><h1>Game ${g.n} ${g.type === 'bga' ? `<span class="muted small">BGA table ${g.table} · <a href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a></span>` : ''}</h1>
+  <div class="panel">${g.variant ? `<p><b>${esc(g.variant)}</b></p>` : ''}
+    <p><b>Winner:</b> ${who(g.winner)} ${g.scores && g.scores.Alex != null ? `(${g.scores.Alex}–${g.scores.Furf}, Alex–Furf)` : ''} ${g.ended_by === 'concession' ? '· by concession' : ''}</p>
+    ${g.decks ? `<p><b>Decks:</b> ${who('Alex')} ${deckTag(g.decks.Alex)} vs ${who('Furf')} ${deckTag(g.decks.Furf)} · <b>First:</b> ${who(g.first)}</p>` : ''}
+    <p class="small muted">${[g.date && 'Date: ' + g.date, g.start && `Played ${g.start} – ${g.end}`, g.duration_min && g.duration_min + ' min', g.trigger && 'End triggered by: ' + g.trigger, g.te && 'TE: ' + g.te, g.undos && `Undos: Alex ${g.undos.Alex}, Furf ${g.undos.Furf}`, g.notes].filter(Boolean).map(esc).join(' · ')}</p></div>`;
+  if (!g.table) { $('#app').innerHTML = head + '<p class="muted">Live game: no move log.</p>'; return; }
+  $('#app').innerHTML = head + '<p class="muted">Loading…</p>';
+  const log = await loadLog(g.table);
+  if (!log) { $('#app').innerHTML = head + '<p class="muted">No log saved for this game.</p>'; return; }
+  const raw = g.exact ? await loadRaw(g.table) : null;
+  let desc = null, steps = null; if (raw) try { steps = buildReplay(g, raw, log); desc = steps.descByMove; } catch (e) { console.error(e); }
+  const html = gameLogHTML(log, desc, showUndone);
   const nUndone = log.lines.filter(l => l[5]).length;
   const open = sessionStorage.getItem('tk-logopen') === '1';
   const hasReplay = steps && steps.length;
@@ -1467,9 +1472,9 @@ async function pageAnalyze(n, t) {
   $('#app').innerHTML = `<h1>Game analysis <span class="tag">test</span></h1>
     <p class="muted small">Trial page combining the replay and the task checker. The <a href="#/game/${g.n}">Game page</a> and the <a href="#/checker">Task checker</a> are unchanged.</p>
     <div class="panel azbar"><button class="ghost" id="azPrev" title="Older game" aria-label="Older game">‹</button><select id="azGame" aria-label="Game">${games.map(x => `<option value="${x.n}" ${x.n === g.n ? 'selected' : ''}>Game ${x.n}${x.date ? ' · ' + esc(x.date) : ''}${x.winner ? ' · ' + esc(x.winner) + ' won' : ''}</option>`).join('')}</select><button class="ghost" id="azNext" title="Newer game" aria-label="Newer game">›</button>
-      <a class="small" href="#/game/${g.n}">game page and log</a><span class="azstate small">Position at the start of the turn: <span id="ckState"></span></span></div>
+      ${g.type === 'bga' ? `<a class="small" href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a>` : ''}<span class="azstate small">Position at the start of the turn: <span id="ckState"></span></span></div>
     <div id="azCtl"><p class="muted">Loading…</p></div><div id="azScore"></div>
-    <div class="ckgrid azgrid"><div class="azleft"><div id="azBoard"></div><div id="azLog"></div></div><div class="ckright"><div id="azHands" class="azhands"></div><div id="azCol"></div><div id="azAssume"></div></div></div>`;
+    <div class="ckgrid azgrid"><div class="azleft"><p id="azNote" class="small muted aznote"></p><div id="azBoard"></div><div id="azLog"></div><details class="panel logacc" id="azFull"><summary><b>Whole game log</b></summary><div class="log" id="azFullLog"><p class="muted small">Loading…</p></div></details></div><div class="ckright"><div id="azHands" class="azhands"></div><div id="azCol"></div><div id="azAssume"></div></div></div>`;
   const pick = d => { const i = games.indexOf(g) + d; if (games[i]) location.hash = '#/analyze/' + games[i].n; };
   $('#azGame').onchange = e => { location.hash = '#/analyze/' + e.target.value; };
   $('#azPrev').onclick = () => pick(1); $('#azNext').onclick = () => pick(-1);
@@ -1478,67 +1483,54 @@ async function pageAnalyze(n, t) {
   if (!steps || !steps.length) { $('#azCtl').innerHTML = '<p class="muted">This game has no replay data.</p>'; return; }
   // A turn in the address starts at the start of that turn (the last step before it).
   if (t) { const k = steps.findIndex(x => x.turn === +t && x.p); if (k > 0) sessionStorage.setItem('rp-' + g.n, k - 1); history.replaceState(null, '', '#/analyze/' + g.n); }
-  // Checks can start from any step between actions (the start of a turn, or after an action has fully resolved): `want` is the
-  // step on screen when it is one, `loadedAt` the step the checker holds.
-  let want = null, loadedAt = -1, si = 0, ss = null, R = null, parts = null, loading = false;
-  // The turn a step belongs to: at a turn's last step the board is the start of the next turn, so that one is analysed.
+  // The editors always show the step on screen: every step is loaded into the checker as soon as it is shown (no delay, nothing
+  // swapped out), also while the replay plays. Checks only make sense between actions, so mid-effect steps dim the checks.
+  let si = 0, ss = null, R = null, parts = null, tok = 0;
   const turnAt = i => { const nx = steps[i + 1]; return nx && nx.p ? nx.turn : steps[i].turn; };
-  const other = p => PEOPLE.find(q => q !== p);
   const prevClean = i => { let k = i; while (k > 0 && !ckCleanAt(steps, k)) k--; return k; };
-  // Board and hands for the step on screen: the checker's editors where checks can start, the replay's position elsewhere.
   const place = () => {
-    if (!R || !$('#azBoard') || loading) return;
-    const playing = R.playing, ready = !playing && parts && CK && CK.game === g.n && loadedAt === si;
-    $('#azCol').classList.toggle('azstale', !ready);
-    if (ready) {
-      $('#azBoard').innerHTML = parts.boardPanel;
-      // At a turn start the step shown is the last one of the previous turn, so the opponent's panel would still say "to play".
-      $('#azHands').innerHTML = parts.cardsPanel + R.playerHTML(CK.opp).replace('<span class="tag">to play</span>', '').replace('rpp turn', 'rpp');
-      return;
-    }
-    // The replay's position, read-only, drawn the same way (seen from the loaded player so colours and piece art stay put).
-    const mover = (steps[si + 1] && steps[si + 1].p) || ss.p || PEOPLE[0];
-    const me = CK && CK.me ? CK.me : 'Alex', bd = {}, mk = {};
-    for (const [k, v] of ss.board) bd[k] = (v.p === me ? 1 : -1) * (v.rank + 1);
-    for (const m of ss.marks || []) for (const k of m.slice(1, m[0] === 'move' ? 3 : 2)) if (typeof k === 'string') mk[k] = m[0];
-    const back = prevClean(si);
-    const note = playing ? 'Playing: the checks and editing come back when you pause.'
-      : want == null ? `In the middle of an effect: checks pick up once it has finished (step forward), or <button class="ghost cklink" id="azJump">go back to before it</button>.`
-      : 'Loading the checks for this position…';
-    $('#azBoard').innerHTML = `<div class="panel"><div class="ckboardro">${CK ? (CK.art ? ckBoardArtSVG(bd, mk) : ckBoardSVG(bd, mk)) : ''}</div><p class="small muted" style="margin:6px 0 0">${note}</p></div>`;
-    $('#azHands').innerHTML = R.playerHTML(mover) + R.playerHTML(other(mover));
-    if (!playing && want == null) { $('#azJump').onclick = () => rp.go(back); const ro = $('#azBoard .ckboardro'); ro.onclick = () => rp.go(back); ro.title = 'Click to go back to before this effect and edit'; }
+    if (!R || !parts || !$('#azBoard')) return;
+    const clean = ckCleanAt(steps, si), dim = (!clean && ckPristine()) || R.playing;
+    $('#azCol').classList.toggle('azstale', dim);
+    $('#azNote').innerHTML = R.playing ? 'Playing: checks are paused.' : !clean ? `In the middle of an effect: checks pick up once it has finished, or <button class="ghost cklink" id="azBack">go back to before it</button>.` : '&nbsp;';
+    if ($('#azBack')) $('#azBack').onclick = () => rp.go(prevClean(si));
+    $('#azBoard').innerHTML = parts.boardPanel;
+    // At a turn start the step shown is the last one of the previous turn, so the opponent's panel would still say "to play".
+    $('#azHands').innerHTML = parts.cardsPanel + R.playerHTML(CK.opp).replace('<span class="tag">to play</span>', '').replace('rpp turn', 'rpp');
   };
   const load = async at => {
+    const my = ++tok;
     if (ckWorker) { ckWorker.terminate(); ckWorker = null; } if (bmWorker) { bmWorker.terminate(); bmWorker = null; }
     Object.assign(opt, store.get('tk-az-opts', {}));
-    loading = true;
-    CK = Object.assign(ckDefault(), { limit: opt.limit || 2000000, bmLimit: opt.bmLimit }); parts = null;
+    const next = Object.assign(ckDefault(), { limit: opt.limit || 2000000, bmLimit: opt.bmLimit, art: artOn() });
+    const prev = CK; CK = next;
+    const ok = await ckLoadGame(g.n, turnAt(at), at);
+    if (my !== tok || !$('#azCol')) return;
+    if (!ok) { CK = prev; return; }
+    CK.art = artOn();
     CK_EMBED = p => {
       parts = p; if (!$('#azCol')) return;
       $('#azCol').innerHTML = p.colHTML; $('#azAssume').innerHTML = p.assumeHTML;
       $('#azScore').innerHTML = ckScoreboard(); const st = $('#ckState'); if (st) st.innerHTML = ckStateHTML();
       place();
     };
-    const okLoad = await ckLoadGame(g.n, turnAt(at), at); loading = false;
-    if (want !== at || !$('#azCol')) return;
-    if (!okLoad) { loadedAt = -1; $('#azCol').innerHTML = '<p class="muted small">Nothing to check at this step.</p>'; $('#azAssume').innerHTML = $('#azScore').innerHTML = ''; place(); return; }
-    loadedAt = at; CK.art = artOn();
     ckRender();
   };
   // Turn starts: the step before each turn's first action (the board the player to move sees).
   const starts = steps.map((x, k) => k > 0 && x.p && (steps[k - 1].turn !== x.turn || !steps[k - 1].p) ? k - 1 : -1).filter(k => k >= 0);
   { const k0 = +(sessionStorage.getItem('rp-' + g.n) || 0); if (!starts.includes(k0)) { let b = starts[0] || 0; for (const k of starts) if (k <= k0) b = k; sessionStorage.setItem('rp-' + g.n, b); } }
+  let loadedAt = -1;
   const rp = mountReplay($('#azCtl'), g, steps, { bare: true, starts, onStep: (s, i, r) => {
     si = i; ss = s; R = r;
     $('#azLog').innerHTML = r.logHTML;
     const on = document.querySelector('#azLog .rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
-    if (r.playing) { clearTimeout(azTimer); place(); return; } // no checker loads while playing; stopping redraws this step
-    want = ckCleanAt(steps, i) ? i : null;
-    if (want != null && want !== loadedAt) { parts = null; place(); clearTimeout(azTimer); const at = want; azTimer = setTimeout(() => load(at), 250); return; }
-    if (want != null && CK && parts && CK.art !== artOn()) { CK.art = artOn(); ckRender(); return; } // the Artwork box was changed
-    place(); if (want != null && parts) ckWire();
+    if (i !== loadedAt) { loadedAt = i; load(i); return; }
+    if (CK && parts && CK.art !== artOn()) { CK.art = artOn(); ckRender(); return; } // the Artwork box was changed
+    place(); ckWire(); // pausing: same step, refresh the note and dimming
   } });
+  // The whole game's text log, folded away under the turn log.
+  (async () => { const log = g.table && await loadLog(g.table); const el = $('#azFullLog'); if (!el) return;
+    el.innerHTML = log ? gameLogHTML(log, steps.descByMove, false) : '<p class="muted small">No log saved for this game.</p>'; })();
 }
 
 function patternHTML(rows, px = 18) {
