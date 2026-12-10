@@ -1499,9 +1499,9 @@ async function pageAnalyze(n, t) {
       for (const m of ss.marks || []) for (const k of m.slice(1, m[0] === 'move' ? 3 : 2)) if (typeof k === 'string') mk[k] = m[0];
       const art = CK.art;
       $('#azBoard').innerHTML = `<div class="panel"><div class="ckboardro">${art ? ckBoardArtSVG(bd, mk) : ckBoardSVG(bd, mk)}</div>
-        <p class="small muted" style="margin:6px 0 0">${ready ? `During turn ${cur}: the board after this action. The checks are for the start of the turn. <button class="ghost cklink" id="azJump">Go to the start of turn ${cur}</button> to edit the position.` : 'Loading the checks for this turn…'}</p></div>`;
+        <p class="small muted" style="margin:6px 0 0">${ready ? `During turn ${cur}: the board after this action. Editing and the checks use the start of the turn: <button class="ghost cklink" id="azJump">back to the start of turn ${cur}</button>` : 'Loading the checks for this turn…'}</p></div>`;
       $('#azHands').innerHTML = R.playerHTML(me) + R.playerHTML(other(me));
-      if (ready) $('#azJump').onclick = () => rp.go(startIdx);
+      if (ready) { $('#azJump').onclick = () => rp.go(startIdx); $('#azBoard .ckboardro').onclick = () => rp.go(startIdx); $('#azBoard .ckboardro').title = 'Click to go back to the start of the turn and edit'; }
     }
   };
   const load = async turn => {
@@ -1520,7 +1520,10 @@ async function pageAnalyze(n, t) {
     startIdx = k - 1; CK.art = artOn();
     ckRender();
   };
-  const rp = mountReplay($('#azCtl'), g, steps, { bare: true, onStep: (s, i, r) => {
+  // Turn starts: the step before each turn's first action (the board the player to move sees).
+  const starts = steps.map((x, k) => k > 0 && x.p && (steps[k - 1].turn !== x.turn || !steps[k - 1].p) ? k - 1 : -1).filter(k => k >= 0);
+  { const k0 = +(sessionStorage.getItem('rp-' + g.n) || 0); if (!starts.includes(k0)) { let b = starts[0] || 0; for (const k of starts) if (k <= k0) b = k; sessionStorage.setItem('rp-' + g.n, b); } }
+  const rp = mountReplay($('#azCtl'), g, steps, { bare: true, starts, onStep: (s, i, r) => {
     si = i; ss = s; R = r;
     $('#azLog').innerHTML = r.logHTML;
     const on = document.querySelector('#azLog .rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
