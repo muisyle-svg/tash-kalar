@@ -1,8 +1,9 @@
 :root{
   --bg:#f6f4ef; --panel:#fff; --ink:#1f2328; --muted:#6b6f76; --line:#e3dfd6; --accent:#7a4b17;
   --alex:#2f6fb3; --furf:#c0532a; --win:#2e7d4f; --loss:#b23a3a;
-  --Imperial:#b08a2e; --Northern:#b08a2e; --Southern:#b08a2e; --Highland:#a33b2b; --Sylvan:#3f7f3a;
-  --Everfrost:#3b86b0; --Nethervoid:#6b3fa0; --Etherweave:#2a8c86; --Legends:#c46a1b;
+  /* deck colours taken from the card frames (img/*_big.jpg) */
+  --Imperial:#4d6670; --Northern:#2c7471; --Southern:#a8402f; --Highland:#c2a46a; --Sylvan:#5f7a22;
+  --Everfrost:#8fbad6; --Nethervoid:#d8742a; --Etherweave:#7a62b0; --Legends:#b8892a;
 }
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
@@ -36,6 +37,8 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 tr.click{cursor:pointer} tr.click:hover td{background:#fbf6ea}
 .tablewrap{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:10px}
 .deck{display:inline-block;padding:1px 8px;border-radius:999px;color:#fff;font-size:12px;font-weight:600;white-space:nowrap}
+.deck.dk-Highland,.deck.dk-Everfrost,.deck.dk-Nethervoid,.deck.dk-Legends{color:#1f2328}
+.deck.dk-Imperial{background:linear-gradient(90deg,var(--Northern) 50%,var(--Southern) 50%)!important}
 .p-Alex{color:var(--alex);font-weight:600} .p-Furf{color:var(--furf);font-weight:600}
 .tag{display:inline-block;padding:0 6px;border-radius:4px;background:#eee7da;font-size:12px}
 .bar{height:8px;border-radius:4px;background:#eee;overflow:hidden;min-width:60px}

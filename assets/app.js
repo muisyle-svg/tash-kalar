@@ -8,7 +8,7 @@ const fam = d => (d === 'Northern' || d === 'Southern') ? 'Imperial' : d;
 const $ = (sel, el = document) => el.querySelector(sel);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '–';
-const deckTag = d => d ? `<span class="deck" style="background:var(--${fam(d)},#888)">${esc(d)}</span>` : '';
+const deckTag = d => d ? `<span class="deck dk-${esc(d)}" style="background:var(--${d},var(--${fam(d)},#888))">${esc(d)}</span>` : '';
 const who = p => p && PEOPLE.includes(p) ? `<span class="p-${p}">${p}</span>` : esc(p || '');
 const other = p => p === 'Alex' ? 'Furf' : 'Alex';
 const std = () => S.games.filter(g => g.type !== 'draft');

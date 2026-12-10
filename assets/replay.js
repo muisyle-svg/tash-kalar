@@ -279,8 +279,8 @@ function mountReplay(el, g, steps, opts = {}) {
       }
       const k = allCards().find(x => x.name === c); if (!k) return `<div class="rpcard"><h5>${esc(c)}</h5></div>`;
       const leg = S.cards.legends.some(l => l.name === c);
-      if (frozenOnly) return `<div class="rpcard" style="--c:var(--${fam(k.deck)},#999)"><h5>${esc(c)}<span>Frozen</span></h5><p>❄ ${esc((k.effect || '').split(/❄\s*Frozen:\s*/)[1] || k.effect || '')}</p></div>`;
-      return `<div class="rpcard ${leg ? 'leg' : ''}" style="--c:var(--${fam(k.deck)},#999)"><h5>${esc(c)}<span>${leg ? 'Legend' : LEVEL[k.level] || ''}</span></h5>${patternHTML(k.pattern, 12)}<p>${esc(k.effect || '')}</p></div>`;
+      if (frozenOnly) return `<div class="rpcard" style="--c:var(--${k.deck},var(--${fam(k.deck)},#999))"><h5>${esc(c)}<span>Frozen</span></h5><p>❄ ${esc((k.effect || '').split(/❄\s*Frozen:\s*/)[1] || k.effect || '')}</p></div>`;
+      return `<div class="rpcard ${leg ? 'leg' : ''}" style="--c:var(--${k.deck},var(--${fam(k.deck)},#999))"><h5>${esc(c)}<span>${leg ? 'Legend' : LEVEL[k.level] || ''}</span></h5>${patternHTML(k.pattern, 12)}<p>${esc(k.effect || '')}</p></div>`;
     };
     // Tasks on offer: the task card itself (artwork), or its name, points and requirement.
     const taskBox = t => { const k = S.cards.tasks.find(x => x.name === t);
