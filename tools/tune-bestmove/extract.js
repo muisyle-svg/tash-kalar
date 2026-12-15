@@ -28,7 +28,7 @@ const out=await pg.evaluate(async()=>{
         offer:(st.tasks||[]).filter(x=>S.cards.tasks.some(k=>k.name===x)),myPoints:taskPts(A),oppPoints:taskPts(B),oppPending:pend(B),lastTurn:false,deck:st.deckLeft&&st.deckLeft[A]!=null?st.deckLeft[A]:null};
       // info as A knew it: fake a steps view where step j is A's
       const fake=steps.slice(0,j+1); fake.school=steps.school; fake[j]={...steps[j],p:A};
-      const info=bmInfo(g,fake,j,false); info.endTrig=endTrig; info.myTurn=steps[starts[n-1]].own||null; info.oppDeck=st.deckLeft&&st.deckLeft[B]!=null?st.deckLeft[B]:null;
+      const info=bmInfo(g,fake,j,false); info.endTrig=endTrig; info.oppDeck=st.deckLeft&&st.deckLeft[B]!=null?st.deckLeft[B]:null;
       const h0=(steps[starts[n-1]-1].hand[A]||[]).filter(c=>deck.includes(c)), drew=pos.hand.filter(c=>deck.includes(c)&&!h0.includes(c)).length;
       const evOf=(k0,k1,q)=>steps.slice(k0,k1).flatMap(x=>x.ev||[]).filter(e=>e.p===q);
       const nb=evOf(j,starts[n+1]??steps.length,B), na=starts[n+1]!=null?evOf(starts[n+1],starts[n+2]??steps.length,A):null;

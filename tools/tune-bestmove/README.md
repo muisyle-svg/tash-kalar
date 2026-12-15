@@ -33,4 +33,4 @@ such squares (the opponent's hand by the chance they hold each card). Before, al
 `fit.js` now reads `H2BAR` from solver.js, `OLDBAR=1` for older features). Next-turn task points: correlation with what
 really happened 0.419 → 0.486 (opponent), 0.264 → 0.310 (you). Outcome CV log loss 0.5866 → 0.5890 with the current
 weights (0.5887 refit; noise level, weights kept). Agreement on 40 sampled turns: claim 36 → 36, plan 20 → 18, top 3 29 → 31.
-2026-12-15: `bmInfo` now gives `myTurn` / `oppTurns`; legend chances are 0 on a player's first three turns (never happened in the data). `extract.js` sets `info.myTurn` of the turn just played. Outcome fit unchanged (CV 0.5889 → 0.5883 with refit, noise); weights kept.
+2026-12-15: legend chances from what each legend's pattern lacks on the board (`calibrate4.js` → `LG0`/`LGF`/`LG2O`/`LG2M`; replaced a short-lived first-three-turns rule). `CAL.leg` refit from `f.raw.pLegRaw` vs `nextB.leg`; `H2BAR.lo/lm` = mean `l2o`/`l2m`. Outcome fit unchanged (CV 0.5896 default weights; noise); weights kept.

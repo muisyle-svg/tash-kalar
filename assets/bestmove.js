@@ -33,10 +33,7 @@ function bmInfo(g, steps, i, peek, cards = S.cards) {
   const myPool = deckOf(schoolOf(p)).filter(c => !usedMe.has(c) && !myHand.includes(c) && c !== mPend && c !== mFroz);
   const trig = steps.slice(0, i).flatMap(x => x.desc.map(d => d.text || '')).some(d => /end of the game has been triggered/i.test(d));
   return { next: st.nextTask || null, oppBeings, oppLegs, oppPend: oPend, flares, myPool, oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : null, endTrig: trig, peek: !!peek,
-    oppSchool: schoolOf(o), oppPoolSize: oppBeings.length, legPoolSize: oppLegs.length,
-    // turns played so far: the number of this turn for the player to move, and the opponent's turns before it (no legend is
-    // ever summoned on a player's first three turns)
-    myTurn: steps[i].own || null, oppTurns: steps.slice(0, i).reduce((m, x) => x.p === o ? Math.max(m, x.own || 0) : m, 0) };
+    oppSchool: schoolOf(o), oppPoolSize: oppBeings.length, legPoolSize: oppLegs.length };
 }
 
 /* ---------- the panel ---------- */
@@ -216,7 +213,10 @@ function bmResultHTML(r, info, actual) {
   const confWord = r.conf >= .8 ? 'high' : r.conf >= .6 ? 'medium' : 'low';
   const task = t => `${bmCard(t.t)} ${t.why ? `(${t.why}: ${bmPct(t.p)})` : t.k == null ? `<span class="muted">(needs beings or upgrades: about ${bmPct(t.p)})</span>` : t.k === 0 ? '(already met on the board)' : t.k <= 3 ? `(${t.k} placement${t.k === 1 ? '' : 's'} away: ${bmPct(t.p)})` : `(more than 3 placements away: ${bmPct(t.p)})`}`;
   const away = c => c <= 0 ? 'ready' : `about ${Math.ceil(c)} action${Math.ceil(c) === 1 ? '' : 's'} away`;
-  const ready = l => `${bmCard(l.n)} ${l.cost <= 0 ? 'pattern already on the board' : `${away(l.cost)} from its pattern`}`;
+  // A legend's pattern by what it still lacks on the board (upgraded pieces can't come from a placement action).
+  const gapTxt = q => { const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, n = q.e + q.x, a = [q.hu ? `${pl(q.hu, 'piece')} upgraded` : '', q.h - q.hu ? pl(q.h - q.hu, 'more upgraded piece') : '', n ? pl(n, 'more piece') : ''].filter(Boolean);
+    return a.length ? `needs ${a.join(' and ')}` : 'pattern already on the board'; };
+  const legTxt = l => `${bmCard(l.n)} (${l.gap ? gapTxt(l.gap) : away(l.cost)}: ${bmPct(l.p / (l.ph || 1))}${l.ph < 1 ? " if they hold it" : ""})`;
   // Factor table for the best plan.
   const legNow = v => Object.values(CK.board).filter(x => x === v).length, killed = legNow(-3) - f.counts.oL, made = f.counts.mL - legNow(3);
   const facts = [
@@ -224,10 +224,10 @@ function bmResultHTML(r, info, actual) {
     `<li><b>Score after the turn:</b> ${esc(me)} ${f.me} – ${f.op} ${esc(op)}${f.claim ? ` (claiming ${bmCard(f.claim)} for ${f.claimV})` : ''}.</li>`,
     `<li><b>End of the game:</b> ${CK.lastTurn ? 'this is the last turn.' : info.endTrig ? `already triggered${CK.endTrigTurn ? ` on turn ${CK.endTrigTurn}` : ''}, so nothing this turn can trigger it again (drawing your last card included); the opponent plays the last turn after this one.` : f.trig ? `triggered by this move${f.deckOut ? ' (you draw your last card)' : ''}: the opponent gets one last turn, then you get one more.` : `not triggered; about ${f.Rm} more turn${f.Rm === 1 ? '' : 's'} for you and ${f.Ro} for the opponent expected.`}</li>`,
     `<li><b>Tasks on offer afterwards</b> and the opponent's chance to claim each next turn: ${f.oppTasks.map(task).join('; ') || 'none'}${f.claim && info.next ? ` (${bmCard(info.next)} comes up because of your claim)` : ''}.</li>`,
-    `<li><b>Opponent's legends:</b> ${f.pLeg < .02 ? 'nothing looks close.' : `about a ${bmPct(f.pLeg)} chance they summon one next turn${f.oppLegs.filter(l => l.cost <= 2).length ? `; closest: ${f.oppLegs.filter(l => l.cost <= 2).slice(0, 3).map(ready).join(', ')}` : ''}.`}${f.teO && f.pTEo >= .01 ? ` ${bmCard('Time Elemental')} (if they hold it: ${bmPct(f.teO.ph)}) is ${away(f.teO.cost)} from its pattern: about ${bmPct(f.pTEo)} next turn.` : ''}${f.oppPend ? ` Their pending being ${bmCard(f.oppPend.n)} is ${f.oppPend.cost <= 0 ? 'ready to summon' : away(f.oppPend.cost)}.` : ''}</li>`,
+    `<li><b>Opponent's legends:</b> ${f.pLeg < .02 ? 'nothing looks close.' : `about a ${bmPct(f.pLeg)} chance they summon one next turn${f.oppLegs.filter(l => l.p >= .01).length ? `; closest: ${f.oppLegs.filter(l => l.p >= .01).slice(0, 3).map(legTxt).join(', ')}` : ''}.`}${f.teO && f.pTEo >= .01 && !f.oppLegs.slice(0, 3).some(l => l.n === 'Time Elemental' && l.p >= .01) ? ` ${bmCard('Time Elemental')} (if they hold it: ${bmPct(f.teO.ph)}) is ${f.teO.gap ? gapTxt(f.teO.gap) : away(f.teO.cost)}: about ${bmPct(f.pTEo)} next turn.` : ''}${f.oppPend ? ` Their pending being ${bmCard(f.oppPend.n)} is ${f.oppPend.cost <= 0 ? 'ready to summon' : away(f.oppPend.cost)}.` : ''}</li>`,
     `<li><b>Opponent's flare:</b> ${f.pf ? `${bmPct(f.pf)} of the flares they might hold would be usable (after this move you have ${f.counts.mn - f.counts.on >= 0 ? `${f.counts.mn - f.counts.on} more` : `${f.counts.on - f.counts.mn} fewer`} pieces and ${f.counts.mu - f.counts.ou >= 0 ? `${f.counts.mu - f.counts.ou} more` : `${f.counts.ou - f.counts.mu} fewer`} upgraded pieces than them).` : 'no flare usable: you are not far enough ahead in pieces or upgraded pieces.'}</li>`,
     ...(f.h && f.Ro >= 2 ? [bmPlansLine(f)] : []),
-    f.Rm === 0 ? '<li><b>Your next turn:</b> none: the game ends after the opponent\'s last turn.</li>' : `<li><b>Your next turn:</b> ${f.mine.filter(m => m.p >= .05).slice(0, 3).map(m => `${bmCard(m.n)}${m.src === 'draw' ? ' (if drawn)' : m.src === 'pending' ? ' (pending)' : ''} ${away(m.cost)}`).join(', ') || 'no being close to its pattern'}${f.myTasks.filter(t => t.p >= .15).length ? `; tasks within reach: ${f.myTasks.filter(t => t.p >= .15).map(t => bmCard(t.t)).join(', ')}` : ''}${f.myFl ? '; your flare should be usable' : ''}.</li>`,
+    f.Rm === 0 ? '<li><b>Your next turn:</b> none: the game ends after the opponent\'s last turn.</li>' : `<li><b>Your next turn:</b> ${f.mine.filter(m => m.p >= .05).slice(0, 3).map(m => m.gap ? `${bmCard(m.n)} (${gapTxt(m.gap)})` : `${bmCard(m.n)}${m.src === 'draw' ? ' (if drawn)' : m.src === 'pending' ? ' (pending)' : ''} ${away(m.cost)}`).join(', ') || 'no being close to its pattern'}${f.myTasks.filter(t => t.p >= .15).length ? `; tasks within reach: ${f.myTasks.filter(t => t.p >= .15).map(t => bmCard(t.t)).join(', ')}` : ''}${f.myFl ? '; your flare should be usable' : ''}.</li>`,
   ];
   const alts = r.alts.slice(0, 4);
   const altHTML = alts.map(a => `<li><div><b>${bmPct(a.P)}</b> · ${esc(bmPlanText(a, false))}</div><ul class="small">${bmWhy(b, a).map(l => `<li>${esc(l.charAt(0).toUpperCase() + l.slice(1))}</li>`).join('') || '<li>Nearly the same: the difference is small.</li>'}</ul>

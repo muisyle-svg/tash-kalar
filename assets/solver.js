@@ -835,6 +835,22 @@ const SV = (() => {
   const PHI = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
   // How far a being is from being summonable for the side `sg` (+1 you, −1 the opponent): roughly the actions needed to finish
   // the pattern (an empty square needing a common = 1, needing a heroic = 2.5, a common needing an upgrade = 1.5, an enemy piece in the way = 2+).
+  // What a card's closest pattern placement still lacks on the board, for side sg: h = squares that need an upgraded piece of
+  // yours and don't have one, e = empty squares needing a common piece, x = enemy pieces on squares needing a common one.
+  // Picks the placement with the smallest 3h + e + 2x. A placement action only puts a common piece on an empty square, so h
+  // can only be met by beings' pieces, effects or flares.
+  function patternGap(b, sg, name) {
+    const c = CARD[name]; if (!c) return null; if (c.special) return { e: 0, h: 0, x: 0, hu: 0 };
+    const { sqs, reqs, needs } = tableOf(c); let best = null, bv = 99;
+    for (let i = 0; i < sqs.length; i++) {
+      const o = b[sqs[i]] * sg; if ((o < 0 ? -o : o) > c.rank) continue;
+      let e = 0, h = 0, x = 0, hu = 0; if (c.hasX && o < c.xNeed) { if (c.xNeed > 1) { h++; if (o > 0) hu++; } else if (o === 0) e++; else x++; }
+      const js = reqs[i], ns = needs[i];
+      for (let k = 0; k < js.length; k++) { const v = b[js[k]] * sg, need = ns[k]; if (v >= need) continue; if (need > 1) { h++; if (v > 0) hu++; } else if (v === 0) e++; else x++; }
+      const val = 3 * h + e + 2 * x; if (val < bv) { bv = val; best = { e, h, x, hu }; if (!val) break; }
+    }
+    return best || { e: 9, h: 9, x: 9, hu: 0 };
+  }
   function readyCost(b, sg, name, best = 9, mask = null) { // mask: only summoning squares marked in it (e.g. red ones)
     const c = CARD[name]; if (!c) return 9; if (c.special) return mask && c.special === 'anywhere' ? 9 : 0;
     const { sqs, reqs, needs } = tableOf(c);
@@ -849,20 +865,29 @@ const SV = (() => {
     return best;
   }
   // Chance that a held card with that cost gets summoned next turn, measured on 4,897 real turns (2026-12-08; each player's
-  // real hand vs what they summoned): beings / legends, without / with a usable flare. Cost bins 0, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7+.
-  // Far-off patterns are 0: e.g. no legend was ever summoned on a player's first three turns.
+  // real hand vs what they summoned): beings, without / with a usable flare. Cost bins 0, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 7+.
+  // Legends: by what their pattern lacks on the board (LG0 / LGF below).
   const QB = [[.55, .42, .24, .056, .03, .006, 0, 0, 0, 0], [.52, .5, .45, .4, .28, .16, .016, 0, 0, 0]];
-  const QL = [[.57, .33, .27, .11, .1, .04, .019, .008, .001, 0], [.7, .5, .5, .25, .25, .165, .11, .039, .009, .004]];
   // Card-by-card chances don't add up exactly (players pick one summon, the hand is unknown), so the totals are mapped onto
   // what really happened next turn in the same 4,897 turns (piecewise linear, model value → real rate).
-  const CAL = { leg: [[0, 0], [.006, .001], [.034, .01], [.074, .063], [.144, .187], [.266, .384], [.41, .513], [.56, .61], [1, .9]],
+  // leg refit 2026-12-15 for the board-based legend chances (LG0 / LGF).
+  const CAL = { leg: [[0, 0], [.004, 0], [.02, .011], [.043, .019], [.079, .065], [.123, .142], [.173, .232], [.247, .346], [.345, .446], [.442, .516], [.56, .62], [1, .9]],
     being: [[0, 0], [.034, 0], [.09, .04], [.13, .06], [.26, .28], [.43, .69], [.62, .78], [1, .8]],
     // oTask / meTask refit 2026-12-15 with the colour task distances (tools/tune-bestmove/calibrate3.js).
     oTask: [[0, 0], [.06, .02], [.13, .14], [.2, .21], [.26, .28], [.33, .35], [.43, .5], [.59, .68], [1.11, 1.37], [4, 3]],
     meTask: [[0, 0], [.05, .1], [.12, .19], [.17, .24], [.24, .41], [.32, .43], [.42, .54], [.64, .72], [1.14, .95], [4, 2]] };
   const calib = (x, T) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, b] = T[i - 1], [c, d] = T[i]; return b + (d - b) * (x - a) / (c - a); } return T[T.length - 1][1]; };
+  // Legends by what their closest pattern placement still lacks on the board (patternGap; 2026-12-15, Alex: a legend needs
+  // several pieces, upgraded ones among them, so the board says when it can't be summoned). Measured on 4,992 real turns with
+  // the real hands (tools/tune-bestmove/calibrate4.js): next turn without a usable flare by h (squares needing an upgraded piece,
+  // 3 = 3+), hu (of those, own commons that only need upgrading) and ex (empty or enemy-held squares needing a common, 3 = 3+);
+  // with a usable flare by h and ex; and the turn after next (summoned then, not next turn) for each side. E.g. two squares
+  // short of an upgraded piece and one more piece missing: 0 of 895 summoned next turn without a flare.
+  const LG0 = {"100":0.161,"101":0.035,"102":0.009,"103":0,"110":0.301,"111":0.04,"112":0,"113":0,"200":0.009,"201":0.002,"202":0,"203":0,"210":0.034,"211":0,"212":0,"213":0,"220":0.029,"221":0.006,"222":0,"223":0,"300":0,"301":0,"302":0,"303":0,"310":0,"311":0,"312":0,"313":0,"320":0.001,"321":0,"322":0,"323":0,"000":0.571,"001":0.329,"002":0.087,"003":0.023}, LGF = {"10":0.427,"11":0.165,"12":0.041,"13":0.007,"20":0.076,"21":0.022,"22":0.007,"23":0,"30":0.005,"31":0,"32":0,"33":0,"00":0.85,"01":0.484,"02":0.169,"03":0.108}, LG2O = {"10":0.128,"11":0.095,"12":0.054,"13":0.008,"20":0.071,"21":0.038,"22":0.009,"23":0,"30":0.009,"31":0.006,"32":0,"33":0,"00":0.128,"01":0.125,"02":0.125,"03":0.06}, LG2M = {"10":0.12,"11":0.07,"12":0.045,"13":0.012,"20":0.06,"21":0.022,"22":0,"23":0,"30":0.009,"31":0.004,"32":0,"33":0,"00":0.12,"01":0.119,"02":0.1,"03":0.063};
+  const gapKey = q => [`${Math.min(q.h, 3)}${Math.min(q.hu, 2)}${Math.min(q.e + q.x, 3)}`, `${Math.min(q.h, 3)}${Math.min(q.e + q.x, 3)}`];
+  const legNext = (q, pf) => { const [k0, k1] = gapKey(q); return (1 - pf) * (LG0[k0] || 0) + pf * (LGF[k1] || 0); };
   const qBin = c => c <= 0 ? 0 : c <= 1 ? 1 : c <= 1.5 ? 2 : c <= 2 ? 3 : c <= 2.5 ? 4 : c <= 3 ? 5 : c <= 4 ? 6 : c <= 5 ? 7 : c <= 6 ? 8 : 9;
-  const pReady = (cost, pf, leg) => { const T = leg ? QL : QB, i = qBin(cost); return (1 - pf) * T[0][i] + pf * T[1][i]; };
+  const pReady = (cost, pf) => { const i = qBin(cost); return (1 - pf) * QB[0][i] + pf * QB[1][i]; };
   // Fewest common placements that let a side (sg: +1 you, −1 the opponent) meet a board / colour / position task with no cards
   // (0 = met already, 4 = not by placing commons alone, null = the task needs beings or upgrades).
   const COLOR_M = new Uint8Array(81); for (const i of SQS) COLOR_M[i] = RED[i] || GREEN[i] ? 1 : 0;
@@ -941,11 +966,10 @@ const SV = (() => {
   // Two turns ahead ("plans"): the chance a set-up turns into points on a player's SECOND turn from now (not the next one),
   // measured on 4,920 real turns (2026-12-09, tools/tune-bestmove/calibrate2.js). Board tasks by common placements needed
   // now (0..8, 8 = 8+ or not by commons), for the opponent (their turn after next) and for you (your turn after next);
-  // tasks needing beings ~ a flat rate; legends held by pattern cost (same bins as QL).
+  // tasks needing beings ~ a flat rate; legends: LG2O / LG2M above.
   const T2O = [.2, .09, .07, .09, .046, .021, .01, .012, .04], T2M = [.08, .115, .056, .069, .031, .016, .01, .02, .02], T2C = [.104, .092];
-  const L2O = [.13, .118, .206, .133, .14, .108, .084, .045, .02, .007], L2M = [.105, .115, .151, .101, .099, .09, .061, .033, .013, .002];
   // Averages of the two-turn terms over the same real turns (the model uses the difference from average).
-  const H2BAR = { eo: .361, lo: .121, em: .338, lm: .131 };
+  const H2BAR = { eo: .361, lo: .114, em: .338, lm: .133 };
   // Expected points from claiming at most one task, highest value first.
   const bestOf = list => { let e = 0, miss = 1; for (const x of list.slice().sort((a, b) => b.v - a.v)) { e += miss * x.p * x.v; miss *= 1 - x.p; } return e; };
 
@@ -1014,13 +1038,8 @@ const SV = (() => {
     const teLine = s => { if (opts.noTE) return false; for (let x = s; x; x = x.par) if (x.lab && x.lab[0] === 'summon' && x.lab[1] === TE_N) return true; return false; };
     const teHeld = !opts.noTE && ((pos.hand || []).includes(TE_N) || pos.pending === TE_N);
     const oppB = info.oppBeings || [], oppL = info.oppLegs || [], myPool = info.myPool || [];
-    // No legend was ever summoned on a player's first three turns (0 of 2,203 legends held then, 220 games): too few actions to
-    // build a legend's pattern. So legend chances are 0 for a turn that is a player's 1st–3rd (info.oppTurns = the opponent's turns
-    // so far, info.myTurn = the number of this turn for the player to move; unknown = no limit).
-    const nO = info.oppTurns != null ? info.oppTurns + 1 : 99, nM = info.myTurn != null ? info.myTurn + 1 : 99, LEG_T = 3;
-    const legO1 = nO > LEG_T ? 1 : 0, legO2 = nO + 1 > LEG_T ? 1 : 0, legM1 = nM > LEG_T ? 1 : 0, legM2 = nM + 1 > LEG_T ? 1 : 0;
     // Opponent's chance to summon anything next turn, from the board at the start of this turn (for the quick pass only).
-    const pSumOf = (b, pf) => 1 - [...oppL.map(([n, ph]) => legO1 * ph * pReady(readyCost(b, -1, n), pf, 1)), ...oppB.map(([n, ph]) => ph * pReady(readyCost(b, -1, n), pf, 0)),
+    const pSumOf = (b, pf) => 1 - [...oppL.map(([n, ph]) => ph * legNext(patternGap(b, -1, n), pf)), ...oppB.map(([n, ph]) => ph * pReady(readyCost(b, -1, n), pf, 0)),
       ...(info.oppPend ? [pReady(readyCost(b, -1, info.oppPend), pf, 0)] : [])].reduce((m, p) => m * (1 - p), 1);
     const pSum0 = pSumOf(s0.b, 0);
     const extraTurn = (x, ms, lim) => {
@@ -1032,7 +1051,7 @@ const SV = (() => {
       const p2 = { board, gateway: s.gw >= 0 ? xy(s.gw).join(',') : null, hand, pending: s.pend, frozen: s.frozen, discard: s.disc.slice(), flare: s.flare, actions: 2, first: false,
         offer: offerAfter, myPoints: (pos.myPoints || 0) + (x.claim ? VAL[x.claim] || 0 : 0), oppPoints: pos.oppPoints || 0, oppPending: pos.oppPending, lastTurn: !!pos.lastTurn,
         deck: e.deckAfter, supply: { myNL: s.sup[0], myL: s.sup[1], opNL: s.sup[2], opL: s.sup[3] } };
-      const i2 = { ...info, myTurn: info.myTurn != null ? info.myTurn + 1 : undefined, next: x.claim ? null : info.next, endTrigMine: !info.endTrig && (e.trig || !!info.endTrigMine), myPool: known ? [] : pool };
+      const i2 = { ...info, next: x.claim ? null : info.next, endTrigMine: !info.endTrig && (e.trig || !!info.endTrigMine), myPool: known ? [] : pool };
       // Cards still to be drawn: the chance each can be summoned right away on the extra turn (as for a next turn).
       const pD = known || !pool.length ? 0 : Math.min(1, e.draws / pool.length);
       const bonus = known ? 0 : W.meS * pool.reduce((a, n) => a + pD * pReady(readyCost(s.b, 1, n), 0, CARD[n].legend ? 1 : 0) * (CARD[n].rank === 2 ? .7 : .5), 0);
@@ -1044,8 +1063,8 @@ const SV = (() => {
       const s = x.s, b = s.b, c = count(s), e = endOf(s, c, x.claim), pf = flareOpp(c), fp = flarePow(c);
       // Opponent next turn.
       const offerAfter = x.claim ? [...offer.filter(t => t !== x.claim), ...(next ? [next] : [])] : offer.slice();
-      const legs = oppL.map(([n, ph]) => { const cost = readyCost(b, -1, n); return { n, ph, cost, p: legO1 * ph * pReady(cost, pf, 1) }; }).sort((a, b) => b.p - a.p);
-      const pLeg = calib(1 - legs.reduce((m, l) => m * (1 - l.p), 1), CAL.leg);
+      const legs = oppL.map(([n, ph]) => { const cost = readyCost(b, -1, n), gap = patternGap(b, -1, n); return { n, ph, cost, gap, p: ph * legNext(gap, pf) }; }).sort((a, b) => b.p - a.p);
+      const pLegRaw = 1 - legs.reduce((m, l) => m * (1 - l.p), 1), pLeg = calib(pLegRaw, CAL.leg);
       const teO = legs.find(l => l.n === TE_N), pTEo = teO ? teO.p : 0;
       const beings = oppB.map(([n, ph]) => { const cost = readyCost(b, -1, n); return { n, ph, cost, p: ph * pReady(cost, pf, 0) }; }).sort((a, b) => b.p - a.p);
       const pBeing = calib(1 - beings.reduce((m, l) => m * (1 - l.p), 1), CAL.being);
@@ -1064,7 +1083,8 @@ const SV = (() => {
       const pDraw = pool.length ? Math.min(1, e.draws / pool.length) : 0;
       const mine = [...kept.map(k => ({ ...k, ph: 1 })), ...pool.map(n => ({ n, src: 'draw', ph: pDraw }))].map(k => {
         const cost = readyCost(b, 1, k.n), cd = CARD[k.n], val = k.src === 'pending' ? 2.5 : k.n === TE_N ? 1.6 + W.TE : cd.legend ? 1.6 : cd.rank === 2 ? .7 : .5;
-        return { ...k, cost, val, p: (cd.legend ? legM1 : 1) * k.ph * pReady(cost, myFl * .8, cd.legend ? 1 : 0) };
+        const gap = cd.legend ? patternGap(b, 1, k.n) : null;
+        return { ...k, cost, val, ...(gap ? { gap } : {}), p: k.ph * (gap ? legNext(gap, myFl * .8) : pReady(cost, myFl * .8, 0)) };
       }).sort((a, b) => b.p * b.val - a.p * a.val);
       const eBeing = mine.length ? mine[0].p * mine[0].val + (mine[1] ? .5 * mine[1].p * mine[1].val : 0) : 0;
       const mySum = 1 - mine.reduce((m, k) => m * (1 - k.p), 1);
@@ -1078,11 +1098,11 @@ const SV = (() => {
       const plansO = offerAfter.map(t => { if (COLOR_T[t]) return { t, k: null, p: colorP(b, -1, t, 'o2'), v: VAL[t] || 0, why: colorWhy(b, -1, t) }; const k = tk(t); return { t, k, p: k == null ? T2C[0] : T2O[k], v: VAL[t] || 0 }; });
       const plansM = offerAfter.map(t => { if (COLOR_T[t]) return { t, k: null, p: colorP(b, 1, t, 'm2'), v: VAL[t] || 0, why: colorWhy(b, 1, t) }; const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t, 8); return { t, k, p: k == null ? T2C[1] : T2M[k], v: VAL[t] || 0 }; });
       const e2o = bestOf(plansO), e2m = bestOf(plansM);
-      const l2o = 1 - oppL.reduce((m, [n, ph]) => m * (1 - legO2 * ph * L2O[qBin(legs.find(l => l.n === n).cost)]), 1);
-      const myLegs = kept.filter(k => CARD[k.n].legend).map(k => ({ n: k.n, cost: readyCost(b, 1, k.n) }));
-      const l2m = 1 - myLegs.reduce((m, l) => m * (1 - legM2 * L2M[qBin(l.cost)]), 1);
+      const l2o = 1 - legs.reduce((m, l) => m * (1 - l.ph * LG2O[gapKey(l.gap)[1]]), 1);
+      const myLegs = kept.filter(k => CARD[k.n].legend).map(k => ({ n: k.n, cost: readyCost(b, 1, k.n), gap: patternGap(b, 1, k.n) }));
+      const l2m = 1 - myLegs.reduce((m, l) => m * (1 - LG2M[gapKey(l.gap)[1]]), 1);
       // Time Elemental taking shape (theirs: only as likely as them holding it; yours: in hand), "just in case".
-      const te2o = teO ? legO2 * teO.ph * L2O[qBin(teO.cost)] : 0, teM = myLegs.find(l => l.n === TE_N), te2m = teM ? legM2 * L2M[qBin(teM.cost)] : 0;
+      const te2o = teO ? teO.ph * LG2O[gapKey(teO.gap)[1]] : 0, teM = myLegs.find(l => l.n === TE_N), te2m = teM ? LG2M[gapKey(teM.gap)[1]] : 0;
       const h = { o: W.hT * (e2o - H2BAR.eo) + W.hL * (l2o - H2BAR.lo) + W.TE * te2o, m: W.hT * (e2m - H2BAR.em) + W.hL * (l2m - H2BAR.lm) + W.TE * te2m };
       // Cards played or discarded are replaced at the end of the turn: a little for the fresh options (the deck running out is in the end-of-game estimate).
       const draws = x.ovr && x.ovr.draws != null ? x.ovr.draws : e.draws, flow = W.flow * Math.min(3, draws);
@@ -1090,9 +1110,9 @@ const SV = (() => {
       const L = e.me - e.op, mat = matOf(c) + flow, w = win(L + mat + (opts.mBonus || 0) + (teLine(s) ? W.MU + W.TE : 0), tbOf(c), e, meNext, oppNext, h);
       if (opts.progress && !(++done % 10)) opts.progress({ phase: 'eval', done, of: pickN });
       return { ...x, P: w.P, m: w.m, f: { me: e.me, op: e.op, L, claim: x.claim, claimV: x.claim ? VAL[x.claim] || 0 : 0, trig: e.trig, deckOut: e.deckOut, draws: e.draws, Rm: w.Rm, Ro: w.Ro,
-        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs, pTEo, te2o, te2m, teO: teO ? { cost: teO.cost, ph: teO.ph } : null,
+        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs, pTEo, te2o, te2m, teO: teO ? { cost: teO.cost, ph: teO.ph, gap: teO.gap } : null,
         counts: { mn: c.mn, mu: c.mu, on: c.on, ou: c.ou, mL: c.mL, oL: c.oL }, flareKept: s.flare >= 0, actLeft: s.act,
-        raw: { eBeing, eTaskMe, eTaskOpp: eTask, eTaskOppRaw: bestOf(oppTasks), eTaskMeRaw: bestOf(myTasks), myFl, hold: s.flare >= 0 ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
+        raw: { pLegRaw, eBeing, eTaskMe, eTaskOpp: eTask, eTaskOppRaw: bestOf(oppTasks), eTaskMeRaw: bestOf(myTasks), myFl, hold: s.flare >= 0 ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
     };
     // The end of the turn, in the shape the checker's "Show how" uses.
     const endInfo = x => {
@@ -1267,7 +1287,7 @@ const SV = (() => {
   // Which halves of the flare are usable on this board (the same rule the site uses elsewhere).
   function flareReady(pos) { const s = initState(pos), c = counts(s); if (s.flare < 0) return null; const [, , nh, nt] = FLARES[s.flare]; return { upper: c.ou - c.mu >= nh, lower: c.on - c.mn >= nt }; }
   const MODELLED = () => Object.keys(CARD).filter(n => !E[n]);
-  return { setCards, solve, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy, readyCost, placementsFor, RED, GREEN, SQS, colorKey, summonKey, H2BAR } };
+  return { setCards, solve, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy, readyCost, patternGap, placementsFor, RED, GREEN, SQS, colorKey, summonKey, H2BAR } };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SV;
