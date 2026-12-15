@@ -63,7 +63,7 @@ function infoFor(g, p) {
   const pool = deckOf(op.school).filter(c => !op.seen.has(c) && c !== op.pend && c !== op.frozen);
   const lp = [...LEG].filter(c => !g.legSeen.has(c) && !me.legends.includes(c));
   return { next: g.next, oppBeings: pool.map(c => [c, Math.min(1, 3 / Math.max(1, pool.length))]), oppLegs: lp.map(c => [c, Math.min(1, 2 / Math.max(1, lp.length))]), oppPend: op.pend,
-    flares: [...Array(12).keys()].filter(k => k !== me.flare), myPool: me.deck.slice(), oppDeck: op.deck.length, endTrig: g.trig != null };
+    flares: [...Array(12).keys()].filter(k => k !== me.flare), myPool: me.deck.slice(), oppDeck: op.deck.length, endTrig: g.trig != null, myTurn: me.turns + 1, oppTurns: op.turns };
 }
 
 // One turn for the player to move, with engine options eng = { W, limit, ms }.

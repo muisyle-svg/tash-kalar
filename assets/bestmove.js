@@ -33,13 +33,19 @@ function bmInfo(g, steps, i, peek, cards = S.cards) {
   const myPool = deckOf(schoolOf(p)).filter(c => !usedMe.has(c) && !myHand.includes(c) && c !== mPend && c !== mFroz);
   const trig = steps.slice(0, i).flatMap(x => x.desc.map(d => d.text || '')).some(d => /end of the game has been triggered/i.test(d));
   return { next: st.nextTask || null, oppBeings, oppLegs, oppPend: oPend, flares, myPool, oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : null, endTrig: trig, peek: !!peek,
-    oppSchool: schoolOf(o), oppPoolSize: oppBeings.length, legPoolSize: oppLegs.length };
+    oppSchool: schoolOf(o), oppPoolSize: oppBeings.length, legPoolSize: oppLegs.length,
+    // turns played so far: the number of this turn for the player to move, and the opponent's turns before it (no legend is
+    // ever summoned on a player's first three turns)
+    myTurn: steps[i].own || null, oppTurns: steps.slice(0, i).reduce((m, x) => x.p === o ? Math.max(m, x.own || 0) : m, 0) };
 }
 
 /* ---------- the panel ---------- */
 let bmWorker = null;
 // Search sizes: [label, positions, time limit in ms].
 const BM_SIZES = [['Quick', 500000, 12000], ['Normal', 2000000, 45000], ['Thorough', 6000000, 120000], ['Very thorough', 15000000, 300000]];
+// Why an incomplete search stopped (r.stop from SV.bestMove).
+const bmStopText = r => ({ positions: 'stopped by the position limit', table: 'stopped when its table of positions seen filled up', fit: 'stopped because the next, wider pass would not fit in the time left' }[r.stop]
+  || (r.nodes >= r.limit ? 'stopped by the position limit' : 'stopped by the time limit'));
 const bmPct = p => `${Math.round(p * 100)}%`;
 const bmPts = (n, d = 1) => { const v = Math.round(n * 10 ** d) / 10 ** d; return `${v > 0 ? '+' : ''}${v}`; };
 const bmCard = n => `<span class="cn" data-card="${esc(n)}">${esc(n)}</span>`;
@@ -244,7 +250,7 @@ function bmResultHTML(r, info, actual) {
     ${info.doneSoFar ? `<div class="bmmid small"><b>Started mid-turn.</b> ${esc(me)} had already played this turn (these are not part of the suggestion):<ol>${info.doneSoFar.map(l => `<li>${esc(l.charAt(0).toUpperCase() + l.slice(1))}</li>`).join('')}</ol>The suggestion below is only for the rest of the turn: ${CK.actions} action${CK.actions === 1 ? '' : 's'} left${CK.done && CK.done.du ? ', discard action already used' : ''}. The score after the turn counts the whole turn.</div>` : ''}
     <div class="bmhead"><div><div class="small muted">${info.doneSoFar ? 'Suggested rest of the turn' : 'Suggested move'}</div><b>${esc(bmPlanText(b, false))}</b></div>
       <div class="bmconf ${confWord}" title="How sure the suggestion is that this plan beats the next best one (${bmPct(r.gap)} estimated win chance ahead of it)"><span class="big">${bmPct(r.conf)}</span><small>confidence (${confWord})</small></div></div>
-    <p class="small">Estimated win chance after this move: <b>${bmPct(b.P)}</b>${alts[0] ? `; next best plan ${bmPct(alts[0].P)}` : ''}. Rated ${r.evaluated} end positions in detail out of ${r.ends.toLocaleString()} (${r.plans} different plans); ${r.complete ? `every way to play the turn was looked at (${Math.round(r.nodes / 1e3).toLocaleString()}k positions)` : `${Math.round(r.nodes / 1e3).toLocaleString()}k positions searched (stopped by ${r.nodes >= r.limit ? 'the position limit' : 'the time limit'}), not every way to play the turn: a bigger search may find more`}.</p>
+    <p class="small">Estimated win chance after this move: <b>${bmPct(b.P)}</b>${alts[0] ? `; next best plan ${bmPct(alts[0].P)}` : ''}. Rated ${r.evaluated} end positions in detail out of ${r.ends.toLocaleString()} (${r.plans} different plans); ${r.complete ? `every way to play the turn was looked at (${Math.round(r.nodes / 1e3).toLocaleString()}k positions)` : `${Math.round(r.nodes / 1e3).toLocaleString()}k positions searched in ${Math.round(r.ms / 1e3)} s (${bmStopText(r)}), not every way to play the turn: a bigger search may find more`}.</p>
     <details class="cksolw" open><summary>Steps</summary>${ckSolutionHTML(b.trace, {})}</details>
     ${f.te ? `<details class="cksolw" open><summary>Extra turn (Time Elemental)</summary><p class="small muted">${f.te.known ? 'All the cards you will hold are known (the draws empty your deck), so this is the extra turn as it can be played.' : `Played with the cards known to be in your hand; the cards you draw at the end of this turn are unknown, and the chance that they can be summoned straight away adds about ${bmPts(f.te.drawBonus)} pt.`}</p>${ckSolutionHTML(f.te.trace, {})}</details>` : ''}
     ${bmActualHTML(r, actual)}

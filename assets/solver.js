@@ -717,7 +717,7 @@ const SV = (() => {
       }
       return { ok: unsure ? null : false, nodes, ms: Date.now() - t0 };
     }
-    const limit = opts.limit || 2e6, t0 = Date.now(); let seen, nodes0 = 0, passLimit = 0;
+    const limit = opts.limit || 2e6, t0 = Date.now(), deadline = opts.deadline || 0; let seen, nodes0 = 0, passLimit = 0, timedOut = false;
     if (goal.sq != null && typeof goal.sq === 'string') { const [x, y] = goal.sq.split(',').map(Number); goal = { ...goal, sq: at(x, y) }; }
     const taskOk = goal.task ? TASKS[goal.task] : null; if (goal.task && !taskOk) throw new Error('Unknown task ' + goal.task);
     if (goal.summon && !CARD[goal.summon]) throw new Error('Unknown card ' + goal.summon);
@@ -761,6 +761,7 @@ const SV = (() => {
     const prog = tprog || goal.legend || goal.killLeg || scoring ? (s => (tprog ? tprog(s) : 0) + (goal.legend ? 3 * s.sm[4] : 0) + (goal.killLeg ? 5 * s.d[2] : 0) + (scoring ? 2 * cnt(s, (i, v) => v === 3) - (goal.lead ? 2 * cnt(s, (i, v) => v === -3) : 0) : 0)) : null;
     const dfs = s => {
       if (++nodes > passLimit) throw LIMIT;
+      if (deadline && !(nodes & 0x3ff) && Date.now() > deadline) { timedOut = true; throw LIMIT; }
       if (opts.progress && !(nodes & 0xffff)) opts.progress(nodes);
       if (goal.pure && s.hit) return true;
       if (!s.q.length && !goal.pure && done(s)) return true;
@@ -788,10 +789,10 @@ const SV = (() => {
       REL = rel; seen = new Seen(opts.bits || 23); nodes0 = nodes; passLimit = nodes + (rel ? lim : limit - nodes);
       if (opts.trace) trail = [s0];
       try { seen.add(hash(s0)); if (dfs(s0)) { REL = null; return { ok: true, nodes, ms: Date.now() - t0, ...(trail ? { trace: traceOf(trail, goal, endInfo(trail[trail.length - 1])), ...(opts.raw ? { states: trail.slice() } : {}) } : {}) }; } }
-      catch (e) { if (e !== LIMIT) { REL = null; throw e; } if (!rel) reachedLimit = true; }
+      catch (e) { if (e !== LIMIT) { REL = null; throw e; } if (!rel || timedOut) reachedLimit = true; if (timedOut) break; }
     }
     REL = null;
-    return { ok: reachedLimit ? null : false, nodes, ms: Date.now() - t0 };
+    return { ok: reachedLimit ? null : false, nodes, ms: Date.now() - t0, ...(timedOut ? { timedOut } : {}) };
   }
   /* ---------- best move suggestion (a heuristic, not perfect play) ----------
      Every end-of-turn position reachable this turn is generated (same move generator as the checker), each with every
@@ -1013,8 +1014,13 @@ const SV = (() => {
     const teLine = s => { if (opts.noTE) return false; for (let x = s; x; x = x.par) if (x.lab && x.lab[0] === 'summon' && x.lab[1] === TE_N) return true; return false; };
     const teHeld = !opts.noTE && ((pos.hand || []).includes(TE_N) || pos.pending === TE_N);
     const oppB = info.oppBeings || [], oppL = info.oppLegs || [], myPool = info.myPool || [];
+    // No legend was ever summoned on a player's first three turns (0 of 2,203 legends held then, 220 games): too few actions to
+    // build a legend's pattern. So legend chances are 0 for a turn that is a player's 1st–3rd (info.oppTurns = the opponent's turns
+    // so far, info.myTurn = the number of this turn for the player to move; unknown = no limit).
+    const nO = info.oppTurns != null ? info.oppTurns + 1 : 99, nM = info.myTurn != null ? info.myTurn + 1 : 99, LEG_T = 3;
+    const legO1 = nO > LEG_T ? 1 : 0, legO2 = nO + 1 > LEG_T ? 1 : 0, legM1 = nM > LEG_T ? 1 : 0, legM2 = nM + 1 > LEG_T ? 1 : 0;
     // Opponent's chance to summon anything next turn, from the board at the start of this turn (for the quick pass only).
-    const pSumOf = (b, pf) => 1 - [...oppL.map(([n, ph]) => ph * pReady(readyCost(b, -1, n), pf, 1)), ...oppB.map(([n, ph]) => ph * pReady(readyCost(b, -1, n), pf, 0)),
+    const pSumOf = (b, pf) => 1 - [...oppL.map(([n, ph]) => legO1 * ph * pReady(readyCost(b, -1, n), pf, 1)), ...oppB.map(([n, ph]) => ph * pReady(readyCost(b, -1, n), pf, 0)),
       ...(info.oppPend ? [pReady(readyCost(b, -1, info.oppPend), pf, 0)] : [])].reduce((m, p) => m * (1 - p), 1);
     const pSum0 = pSumOf(s0.b, 0);
     const extraTurn = (x, ms, lim) => {
@@ -1026,7 +1032,7 @@ const SV = (() => {
       const p2 = { board, gateway: s.gw >= 0 ? xy(s.gw).join(',') : null, hand, pending: s.pend, frozen: s.frozen, discard: s.disc.slice(), flare: s.flare, actions: 2, first: false,
         offer: offerAfter, myPoints: (pos.myPoints || 0) + (x.claim ? VAL[x.claim] || 0 : 0), oppPoints: pos.oppPoints || 0, oppPending: pos.oppPending, lastTurn: !!pos.lastTurn,
         deck: e.deckAfter, supply: { myNL: s.sup[0], myL: s.sup[1], opNL: s.sup[2], opL: s.sup[3] } };
-      const i2 = { ...info, next: x.claim ? null : info.next, endTrigMine: !info.endTrig && (e.trig || !!info.endTrigMine), myPool: known ? [] : pool };
+      const i2 = { ...info, myTurn: info.myTurn != null ? info.myTurn + 1 : undefined, next: x.claim ? null : info.next, endTrigMine: !info.endTrig && (e.trig || !!info.endTrigMine), myPool: known ? [] : pool };
       // Cards still to be drawn: the chance each can be summoned right away on the extra turn (as for a next turn).
       const pD = known || !pool.length ? 0 : Math.min(1, e.draws / pool.length);
       const bonus = known ? 0 : W.meS * pool.reduce((a, n) => a + pD * pReady(readyCost(s.b, 1, n), 0, CARD[n].legend ? 1 : 0) * (CARD[n].rank === 2 ? .7 : .5), 0);
@@ -1038,7 +1044,7 @@ const SV = (() => {
       const s = x.s, b = s.b, c = count(s), e = endOf(s, c, x.claim), pf = flareOpp(c), fp = flarePow(c);
       // Opponent next turn.
       const offerAfter = x.claim ? [...offer.filter(t => t !== x.claim), ...(next ? [next] : [])] : offer.slice();
-      const legs = oppL.map(([n, ph]) => { const cost = readyCost(b, -1, n); return { n, ph, cost, p: ph * pReady(cost, pf, 1) }; }).sort((a, b) => b.p - a.p);
+      const legs = oppL.map(([n, ph]) => { const cost = readyCost(b, -1, n); return { n, ph, cost, p: legO1 * ph * pReady(cost, pf, 1) }; }).sort((a, b) => b.p - a.p);
       const pLeg = calib(1 - legs.reduce((m, l) => m * (1 - l.p), 1), CAL.leg);
       const teO = legs.find(l => l.n === TE_N), pTEo = teO ? teO.p : 0;
       const beings = oppB.map(([n, ph]) => { const cost = readyCost(b, -1, n); return { n, ph, cost, p: ph * pReady(cost, pf, 0) }; }).sort((a, b) => b.p - a.p);
@@ -1058,7 +1064,7 @@ const SV = (() => {
       const pDraw = pool.length ? Math.min(1, e.draws / pool.length) : 0;
       const mine = [...kept.map(k => ({ ...k, ph: 1 })), ...pool.map(n => ({ n, src: 'draw', ph: pDraw }))].map(k => {
         const cost = readyCost(b, 1, k.n), cd = CARD[k.n], val = k.src === 'pending' ? 2.5 : k.n === TE_N ? 1.6 + W.TE : cd.legend ? 1.6 : cd.rank === 2 ? .7 : .5;
-        return { ...k, cost, val, p: k.ph * pReady(cost, myFl * .8, cd.legend ? 1 : 0) };
+        return { ...k, cost, val, p: (cd.legend ? legM1 : 1) * k.ph * pReady(cost, myFl * .8, cd.legend ? 1 : 0) };
       }).sort((a, b) => b.p * b.val - a.p * a.val);
       const eBeing = mine.length ? mine[0].p * mine[0].val + (mine[1] ? .5 * mine[1].p * mine[1].val : 0) : 0;
       const mySum = 1 - mine.reduce((m, k) => m * (1 - k.p), 1);
@@ -1072,11 +1078,11 @@ const SV = (() => {
       const plansO = offerAfter.map(t => { if (COLOR_T[t]) return { t, k: null, p: colorP(b, -1, t, 'o2'), v: VAL[t] || 0, why: colorWhy(b, -1, t) }; const k = tk(t); return { t, k, p: k == null ? T2C[0] : T2O[k], v: VAL[t] || 0 }; });
       const plansM = offerAfter.map(t => { if (COLOR_T[t]) return { t, k: null, p: colorP(b, 1, t, 'm2'), v: VAL[t] || 0, why: colorWhy(b, 1, t) }; const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t, 8); return { t, k, p: k == null ? T2C[1] : T2M[k], v: VAL[t] || 0 }; });
       const e2o = bestOf(plansO), e2m = bestOf(plansM);
-      const l2o = 1 - oppL.reduce((m, [n, ph]) => m * (1 - ph * L2O[qBin(legs.find(l => l.n === n).cost)]), 1);
+      const l2o = 1 - oppL.reduce((m, [n, ph]) => m * (1 - legO2 * ph * L2O[qBin(legs.find(l => l.n === n).cost)]), 1);
       const myLegs = kept.filter(k => CARD[k.n].legend).map(k => ({ n: k.n, cost: readyCost(b, 1, k.n) }));
-      const l2m = 1 - myLegs.reduce((m, l) => m * (1 - L2M[qBin(l.cost)]), 1);
+      const l2m = 1 - myLegs.reduce((m, l) => m * (1 - legM2 * L2M[qBin(l.cost)]), 1);
       // Time Elemental taking shape (theirs: only as likely as them holding it; yours: in hand), "just in case".
-      const te2o = teO ? teO.ph * L2O[qBin(teO.cost)] : 0, teM = myLegs.find(l => l.n === TE_N), te2m = teM ? L2M[qBin(teM.cost)] : 0;
+      const te2o = teO ? legO2 * teO.ph * L2O[qBin(teO.cost)] : 0, teM = myLegs.find(l => l.n === TE_N), te2m = teM ? legM2 * L2M[qBin(teM.cost)] : 0;
       const h = { o: W.hT * (e2o - H2BAR.eo) + W.hL * (l2o - H2BAR.lo) + W.TE * te2o, m: W.hT * (e2m - H2BAR.em) + W.hL * (l2m - H2BAR.lm) + W.TE * te2m };
       // Cards played or discarded are replaced at the end of the turn: a little for the fresh options (the deck running out is in the end-of-game estimate).
       const draws = x.ovr && x.ovr.draws != null ? x.ovr.draws : e.draws, flow = W.flow * Math.min(3, draws);
@@ -1099,14 +1105,14 @@ const SV = (() => {
     if (opts.rate) return opts.rate.map(r => { const x = full({ s: r.s, claim: r.claim || null, ovr: r.ovr }); if (opts.endInfo) x.end = endInfo(x); return x; });
     /* 1. Every end of turn: keep the best few of each plan (which cards, flare, claim, trigger). Each state points to the one
        before it (par), so the line that led to a position can be read back. */
-    let seen = new Seen(opts.bits || (limit > 3e6 ? 24 : 22)), nodes = 0, ends = 0, complete = false, mode = 'all', beamW = 0, seeds = 0;
+    let seen = new Seen(opts.bits || (limit > 3e6 ? 24 : 22)), nodes = 0, ends = 0, complete = false, mode = 'all', beamW = 0, beamP = 0, seeds = 0, stopWhy = '', sawTE = false;
     // Each plan keeps its best KEEP end positions by the quick rating; PER of them get the full rating, or more when every way to
     // play the turn was searched (the quick rating leaves out e.g. breaking the opponent's legend patterns: game 226 turn 16).
     const groups = new Map(), PER = 6, KEEP = 40, LIMIT = {};
     const sigOf = (s, claim, trig) => { const p = []; let n = 0; for (let x = s; x; x = x.par) { const l = x.lab; if (!l) continue; if (l[0] === 'place') n++; else p.push(l[0] === 'flare' ? 'flare' : l[0] + ':' + l[1]); } p.sort(); return p.join('|') + '|P' + n + '|C:' + (claim || '') + '|E' + (trig ? 1 : 0); };
     // Records an end position; returns its best quick margin (for the beam).
     const consider = s => {
-      ends++; const c = count(s); let bestM = -99; const bk = s.b.join(''); // same rating and same board = the same end position
+      ends++; const c = count(s); let bestM = -99; if (teHeld && !sawTE && teLine(s)) sawTE = true; const bk = s.b.join(''); // same rating and same board = the same end position
       for (const claim of [null, ...offer.filter(t => TASKS[t](s))]) {
         const e = endOf(s, c, claim), pf = flareOpp(c), fq = flarePow(c), w = win(e.me - e.op + matOf(c) + (teLine(s) ? W.MU + W.TE : 0), tbOf(c), e, .7, .5 + W.oFlare * fq.pow + W.oKeep * fq.keep + oppTaskQuick(s.b, claim, pf)), v = w.P + .002 * w.m, sig = sigOf(s, claim, e.trig);
         if (w.m > bestM) bestM = w.m;
@@ -1115,9 +1121,11 @@ const SV = (() => {
       }
       return bestM;
     };
-    const tEnd = t0 + (opts.ms || 25000) * (teHeld ? .7 : 1); let tDfs = 0, dfsRun = false, dfsLimit = 0, limit0 = 0;
-    const tick = () => { if (++nodes > (dfsRun ? dfsLimit : limit) || (!(nodes & 0xfff) && Date.now() > (dfsRun ? tDfs : tEnd))) throw LIMIT; if (opts.progress && !(nodes & 0xffff)) opts.progress({ phase: 'moves', nodes, limit }); };
-    const kidsOf = s => { const out = []; for (const t of successors(s, NOGOAL)) if (seen.add(hash(t))) { t.par = s; out.push(t); } if (seen.size > seen.n * .7) throw LIMIT; return out; };
+    let tEnd = t0 + (opts.ms || 25000) * (teHeld ? .7 : 1); let tDfs = 0, dfsRun = false, dfsLimit = 0, limit0 = 0;
+    // Why the search stopped (reported with the result): 'positions' (the position limit), 'time' (the time setting), 'table'
+    // (the table of positions already seen filled up), 'fit' (the next, wider beam pass would not fit in the time left).
+    const tick = () => { if (++nodes > (dfsRun ? dfsLimit : limit)) { if (!dfsRun) stopWhy = 'positions'; throw LIMIT; } if (!(nodes & 0xfff) && Date.now() > (dfsRun ? tDfs : tEnd)) { if (!dfsRun) stopWhy = 'time'; throw LIMIT; } if (opts.progress && !(nodes & 0xffff)) opts.progress({ phase: 'moves', nodes, limit }); };
+    const kidsOf = s => { const out = []; for (const t of successors(s, NOGOAL)) if (seen.add(hash(t))) { t.par = s; out.push(t); } if (seen.size > seen.n * .7) { if (!dfsRun) stopWhy = 'table'; throw LIMIT; } return out; };
     const dfs = s => { tick(); if (!s.q.length) consider(s); for (const t of kidsOf(s)) dfs(t); };
     // Lines found by the checker's goal search ("seeds"): their end positions are rated too, and their turn-level positions
     // start the refinement and the beam below, so that the rest of the turn around them gets looked at.
@@ -1129,9 +1137,10 @@ const SV = (() => {
         const [g, w] = goals[k], now = Date.now(); if (now > tWin) break;
         if (g.summon && got.has(g.summon)) continue;
         const wLeft = goals.slice(k).reduce((a, x) => a + (x[1] > 1 ? x[1] : 0), 0) || 1, frac = w <= 1 ? w : w / wLeft;
-        const tStop = now + (tWin - now) * frac, STOP = {}; let r;
-        try { r = solve(pos, g, { limit: opts.seedLimit || Math.max(4000000, Math.floor(limit * .7)), trace: true, raw: true, progress: () => { if (Date.now() > tStop) throw STOP; } }); } catch (e) { if (e !== STOP) throw e; if (opts.log) opts.log('seed stop', JSON.stringify(g), Date.now() - now); continue; }
+        const tStop = now + (tWin - now) * frac;
+        const r = solve(pos, g, { limit: opts.seedLimit || Math.max(4000000, Math.floor(limit * .7)), trace: true, raw: true, deadline: tStop });
         if (opts.log) opts.log('seed', JSON.stringify(g), r.ok, Date.now() - now, Math.round(tStop - now));
+        if (g.summon === TE_N && r.ok === false) tEnd = t0 + MS; // Time Elemental can't be summoned: no extra turn to keep time for
         if (!r.ok || !r.trace) continue;
         const st = r.states.map(x => { const y = clone(x); y.lab = x.lab; y.hit = 0; return y; });
         const line = []; seedLines.push(line);
@@ -1144,19 +1153,25 @@ const SV = (() => {
     // and summoning a legend.
     const MS = opts.ms || 25000, enemyLeg = SQS.some(i => s0.b[i] === -3), anyLeg = held.some(n => CARD[n].legend);
     seen.add(hash(s0));
+    const phases = [], mark = k => phases.push([k, Date.now() - t0, nodes, ends]);
     // a) Every line, depth first, while the turn is small enough to finish within 35% of the budget and 15% of the time.
     tDfs = t0 + MS * .1;
     try { dfsLimit = Math.floor(limit * .35); dfsRun = true; dfs(s0); complete = true; } catch (e) { if (e !== LIMIT) throw e; }
-    dfsRun = false;
+    dfsRun = false; mark(complete ? 'all' : 'dfs');
+    // The goal searches share at most 60% of what is left of the search time (unused time passes on to the next ones), so the
+    // refinement and the beam always get the rest (before 2026-12-15 their windows could add up to more than the time setting).
+    let seedEnd = Date.now() + Math.max(0, tEnd - Date.now()) * .6; const upto = f => Date.now() + Math.max(0, seedEnd - Date.now()) * f;
     // Time Elemental first when held: its extra turn is worth the most, and other legend seeds may stop at another legend.
-    if (!complete && teHeld) seedRun([[{ summon: TE_N, points: -99 }, .95]], Date.now() + MS * .4);
-    if (!complete && (enemyLeg || anyLeg)) seedRun([...(enemyLeg ? [[{ killLeg: true }, .85]] : []), ...(anyLeg ? [[{ legend: true }, 1]] : [])], Date.now() + MS * .5);
+    if (!complete && teHeld) { const tE = tEnd; seedRun([[{ summon: TE_N, points: -99 }, .95]], upto(.4)); if (tEnd > tE) seedEnd += (tEnd - tE) * .6; }
+    if (!complete && (enemyLeg || anyLeg)) seedRun([...(enemyLeg ? [[{ killLeg: true }, .85]] : []), ...(anyLeg ? [[{ legend: true }, 1]] : [])], upto(.6));
     if (!complete) {
-      seedRun([...offer.slice().sort((a, b) => (VAL[b] || 0) - (VAL[a] || 0)).map(t => [{ task: t }, 1.5]), ...held.map(n => [{ summon: n, points: -99 }, 1])], Date.now() + MS * .25); // (points: −99 = finish the effect too)
+      seedRun([...offer.slice().sort((a, b) => (VAL[b] || 0) - (VAL[a] || 0)).map(t => [{ task: t }, 1.5]), ...held.map(n => [{ summon: n, points: -99 }, 1])], seedEnd); // (points: −99 = finish the effect too)
       // Around each seed line: every way to finish the turn from each of its turn-level positions, deepest first, within a
       // share of the budget (other squares for the same cards, a different last action, ...).
-      seen = new Seen(opts.bits || (limit > 3e6 ? 24 : 22));
-      const per = Math.floor(limit * .25 / Math.max(1, seedLines.length)), tRef = Date.now() + (opts.ms || 25000) * .15;
+      // Time kept for Time Elemental's extra turn: given back when no line so far summons it.
+      if (teHeld && !sawTE && tEnd < t0 + MS) tEnd = t0 + MS;
+      mark('seeds'); seen = new Seen(opts.bits || (limit > 3e6 ? 24 : 22));
+      const per = Math.floor(limit * .25 / Math.max(1, seedLines.length)), tRef = Date.now() + Math.max(0, tEnd - Date.now()) * .35;
       for (const line of seedLines) for (const x of line.slice().reverse()) {
         const n0 = nodes, stopAt = Math.min(limit, n0 + per / line.length); if (Date.now() > tRef) break;
         const walk = t => { if (nodes > stopAt || (!(nodes & 0xfff) && Date.now() > tRef)) throw LIMIT; tick(); if (!t.q.length) consider(t); for (const u of kidsOf(t)) walk(u); };
@@ -1174,10 +1189,13 @@ const SV = (() => {
         if (s.flare >= 0) { const c = counts(s), F = FLARES[s.flare]; if (c.ou - c.mu >= F[2] || c.on - c.mn >= F[3]) p += .3; }
         return p;
       };
-      // Wider beams while the budget allows (each run starts afresh; what earlier runs found is kept).
-      try { for (let B = opts.beam || 300; ; B = Math.round(B * 2.5)) {
+      // Wider beams while the budget allows (each run starts afresh; what earlier runs found is kept). A run keeps at most B
+      // positions after each action and P per plan; the next run widens whichever of the two actually cut positions (before
+      // 2026-12-15 only B grew, so once the per-plan cap was the only cut the same run was repeated until the time ran out).
+      // A run that cut nothing has expanded every position of the turn: the search is then complete.
+      try { for (let B = opts.beam || 300, P = 6; ;) {
         const n0 = nodes, tRun = Date.now(); seen = new Seen(opts.bits || (limit > 3e6 ? 24 : 22)); seen.add(hash(s0));
-        let front = [s0, ...seedFront.filter(x => seen.add(hash(x)))];
+        let front = [s0, ...seedFront.filter(x => seen.add(hash(x)))], cutB = false, cutP = false;
         for (let depth = 0; front.length && depth < 12; depth++) {
           const next = [];
           const settle = s => { for (const t of kidsOf(s)) { tick(); if (t.q.length) settle(t); else next.push(t); } };
@@ -1185,22 +1203,30 @@ const SV = (() => {
           for (const t of next) t.pm = promise(t, consider(t));
           next.sort((a, b) => b.pm - a.pm);
           const per = new Map(); front = [];
-          for (const t of next) { if (front.length >= B) break; const k = sigOf(t, null, false), n = per.get(k) || 0; if (n < 6) { per.set(k, n + 1); front.push(t); } }
+          for (const t of next) { const k = sigOf(t, null, false), n = per.get(k) || 0; if (n >= P) { cutP = true; continue; } if (front.length >= B) { cutB = true; break; } per.set(k, n + 1); front.push(t); }
         }
-        beamW = B; if ((limit - nodes) < (nodes - n0) * 2.5 || (tEnd - Date.now()) < (Date.now() - tRun) * 2.5) break; // the next, wider run must fit what is left
+        beamW = B; beamP = P; mark('beam ' + B + '/' + P);
+        if (!cutB && !cutP && !front.length) { complete = true; break; }
+        // Grow by up to 2.5×, as much as the time and positions left allow (a run costs about as much more as it is wider).
+        const gT = .8 * (tEnd - Date.now()) / Math.max(1, Date.now() - tRun), gN = .8 * (limit - nodes) / Math.max(1, nodes - n0), g = Math.min(2.5, gT, gN);
+        if (g < 1.3) { stopWhy = gN < gT ? 'positions' : 'fit'; break; }
+        if (cutB) B = Math.round(B * g); if (cutP) P = Math.max(P + 1, Math.round(P * g));
       } } catch (e) { if (e !== LIMIT) throw e; }
     }
-    REL = null; DISC_ANY = false;
+    REL = null; DISC_ANY = false; if (!complete) mark(mode === 'beam' ? 'beam end' : 'refine');
     /* 2. Full evaluation of the most promising positions. */
     let cands = [...groups.values()].flat().sort((a, b) => b.v - a.v);
-    // Up to 50 plans (best first), each with its best 6 positions.
-    const pick = [], perSig = new Map(), wide = complete && !opts.full, nPer = wide ? KEEP : PER, nPick = opts.full || (wide ? 1500 : 250);
-    for (const x of cands) { if (pick.length >= nPick) break; const n = perSig.get(x.sig) || 0; if (n < nPer && (n || perSig.size < (wide ? 120 : 50))) { pick.push(x); perSig.set(x.sig, n + 1); } }
-    // The full rating runs in order of the quick one; the extra positions of a complete search stop at the time setting.
+    // First up to 50 plans (best first), each with its best 6 positions; then more positions of up to 120 plans (up to 40 each,
+    // 1,500 in all, best quick rating first) while time is left: until the time setting, or at least 30% of it more when the
+    // search was complete (the quick rating leaves out e.g. breaking the opponent's legend patterns: game 226 turn 16).
+    const pick = [], perSig = new Map(), wide = !opts.full, nTop = opts.full || 250;
+    for (const x of cands) { if (pick.length >= nTop) break; const n = perSig.get(x.sig) || 0; if (n < PER && (n || perSig.size < 50)) { pick.push(x); perSig.set(x.sig, n + 1); x.pk = 1; } }
+    const nTier1 = pick.length;
+    if (wide) for (const x of cands) { if (pick.length >= 1500) break; if (x.pk) continue; const n = perSig.get(x.sig) || 0; if (n < KEEP && (n || perSig.size < 120)) { pick.push(x); perSig.set(x.sig, n + 1); } }
     pickN = pick.length;
-    const ev = [], tFull = Math.max(tEnd, Date.now() + (opts.ms || 25000) * .3);
-    for (let k = 0; k < pick.length; k++) { if (wide && k >= 250 && Date.now() > tFull) break; ev.push(full(pick[k])); }
-    pickN = ev.length; ev.sort((a, b) => b.P - a.P || b.m - a.m);
+    const ev = [], tFull = complete ? Math.max(tEnd, Date.now() + (opts.ms || 25000) * .3) : tEnd;
+    for (let k = 0; k < pick.length; k++) { if (k >= nTier1 && Date.now() > tFull) break; ev.push(full(pick[k])); }
+    pickN = ev.length; ev.sort((a, b) => b.P - a.P || b.m - a.m); mark('full ' + ev.length);
     // Time Elemental: the extra turn comes right after this one, on a board we know. For the best few end positions that
     // summoned it, search the extra turn with the cards known to be in hand (all of the deck if the draws empty it); cards
     // still to be drawn add the chance they can be summoned at once. The end position is then worth the extra turn's best.
@@ -1233,7 +1259,8 @@ const SV = (() => {
     if (!complete) conf *= .85;
     if (pos.lastTurn) conf = Math.min(.97, conf + .1);
     conf = Math.max(.3, Math.min(.92, conf));
-    return { W, ok: true, mode, beam: beamW, seeds, limit, nodes, ends, complete, ms: Date.now() - t0, groups: groups.size, evaluated: ev.length, conf, gap, teN, sameVariants, nextVariant: nextVariant ? { P: nextVariant.P } : null,
+    mark('done');
+    return { W, ok: true, phases, mode, beam: beamW, beamP, stop: complete ? 'done' : stopWhy || 'time', seeds, limit, nodes, ends, complete, ms: Date.now() - t0, groups: groups.size, evaluated: ev.length, conf, gap, teN, sameVariants, nextVariant: nextVariant ? { P: nextVariant.P } : null,
       best: out(best), alts: plans.slice(1, 7).map(out), ...(opts.debug ? { debug: plans.filter(x => opts.debug.test(x.sig)).slice(0, 2).map(out) } : {}), plans: plans.length, planList: plans.slice(0, 80).map(x => [x.sig, Math.round(x.P * 1000) / 1000, Math.round(x.m * 100) / 100]) };
   }
 
