@@ -1047,16 +1047,18 @@ const SV = (() => {
     /* 1. Every end of turn: keep the best few of each plan (which cards, flare, claim, trigger). Each state points to the one
        before it (par), so the line that led to a position can be read back. */
     let seen = new Seen(opts.bits || (limit > 3e6 ? 24 : 22)), nodes = 0, ends = 0, complete = false, mode = 'all', beamW = 0, seeds = 0;
-    const groups = new Map(), PER = 6, LIMIT = {};
+    // Each plan keeps its best KEEP end positions by the quick rating; PER of them get the full rating, or more when every way to
+    // play the turn was searched (the quick rating leaves out e.g. breaking the opponent's legend patterns: game 226 turn 16).
+    const groups = new Map(), PER = 6, KEEP = 40, LIMIT = {};
     const sigOf = (s, claim, trig) => { const p = []; let n = 0; for (let x = s; x; x = x.par) { const l = x.lab; if (!l) continue; if (l[0] === 'place') n++; else p.push(l[0] === 'flare' ? 'flare' : l[0] + ':' + l[1]); } p.sort(); return p.join('|') + '|P' + n + '|C:' + (claim || '') + '|E' + (trig ? 1 : 0); };
     // Records an end position; returns its best quick margin (for the beam).
     const consider = s => {
-      ends++; const c = count(s); let bestM = -99;
+      ends++; const c = count(s); let bestM = -99; const bk = s.b.join(''); // same rating and same board = the same end position
       for (const claim of [null, ...offer.filter(t => TASKS[t](s))]) {
         const e = endOf(s, c, claim), pf = flareOpp(c), fq = flarePow(c), w = win(e.me - e.op + matOf(c) + (teLine(s) ? W.MU + W.TE : 0), tbOf(c), e, .7, .5 + W.oFlare * fq.pow + W.oKeep * fq.keep + oppTaskQuick(s.b, claim, pf)), v = w.P + .002 * w.m, sig = sigOf(s, claim, e.trig);
         if (w.m > bestM) bestM = w.m;
         let g = groups.get(sig); if (!g) groups.set(sig, g = []);
-        if ((g.length < PER || v > g[g.length - 1].v) && !g.some(y => y.v === v && y.claim === claim)) { g.push({ v, s, claim, sig }); g.sort((a, b) => b.v - a.v); if (g.length > PER) g.pop(); }
+        if ((g.length < KEEP || v > g[g.length - 1].v) && !g.some(y => y.v === v && y.claim === claim && y.k === bk)) { g.push({ v, s, claim, sig, k: bk }); g.sort((a, b) => b.v - a.v); if (g.length > KEEP) g.pop(); }
       }
       return bestM;
     };
@@ -1139,10 +1141,13 @@ const SV = (() => {
     /* 2. Full evaluation of the most promising positions. */
     let cands = [...groups.values()].flat().sort((a, b) => b.v - a.v);
     // Up to 50 plans (best first), each with its best 6 positions.
-    const pick = [], perSig = new Map();
-    for (const x of cands) { if (pick.length >= (opts.full || 250)) break; const n = perSig.get(x.sig) || 0; if (n < PER && (n || perSig.size < 50)) { pick.push(x); perSig.set(x.sig, n + 1); } }
+    const pick = [], perSig = new Map(), wide = complete && !opts.full, nPer = wide ? KEEP : PER, nPick = opts.full || (wide ? 1500 : 250);
+    for (const x of cands) { if (pick.length >= nPick) break; const n = perSig.get(x.sig) || 0; if (n < nPer && (n || perSig.size < (wide ? 120 : 50))) { pick.push(x); perSig.set(x.sig, n + 1); } }
+    // The full rating runs in order of the quick one; the extra positions of a complete search stop at the time setting.
     pickN = pick.length;
-    const ev = pick.map(full).sort((a, b) => b.P - a.P || b.m - a.m);
+    const ev = [], tFull = Math.max(tEnd, Date.now() + (opts.ms || 25000) * .3);
+    for (let k = 0; k < pick.length; k++) { if (wide && k >= 250 && Date.now() > tFull) break; ev.push(full(pick[k])); }
+    pickN = ev.length; ev.sort((a, b) => b.P - a.P || b.m - a.m);
     // Time Elemental: the extra turn comes right after this one, on a board we know. For the best few end positions that
     // summoned it, search the extra turn with the cards known to be in hand (all of the deck if the draws empty it); cards
     // still to be drawn add the chance they can be summoned at once. The end position is then worth the extra turn's best.

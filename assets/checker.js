@@ -51,6 +51,8 @@ function ckTurnLineHTML() {
 }
 
 
+// Hand slots: 3 beings and 2 legends normally, more when an effect drew extra cards (e.g. Kiskin Spirit: 4 beings).
+const ckIdx = (a, n) => [...Array(Math.max(n, (a || []).length)).keys()];
 function ckCards(school) { const d = S.cards.decks.find(x => x.name === school); return d ? d.cards.map(c => c.name) : []; }
 function ckCounts() { let mn = 0, mu = 0, on = 0, ou = 0; for (const v of Object.values(CK.board)) { if (v > 0) { mn++; if (v > 1) mu++; } else if (v < 0) { on++; if (v < -1) ou++; } } return { mn, mu, on, ou }; }
 function ckPos() {
@@ -215,8 +217,8 @@ function ckRender() {
         <h3 style="margin-top:0">${CK.me ? `${ckMeHTML(false)}<span class="ckh">'s cards</span> <span class="ckyou ${ckMeCls()}">you</span>` : 'Your cards'}${CK_EMBED ? ckScoreSideHTML('me') : ''}</h3>
         <div class="ckform">
           <label>School ${sel('ckSchool', CK_SCHOOLS, CK.school, null)}${CK.art && CK.school === 'Imperial' ? ` <span class="small muted">art</span> ${sel('ckMySkin', [['Northern', 'Northern'], ['Southern', 'Southern']], ckMySkin(), null)}` : ''}${CK.art ? ` <span class="small muted">${CK.opp ? esc(CK.opp) + "'s" : "opponent's"} pieces</span> ${sel('ckOppSkin', CK_SKINS.filter(k => k !== ckMySkin()), ckOppSkin(), null)}` : ''}</label>
-          ${CK.art ? `<div><div class="ckslots">${[0, 1, 2].map(i => ckSlot('hand', i, CK.hand[i], 'Hand card')).join('')}${[0, 1].map(i => ckSlot('leg', i, CK.legends[i], 'Legend')).join('')}${CK.school === 'Etherweave' ? ckSlot('pend', 0, CK.pending, 'Pending being') : ''}${CK.school === 'Everfrost' ? ckSlot('frozen', 0, CK.frozen, 'Frozen effect') : ''}${ckFlareSlot()}</div><span class="small muted">Click a card to change it.</span></div>` : `<label>Hand ${[0, 1, 2].map(i => sel('ckHand' + i, cards, CK.hand[i])).join(' ')}</label>
-          <label>Legends ${[0, 1].map(i => sel('ckLeg' + i, legends, CK.legends[i])).join(' ')}</label>
+          ${CK.art ? `<div><div class="ckslots">${ckIdx(CK.hand, 3).map(i => ckSlot('hand', i, CK.hand[i], 'Hand card')).join('')}${ckIdx(CK.legends, 2).map(i => ckSlot('leg', i, CK.legends[i], 'Legend')).join('')}${CK.school === 'Etherweave' ? ckSlot('pend', 0, CK.pending, 'Pending being') : ''}${CK.school === 'Everfrost' ? ckSlot('frozen', 0, CK.frozen, 'Frozen effect') : ''}${ckFlareSlot()}</div><span class="small muted">Click a card to change it.</span></div>` : `<label>Hand ${ckIdx(CK.hand, 3).map(i => sel('ckHand' + i, cards, CK.hand[i])).join(' ')}</label>
+          <label>Legends ${ckIdx(CK.legends, 2).map(i => sel('ckLeg' + i, legends, CK.legends[i])).join(' ')}</label>
           ${CK.school === 'Etherweave' ? `<label>Pending being ${sel('ckPend', cards.filter(n => /🌀/.test((allCards().find(x => x.name === n) || {}).effect || '')), CK.pending)}</label>` : ''}
           ${CK.school === 'Everfrost' ? `<label>Frozen effect in play ${sel('ckFrozen', cards.filter(n => /❄/.test((allCards().find(x => x.name === n) || {}).effect || '')), CK.frozen)}</label>` : ''}
           <label>Flare ${sel('ckFlare', S.cards.flares.map((f, i) => [i, `Flare #${i + 1}`]), CK.flare < 0 ? '' : CK.flare, 'none')}</label>`}
@@ -268,8 +270,8 @@ function ckWire() {
   for (const b of document.querySelectorAll('[data-slot]')) b.onclick = () => ckPick(b.dataset.slot, +b.dataset.i);
   if ($('#ckMySkin')) $o('#ckMySkin').onchange = e => { CK.mySkin = e.target.value; rerender(); };
   if ($('#ckOppSkin')) $o('#ckOppSkin').onchange = e => { CK.oppSkin = e.target.value; rerender(); };
-  [0, 1, 2].forEach(i => { if ($('#ckHand' + i)) $('#ckHand' + i).onchange = e => { CK.hand[i] = e.target.value; rerender(); }; });
-  [0, 1].forEach(i => { if ($('#ckLeg' + i)) $('#ckLeg' + i).onchange = e => { CK.legends[i] = e.target.value; rerender(); }; });
+  ckIdx(CK.hand, 3).forEach(i => { if ($('#ckHand' + i)) $('#ckHand' + i).onchange = e => { CK.hand[i] = e.target.value; rerender(); }; });
+  ckIdx(CK.legends, 2).forEach(i => { if ($('#ckLeg' + i)) $('#ckLeg' + i).onchange = e => { CK.legends[i] = e.target.value; rerender(); }; });
   if ($('#ckPend')) $o('#ckPend').onchange = e => { CK.pending = e.target.value; rerender(); };
   if ($('#ckFrozen')) $o('#ckFrozen').onchange = e => { CK.frozen = e.target.value; ckSave(); };
   for (const cb of document.querySelectorAll('[data-disc]')) cb.onchange = () => { CK.discard = [...document.querySelectorAll('[data-disc]:checked')].map(x => x.dataset.disc); ckSave(); };
@@ -364,7 +366,7 @@ async function ckLoadGame(n, t, at = null) {
   // The end is triggered before this turn; the player who triggered it ("X will play the last turn") takes the game's last turn.
   const trig = steps.slice(0, i).flatMap(x => x.desc.map(d => d.text || '')).filter(d => /end of the game has been triggered/i.test(d));
   const trigStep = steps.slice(0, i).find(x => x.desc.some(d => /end of the game has been triggered/i.test(d.text || ''))), trigBy = trigStep ? (/(\w+) will play the last turn/.exec(trigStep.desc.map(d => d.text).join(' ')) || [])[1] || trigStep.p : null;
-  Object.assign(CK, { board, school, hand: [0, 1, 2].map(k => beings[k] || ''), legends: [0, 1].map(k => legs[k] || ''), flare: fl ? +fl.replace(/\D/g, '') - 1 : -1,
+  Object.assign(CK, { board, school, hand: ckIdx(beings, 3).map(k => beings[k] || ''), legends: ckIdx(legs, 2).map(k => legs[k] || ''), flare: fl ? +fl.replace(/\D/g, '') - 1 : -1,
     pending: (st.pending && st.pending[p]) || '', frozen: ((st.frozen && st.frozen[p]) || [])[0] || '', discard: ckDiscOf(st, p, school), mot: st.stasis && st.stasis[p] && st.pending && st.pending[p] === 'Merchant of Time' ? (st.stasis[p].p === p ? 1 : -1) * (st.stasis[p].rank + 1) : 0, gateway: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === p ? st.gateway : null,
     ...(() => { const base = firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2; if (!mid) return { actions: base, done: null, midStep: 0 }; const dn = ckDoneSoFar(steps, i, at, p, o); return { actions: Math.max(0, base - dn.used), done: { d: dn.d, sm: dn.sm, du: dn.du }, midStep: dn.n }; })(), first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), next: st.nextTask || '', myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), me: p, opp: o, endTrig: trig.length > 0,
     endTrigTurn: trigStep ? trigStep.turn : null, endTrigBy: trigBy, deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', killLeg: false, from: `game ${n}, turn ${t}${mid ? ' (mid-turn)' : ''} (${p} to play)`,
