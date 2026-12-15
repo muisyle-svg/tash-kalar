@@ -24,3 +24,12 @@ first turn, and overrated tasks 3 placements away 5×); refit: CV log loss 0.589
 2026-12-09: two-turn plan terms (`hT`, `hL`, `hz`; tables from `calibrate2.js`, run after `extract.js`). `FIX0=1 node fit.js` fits
 the model without them for comparison. CV log loss 0.5877 with them, 0.5872 without (noise); the terms change which move is
 suggested (10 of 40 sampled turns), so whether they help is for self-play to decide (match plans on vs `{hT:0,hL:0,hz:0}`).
+
+2026-12-15: colour tasks by distance (`calibrate3.js`, run after `extract.js`; prints `COLOR_P` / `SUMMON_P` for solver.js).
+Red/Green/Color Conquest by steps (missing pieces + 2 × missing upgraded pieces), Red/Green Legends by upgraded pieces
+missing + legendary there or not, Rainbow Dominance by upgraded pieces short, colour summoning tasks by beings ready on
+such squares (the opponent's hand by the chance they hold each card). Before, all of these short of an upgrade were one flat
+"needs beings" chance. `CAL.oTask` / `CAL.meTask` and `H2BAR` refit to match (`eTaskOppRaw` / `eTaskMeRaw` in `f.raw`;
+`fit.js` now reads `H2BAR` from solver.js, `OLDBAR=1` for older features). Next-turn task points: correlation with what
+really happened 0.419 → 0.486 (opponent), 0.264 → 0.310 (you). Outcome CV log loss 0.5866 → 0.5890 with the current
+weights (0.5887 refit; noise level, weights kept). Agreement on 40 sampled turns: claim 36 → 36, plan 20 → 18, top 3 29 → 31.

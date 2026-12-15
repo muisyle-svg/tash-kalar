@@ -4,7 +4,7 @@ const PHI = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * 
 // Starting point = the weights in solver.js. FIX=hT,hL,hz (env) keeps those at their start values (e.g. FIX0=1 sets the
 // two-turn plan terms to 0 to compare with the model without them).
 const SV=require(path.join(ROOT,'assets/solver.js'));const W0=Object.assign({},SV.BMW);
-const H2BAR={eo:.447,lo:.121,em:.405,lm:.122};
+const H2BAR=process.env.OLDBAR?{eo:.447,lo:.121,em:.405,lm:.122}:SV._.H2BAR; // OLDBAR=1 for features rated before 2026-12-15
 if(process.env.FIX0){W0.hT=0;W0.hL=0;W0.hz=0;}
 const FIX=new Set((process.env.FIX||(process.env.FIX0?'hT,hL,hz':'')).split(',').filter(Boolean));
 const KEYS=Object.keys(W0).filter(k=>!FIX.has(k));

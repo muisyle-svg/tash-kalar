@@ -187,9 +187,9 @@ function bmFactors(f) {
 }
 // Two turns ahead: the set-ups each side is building toward (tasks by placements still needed, legends taking shape).
 function bmPlansLine(f) {
-  const top = l => l.filter(t => t.k != null && t.k <= 6).sort((a, b) => b.p * b.v - a.p * a.v)[0];
+  const top = l => l.filter(t => (t.k != null && t.k <= 6) || (t.why && t.p >= .06)).sort((a, b) => b.p * b.v - a.p * a.v)[0];
   const o = top(f.plansO), m = top(f.plansM), word = d => d > .08 ? 'more than usual' : d < -.08 ? 'less than usual' : 'about as usual';
-  const tk = t => `${bmCard(t.t)} (${t.k === 0 ? 'already met' : `${t.k} placement${t.k === 1 ? '' : 's'} away`})`;
+  const tk = t => `${bmCard(t.t)} (${t.why ? t.why : t.k === 0 ? 'already met' : `${t.k} placement${t.k === 1 ? '' : 's'} away`})`;
   return `<li><b>Two turns ahead:</b> the opponent's set-up is worth ${word(f.h.o)}${o ? `; their closest board task is ${tk(o)}` : ''}${f.l2o >= .15 ? `; a legend of theirs is taking shape (${bmPct(f.l2o)} by their turn after next)` : ''}. Yours is worth ${word(f.h.m)}${m ? `; your closest board task is ${tk(m)}` : ''}${f.l2m >= .15 ? `; a legend in your hand is taking shape (${bmPct(f.l2m)})` : ''}.${f.h.o < -.08 && f.h.m < -.08 ? ' Both sides are far from what is on offer, so fewer points per turn are expected and a lead lasts longer.' : ''}</li>`;
 }
 function bmWhy(best, alt) {
@@ -208,7 +208,7 @@ function bmResultHTML(r, info, actual) {
   bmW = r.W || {};
   const b = r.best, f = b.f, me = CK.me || 'You', op = CK.opp || 'the opponent';
   const confWord = r.conf >= .8 ? 'high' : r.conf >= .6 ? 'medium' : 'low';
-  const task = t => `${bmCard(t.t)} ${t.k == null ? `<span class="muted">(needs beings or upgrades: about ${bmPct(t.p)})</span>` : t.k === 0 ? '(already met on the board)' : t.k <= 3 ? `(${t.k} placement${t.k === 1 ? '' : 's'} away: ${bmPct(t.p)})` : `(more than 3 placements away: ${bmPct(t.p)})`}`;
+  const task = t => `${bmCard(t.t)} ${t.why ? `(${t.why}: ${bmPct(t.p)})` : t.k == null ? `<span class="muted">(needs beings or upgrades: about ${bmPct(t.p)})</span>` : t.k === 0 ? '(already met on the board)' : t.k <= 3 ? `(${t.k} placement${t.k === 1 ? '' : 's'} away: ${bmPct(t.p)})` : `(more than 3 placements away: ${bmPct(t.p)})`}`;
   const away = c => c <= 0 ? 'ready' : `about ${Math.ceil(c)} action${Math.ceil(c) === 1 ? '' : 's'} away`;
   const ready = l => `${bmCard(l.n)} ${l.cost <= 0 ? 'pattern already on the board' : `${away(l.cost)} from its pattern`}`;
   // Factor table for the best plan.

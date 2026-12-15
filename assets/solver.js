@@ -834,10 +834,11 @@ const SV = (() => {
   const PHI = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
   // How far a being is from being summonable for the side `sg` (+1 you, −1 the opponent): roughly the actions needed to finish
   // the pattern (an empty square needing a common = 1, needing a heroic = 2.5, a common needing an upgrade = 1.5, an enemy piece in the way = 2+).
-  function readyCost(b, sg, name, best = 9) {
-    const c = CARD[name]; if (!c) return 9; if (c.special) return 0;
+  function readyCost(b, sg, name, best = 9, mask = null) { // mask: only summoning squares marked in it (e.g. red ones)
+    const c = CARD[name]; if (!c) return 9; if (c.special) return mask && c.special === 'anywhere' ? 9 : 0;
     const { sqs, reqs, needs } = tableOf(c);
     for (let e = 0; e < sqs.length; e++) {
+      if (mask && !mask[sqs[e]]) continue;
       const o = b[sqs[e]] * sg; if ((o < 0 ? -o : o) > c.rank) continue;
       let cost = c.hasX ? (o >= c.xNeed ? 0 : o > 0 ? 1.5 : o === 0 ? (c.xNeed > 1 ? 2.5 : 1) : 2) : 0; if (cost >= best) continue;
       const js = reqs[e], ns = needs[e];
@@ -855,13 +856,15 @@ const SV = (() => {
   // what really happened next turn in the same 4,897 turns (piecewise linear, model value → real rate).
   const CAL = { leg: [[0, 0], [.006, .001], [.034, .01], [.074, .063], [.144, .187], [.266, .384], [.41, .513], [.56, .61], [1, .9]],
     being: [[0, 0], [.034, 0], [.09, .04], [.13, .06], [.26, .28], [.43, .69], [.62, .78], [1, .8]],
-    oTask: [[0, 0], [.13, .1], [.29, .37], [.51, .72], [.79, 1.16], [1.23, 1.65], [1.71, 2.2], [4, 3]],
-    meTask: [[0, 0], [.13, .22], [.28, .46], [.49, .67], [.86, .85], [1.18, 1.06], [4, 2]] };
+    // oTask / meTask refit 2026-12-15 with the colour task distances (tools/tune-bestmove/calibrate3.js).
+    oTask: [[0, 0], [.06, .02], [.13, .14], [.2, .21], [.26, .28], [.33, .35], [.43, .5], [.59, .68], [1.11, 1.37], [4, 3]],
+    meTask: [[0, 0], [.05, .1], [.12, .19], [.17, .24], [.24, .41], [.32, .43], [.42, .54], [.64, .72], [1.14, .95], [4, 2]] };
   const calib = (x, T) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, b] = T[i - 1], [c, d] = T[i]; return b + (d - b) * (x - a) / (c - a); } return T[T.length - 1][1]; };
   const qBin = c => c <= 0 ? 0 : c <= 1 ? 1 : c <= 1.5 ? 2 : c <= 2 ? 3 : c <= 2.5 ? 4 : c <= 3 ? 5 : c <= 4 ? 6 : c <= 5 ? 7 : c <= 6 ? 8 : 9;
   const pReady = (cost, pf, leg) => { const T = leg ? QL : QB, i = qBin(cost); return (1 - pf) * T[0][i] + pf * T[1][i]; };
   // Fewest common placements that let a side (sg: +1 you, −1 the opponent) meet a board / colour / position task with no cards
   // (0 = met already, 4 = not by placing commons alone, null = the task needs beings or upgrades).
+  const COLOR_M = new Uint8Array(81); for (const i of SQS) COLOR_M[i] = RED[i] || GREEN[i] ? 1 : 0;
   const CENTRAL_SQ = SQS.filter(i => CENTRAL[i]), RED_SQ = SQS.filter(i => RED[i]), GREEN_SQ = SQS.filter(i => GREEN[i]), COLOR_SQ = SQS.filter(i => RED[i] || GREEN[i]);
   const SIDE_SETS = SIDES.flat(2), CORNER_SETS = CORNERS.flat(2);
   // Placements needed for `n` own pieces (with `u` upgraded among them) on the squares `sqs`.
@@ -889,6 +892,49 @@ const SV = (() => {
     }
   }
   
+  // Colour tasks by distance (2026-12-15, Alex: colour play was valued too coarsely). Before, a colour task short of upgraded
+  // pieces (and Red/Green Legends, Rainbow Dominance always) was one flat "needs beings" chance, so one upgrade away looked the
+  // same as three. Now each has a distance for the side sg, and claim chances measured per distance on 4,992 real turns
+  // (tools/tune-bestmove/calibrate3.js): t1 = next turn (the opponent's, used for both sides like pTask), o2 / m2 = their / your
+  // turn after next (as T2O / T2M).
+  //   Red / Green / Color Conquest: steps = pieces still missing on those squares + 2 × upgraded pieces still missing (cap 9).
+  //   Red / Green Legends: upgraded pieces missing on that colour (0–2) and whether a legendary one is there.
+  //   Rainbow Dominance: how many more upgraded pieces you need on red plus on green to be ahead on both (cap 2).
+  //   Red / Green / Colored Summoning: beings held that are ready (≤ 1 action from their pattern) on such a square, and
+  //   anywhere (the opponent's hand counted by how likely they hold each card).
+  const COLOR_T = { 'Red Conquest': 1, 'Green Conquest': 1, 'Color Conquest': 1, 'Red Legends': 1, 'Green Legends': 1, 'Rainbow Dominance': 1 };
+  const SUMMON_T = { 'Red Summoning': 1, 'Green Summoning': 1, 'Colored Summoning': 1 };
+  function colorKey(b, sg, t) {
+    const cnt = sq => { let own = 0, up = 0, leg = 0, en = 0; for (const i of sq) { const v = b[i] * sg; if (v > 0) { own++; if (v > 1) up++; if (v > 2) leg++; } else if (v < -1) en++; } return { own, up, leg, en }; };
+    if (/Conquest$/.test(t)) { const sq = t[0] === 'R' ? RED_SQ : t[0] === 'G' ? GREEN_SQ : COLOR_SQ, n = t[0] === 'C' ? 5 : 3, u = t[0] === 'C' ? 3 : 2, c = cnt(sq);
+      return 'q' + Math.min(9, Math.max(0, n - c.own) + 2 * Math.max(0, u - c.up)); }
+    if (t === 'Red Legends' || t === 'Green Legends') { const c = cnt(t[0] === 'R' ? RED_SQ : GREEN_SQ); return 'l' + Math.max(0, 2 - c.up) + (c.leg ? 0 : 1); }
+    if (t === 'Rainbow Dominance') { const r = cnt(RED_SQ), g = cnt(GREEN_SQ); return 'r' + Math.min(2, Math.max(0, r.en - r.up + 1) + Math.max(0, g.en - g.up + 1)); }
+    return null;
+  }
+  const COLOR_P = {q1: {t1: 0.762,o2: 0.131,m2: 0.121},q2: {t1: 0.762,o2: 0.131,m2: 0.121},q3: {t1: 0.429,o2: 0.131,m2: 0.121},q4: {t1: 0.215,o2: 0.131,m2: 0.097},q5: {t1: 0.104,o2: 0.131,m2: 0.064},q6: {t1: 0.024,o2: 0.084,m2: 0.064},q7: {t1: 0.012,o2: 0.034,m2: 0.025},q8: {t1: 0.008,o2: 0.024,m2: 0.021},q9: {t1: 0.002,o2: 0.012,m2: 0.01},q0: {t1: 0.7,o2: 0.2,m2: 0.08},l10: {t1: 0.633,o2: 0.118,m2: 0.078},l01: {t1: 0.321,o2: 0.118,m2: 0.078},l11: {t1: 0.072,o2: 0.064,m2: 0.078},l21: {t1: 0.033,o2: 0.049,m2: 0.042},l00: {t1: 0.7,o2: 0.2,m2: 0.08},r1: {t1: 0.587,o2: 0.122,m2: 0.155},r2: {t1: 0.09,o2: 0.107,m2: 0.077},r0: {t1: 0.7,o2: 0.2,m2: 0.08}};
+  const colorP = (b, sg, t, w) => { const k = colorKey(b, sg, t); if (k == null) return null; const r = COLOR_P[k]; return r ? r[w] : 0; };
+  // Summoning tasks: held = [[name, chance held]]; real = the hand is known (yours) or only guessed (the opponent's).
+  const SUMMON_P = {gS2a: 0.254,gS2: 0.105,gS1a: 0.105,gS1: 0.094,gS0a: 0.061,gS0: 0.015,gC3: 0.213,gC2: 0.121,gC1: 0.047,gC0: 0.022,kS2a: 0.269,kS2: 0.088,kS0a: 0.082,kS0: 0.028,kC3: 0.254,kC2: 0.066,kC0: 0.025};
+  function summonKey(b, sg, t, held) {
+    const mask = t === 'Red Summoning' ? RED : t === 'Green Summoning' ? GREEN : COLOR_M; let nA = 0, nC = 0;
+    for (const [n, ph] of held) { if (!CARD[n]) continue; if (readyCost(b, sg, n) <= 1) nA += ph; if (readyCost(b, sg, n, 9, mask) <= 1) nC += ph; }
+    const bn = v => v < .25 ? 0 : v < .75 ? 1 : v < 1.5 ? 2 : 3; // 0, about ½, about 1, 2 or more
+    return t === 'Colored Summoning' ? 'C' + bn(nC) : 'S' + Math.min(2, bn(nC)) + (bn(nA) >= 3 ? 'a' : '');
+  }
+  const summonWhy = (b, sg, t, held) => { const k = summonKey(b, sg, t, held), w = ['no', 'perhaps one', 'one', 'two or more'];
+    return t === 'Colored Summoning' ? `${w[+k[1]]} being${k[1] === '3' ? 's' : ''} ready to summon on a coloured square` : `${w[+k[1]]} ready on a ${t[0] === 'R' ? 'red' : 'green'} square${k[2] ? ', two or more ready in all' : ''}`; };
+  const summonP = (b, sg, t, held, real) => { const k = summonKey(b, sg, t, held); return SUMMON_P[(real ? 'k' : 'g') + k] ?? SUMMON_P['g' + k] ?? .05; };
+  // What the distance means, for the panel.
+  function colorWhy(b, sg, t) {
+    const k = colorKey(b, sg, t); if (k == null) return '';
+    const n = +k.slice(1), pl = (x, w) => `${x} ${w}${x === 1 ? '' : 's'}`;
+    if (k[0] === 'q') { if (n === 0) return 'already met'; const sq = t[0] === 'R' ? RED_SQ : t[0] === 'G' ? GREEN_SQ : COLOR_SQ, need = t[0] === 'C' ? [5, 3] : [3, 2]; let own = 0, up = 0; for (const i of sq) { const v = b[i] * sg; if (v > 0) { own++; if (v > 1) up++; } }
+      const pc = Math.max(0, need[0] - own), u = Math.max(0, need[1] - up); return [pc ? pl(pc, 'piece') : '', u ? pl(u, 'upgraded piece') : ''].filter(Boolean).join(' and ') + ' short'; }
+    if (k[0] === 'l') { const u = +k[1], l = +k[2]; return !u && !l ? 'already met' : [u ? pl(u, 'upgraded piece') + ' missing' : '', l ? 'no legendary piece there yet' : ''].filter(Boolean).join(', '); }
+    return n === 0 ? 'already met' : n === 1 ? 'one upgraded piece short' : 'two or more upgraded pieces short';
+  }
+
   // Chance to claim a board task needing k more common placements (measured on real turns, 2026-12-08; pf = flare usable).
   const pTask = (k, pf) => k === 0 ? .7 : k === 1 ? .6 : k === 2 ? .5 : k === 3 ? .065 + .34 * pf : .011 + .03 * pf;
   // Two turns ahead ("plans"): the chance a set-up turns into points on a player's SECOND turn from now (not the next one),
@@ -898,7 +944,7 @@ const SV = (() => {
   const T2O = [.2, .09, .07, .09, .046, .021, .01, .012, .04], T2M = [.08, .115, .056, .069, .031, .016, .01, .02, .02], T2C = [.104, .092];
   const L2O = [.13, .118, .206, .133, .14, .108, .084, .045, .02, .007], L2M = [.105, .115, .151, .101, .099, .09, .061, .033, .013, .002];
   // Averages of the two-turn terms over the same real turns (the model uses the difference from average).
-  const H2BAR = { eo: .447, lo: .121, em: .405, lm: .122 };
+  const H2BAR = { eo: .361, lo: .121, em: .338, lm: .131 };
   // Expected points from claiming at most one task, highest value first.
   const bestOf = list => { let e = 0, miss = 1; for (const x of list.slice().sort((a, b) => b.v - a.v)) { e += miss * x.p * x.v; miss *= 1 - x.p; } return e; };
 
@@ -956,7 +1002,8 @@ const SV = (() => {
     // Also their set-ups for the turn after (two-turn plans), so that positions that break them up get a full rating.
     const oppTaskQuick = (b, claim, pf) => { const l1 = [], l2 = [];
       for (const t of claim ? [...offer.filter(t => t !== claim), ...(next ? [next] : [])] : offer) {
-        const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t, 8), v = VAL[t] || 0;
+        const v = VAL[t] || 0; if (COLOR_T[t]) { l1.push({ p: colorP(b, -1, t, 't1'), v }); l2.push({ p: colorP(b, -1, t, 'o2'), v }); continue; }
+        const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t, 8);
         l1.push({ p: k == null ? condP(t, pSum0) : pTask(Math.min(4, k), pf), v }); l2.push({ p: k == null ? T2C[0] : T2O[k], v }); }
       return bestOf(l1) + W.hT * (bestOf(l2) - H2BAR.eo); };
     const quick = (s, c, claim) => { const e = endOf(s, c, claim), pf = flareOpp(c); const w = win(e.me - e.op + matOf(c), tbOf(c), e, .7, .9 + .5 * pf); return w.P + .002 * w.m; };
@@ -998,7 +1045,10 @@ const SV = (() => {
       const pBeing = calib(1 - beings.reduce((m, l) => m * (1 - l.p), 1), CAL.being);
       const pend = info.oppPend ? { n: info.oppPend, cost: readyCost(b, -1, info.oppPend) } : null; if (pend) pend.p = pReady(pend.cost, pf, 0);
       const pSum = 1 - (1 - pLeg) * (1 - pBeing) * (1 - (pend ? pend.p : 0));
-      const oppTasks = offerAfter.map(t => { const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t); let p = k == null ? condP(t, pSum) : pTask(k, pf);
+      const oppHeld = [...oppB, ...oppL, ...(info.oppPend ? [[info.oppPend, 1]] : [])];
+      const oppTasks = offerAfter.map(t => { if (COLOR_T[t]) return { t, k: null, p: colorP(b, -1, t, 't1'), v: VAL[t] || 0, why: colorWhy(b, -1, t) };
+        if (SUMMON_T[t]) return { t, k: null, p: summonP(b, -1, t, oppHeld, false), v: VAL[t] || 0, why: summonWhy(b, -1, t, oppHeld) };
+        const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t); let p = k == null ? condP(t, pSum) : pTask(k, pf);
         if (t === 'End of Legends') p = c.mL ? condP(t, pSum) : c.mu >= 2 ? .3 * condP(t, pSum) : 0; if (t === 'Legendary Summoning') p = Math.min(.9, .8 * pLeg); return { t, k, p, v: VAL[t] || 0 }; });
       const eTask = calib(bestOf(oppTasks), CAL.oTask), pendP = pend ? pend.p : 0, oppNext = W.oTask * eTask + W.oLeg * pLeg + W.oBeing * pBeing + W.oFlare * fp.pow + W.oKeep * fp.keep + W.oPend * pendP + W.TE * pTEo;
       // You on your next turn (after the opponent's: discounted).
@@ -1012,12 +1062,15 @@ const SV = (() => {
       }).sort((a, b) => b.p * b.val - a.p * a.val);
       const eBeing = mine.length ? mine[0].p * mine[0].val + (mine[1] ? .5 * mine[1].p * mine[1].val : 0) : 0;
       const mySum = 1 - mine.reduce((m, k) => m * (1 - k.p), 1);
-      const myTasks = offerAfter.map(t => { const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t); const o = oppTasks.find(z => z.t === t); const p = (k == null ? condP(t, mySum) : pTask(k, myFl * .8)) * .7 * (1 - .8 * o.p); return { t, k, p, v: VAL[t] || 0 }; });
+      const myHeld = mine.map(k => [k.n, k.ph]);
+      const myTasks = offerAfter.map(t => { const k = COLOR_T[t] || SUMMON_T[t] || BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t); const o = oppTasks.find(z => z.t === t);
+        const p0 = COLOR_T[t] ? colorP(b, 1, t, 't1') : SUMMON_T[t] ? summonP(b, 1, t, myHeld, true) : k == null ? condP(t, mySum) : pTask(k, myFl * .8);
+        return { t, k, p: p0 * .7 * (1 - .8 * o.p), v: VAL[t] || 0, why: COLOR_T[t] ? colorWhy(b, 1, t) : SUMMON_T[t] ? summonWhy(b, 1, t, myHeld) : '' }; });
       const eTaskMe = calib(bestOf(myTasks), CAL.meTask), meNext = W.meS * (eBeing + W.meTask * eTaskMe) + W.meFl * myFlP + (s.flare >= 0 ? W.meHold : 0);
       // Two turns ahead: tasks each side is building toward (or that you just broke up), legends taking shape.
       const tk = t => BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t, 8);
-      const plansO = offerAfter.map(t => { const k = tk(t); return { t, k, p: k == null ? T2C[0] : T2O[k], v: VAL[t] || 0 }; });
-      const plansM = offerAfter.map(t => { const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t, 8); return { t, k, p: k == null ? T2C[1] : T2M[k], v: VAL[t] || 0 }; });
+      const plansO = offerAfter.map(t => { if (COLOR_T[t]) return { t, k: null, p: colorP(b, -1, t, 'o2'), v: VAL[t] || 0, why: colorWhy(b, -1, t) }; const k = tk(t); return { t, k, p: k == null ? T2C[0] : T2O[k], v: VAL[t] || 0 }; });
+      const plansM = offerAfter.map(t => { if (COLOR_T[t]) return { t, k: null, p: colorP(b, 1, t, 'm2'), v: VAL[t] || 0, why: colorWhy(b, 1, t) }; const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t, 8); return { t, k, p: k == null ? T2C[1] : T2M[k], v: VAL[t] || 0 }; });
       const e2o = bestOf(plansO), e2m = bestOf(plansM);
       const l2o = 1 - oppL.reduce((m, [n, ph]) => m * (1 - ph * L2O[qBin(legs.find(l => l.n === n).cost)]), 1);
       const myLegs = kept.filter(k => CARD[k.n].legend).map(k => ({ n: k.n, cost: readyCost(b, 1, k.n) }));
@@ -1033,7 +1086,7 @@ const SV = (() => {
       return { ...x, P: w.P, m: w.m, f: { me: e.me, op: e.op, L, claim: x.claim, claimV: x.claim ? VAL[x.claim] || 0 : 0, trig: e.trig, deckOut: e.deckOut, draws: e.draws, Rm: w.Rm, Ro: w.Ro,
         offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs, pTEo, te2o, te2m, teO: teO ? { cost: teO.cost, ph: teO.ph } : null,
         counts: { mn: c.mn, mu: c.mu, on: c.on, ou: c.ou, mL: c.mL, oL: c.oL }, flareKept: s.flare >= 0, actLeft: s.act,
-        raw: { eBeing, eTaskMe, eTaskOpp: eTask, myFl, hold: s.flare >= 0 ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
+        raw: { eBeing, eTaskMe, eTaskOpp: eTask, eTaskOppRaw: bestOf(oppTasks), eTaskMeRaw: bestOf(myTasks), myFl, hold: s.flare >= 0 ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
     };
     // The end of the turn, in the shape the checker's "Show how" uses.
     const endInfo = x => {
@@ -1187,7 +1240,7 @@ const SV = (() => {
   // Which halves of the flare are usable on this board (the same rule the site uses elsewhere).
   function flareReady(pos) { const s = initState(pos), c = counts(s); if (s.flare < 0) return null; const [, , nh, nt] = FLARES[s.flare]; return { upper: c.ou - c.mu >= nh, lower: c.on - c.mn >= nt }; }
   const MODELLED = () => Object.keys(CARD).filter(n => !E[n]);
-  return { setCards, solve, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy, readyCost, placementsFor } };
+  return { setCards, solve, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy, readyCost, placementsFor, RED, GREEN, SQS, colorKey, summonKey, H2BAR } };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SV;
