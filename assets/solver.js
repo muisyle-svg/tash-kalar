@@ -859,9 +859,20 @@ const SV = (() => {
   // Refitted 2026-12-08 after calibrating the next-turn chances to real play (CV log loss 0.5898; before: 0.592). First fit: 4,897 positions (every real turn of 216 games; 5-fold by game: log loss 0.608 → 0.592 with the flare
   // value terms; the old hand-set weights were MU 1.2, SIG 1.3, tb .5, up .08, pc .03, flow .12, meS .75, meTask 1, meFl .3, meHold .15, oTask 1, oLeg 1.6, oBeing .4, oFlare .5, oPend 2.5).
   // oFlare: the opponent's expected flare value (FLARE_POW); oKeep: the part that stays usable after you gain 2 pieces back; meFl: your flare's usable value.
+  // Long-term card value (2026-12-16, Alex: a hierarchy for which cards to discard or send back: cheap 2–3 piece beings
+  // matter early, strong heroic ones later, and the discarded card is gone for good). CARD_LT: chance a card kept at the end
+  // of a turn is summoned within the next 3 own turns, by cards left in the deck (13+, 8–12, 7 or fewer); CARD_PTS: task points
+  // on the turns it was summoned (+1 for a legend's piece). Both measured on 4,992 real turns and shrunk toward cards of the
+  // same kind (tools/tune-bestmove/calibrate6.js). A card returned to its deck comes back later about 30% of the time
+  // (beings 31%, legends 27%, flares 2% in real games): RET_BACK, which only matters by how much better or worse that card is than
+  // an average draw (when it comes back it takes the place of another card).
+  const CARD_LT = {"Acolyte of Destruction":[0.738,0.927,0.875],"Acolyte of Growth":[0.395,0.674,0.582],"Angel of Death":[0.047,0.197,0.287],"Antimatter Spirit":[0.846,0.861,0.592],"Assassin":[0.623,0.683,0.667],"Blood Shaman":[0.628,0.829,0.687],"Bomb":[0.836,0.805,0.592],"Bone Catapult":[0.029,0.197,0.443],"Cannon":[0.805,0.751,0.75],"Cavalry Captain":[0.461,0.785,0.833],"Centaur Chieftain":[0.296,0.532,0.745],"Centaur Spearman":[0.612,0.741,0.759],"Champion":[0.552,0.669,0.71],"Charging Buck":[0.936,0.876,0.912],"Chronicler":[0.933,0.868,0.878],"Clan Axeman":[0.957,0.931,0.596],"Clan Guardian":[0.755,0.911,0.779],"Clan Healer":[0.81,0.897,0.858],"Crystal Grower":[0.884,0.882,0.832],"Crystal Mirror":[0.965,0.947,0.723],"Dark Sphere":[0.658,0.754,0.735],"Deathbringer":[0.539,0.512,0.65],"Demon of Envy":[0.748,0.813,0.797],"Demon of Gluttony":[0.849,0.924,0.921],"Demon of Greed":[0.413,0.786,0.854],"Demon of Lust":[0.711,0.869,0.756],"Demon of Pride":[0.873,0.918,0.943],"Demon of Sloth":[0.727,0.698,0.72],"Demon of Wrath":[0.705,0.707,0.721],"Dire Wolf":[0.732,0.907,0.942],"Doppelganger":[0.762,0.928,0.762],"Dryad":[0.731,0.702,0.694],"Eagle Lord":[0.409,0.581,0.679],"Earth Elemental":[0.039,0.18,0.447],"Eternal Emperor":[0.681,0.776,0.703],"Everfrost Sentinel":[0.615,0.695,0.767],"Fire Dragon":[0.028,0.223,0.306],"Fire Elemental":[0.045,0.133,0.221],"Flame Imp":[0.955,0.904,0.771],"Forest Ancient":[0.644,0.796,0.723],"Forest Mystic":[0.764,0.751,0.713],"Forest Wardens":[0.742,0.829,0.828],"Frost Imp":[0.839,0.783,0.779],"Frostweave Illusionist":[0.728,0.751,0.629],"Frostweave Summoner":[0.84,0.786,0.843],"Frozen Chest":[0.731,0.674,0.678],"Gate Keeper":[0.822,0.886,0.895],"Gate Master":[0.428,0.496,0.493],"Gate of Oblivion":[0.512,0.403,0.494],"Glacier Giant":[0.585,0.647,0.61],"Greater Shadow Twin":[0.687,0.82,0.871],"Gryphon Rider":[0.559,0.788,0.78],"Gun Tower":[0.533,0.627,0.631],"Hell Bull":[0.045,0.167,0.324],"Hell Hound":[0.394,0.737,0.609],"Hell Rider":[0.616,0.805,0.804],"Herald":[0.748,0.934,0.931],"High Priestess":[0.832,0.765,0.72],"Hill Giant":[0.388,0.49,0.398],"Hungry Bear":[0.896,0.885,0.863],"Hypnotist":[0.684,0.794,0.823],"Ice Princess":[0.802,0.84,0.889],"Ice Queen":[0.59,0.711,0.756],"Ice Wyvern":[0.573,0.749,0.822],"Infantry Captain":[0.333,0.551,0.474],"Iris of Eternity":[0.381,0.478,0.582],"Kiskin Boughrunner":[0.666,0.799,0.778],"Kiskin Farseeders":[0.869,0.919,0.826],"Kiskin Leafsplitter":[0.405,0.433,0.509],"Kiskin Spirit":[0.895,0.859,0.838],"Knight":[0.675,0.779,0.837],"Legend Slayer":[0.486,0.765,0.516],"Lesser Shadow Twin":[0.819,0.853,0.934],"Leviathan":[0.055,0.182,0.42],"Master of Intrigue":[0.56,0.58,0.529],"Merchant of Time":[0.534,0.692,0.733],"Messenger":[0.954,0.914,0.857],"Mountain Troll":[0.587,0.48,0.553],"Naiad":[0.744,0.874,0.862],"Paradox Worm":[0.769,0.748,0.724],"Polar Bear":[0.68,0.766,0.777],"Polarity Queen":[0.77,0.754,0.73],"Possessed Summoner":[0.666,0.789,0.675],"Power Seeker":[0.581,0.633,0.673],"Reality Patch":[0.741,0.732,0.656],"Ritual Keeper":[0.918,0.717,0.819],"Ritual Master":[0.822,0.8,0.781],"Royal Reindeer":[0.858,0.95,0.936],"Sapling":[0.831,0.786,0.782],"Shadow Imp":[0.937,0.831,0.865],"Singularity":[0.573,0.567,0.59],"Snow Fox":[0.902,0.881,0.857],"Snow Monster":[0.566,0.635,0.607],"Storm Elemental":[0.118,0.372,0.505],"Summoner":[0.832,0.822,0.841],"Swordmaster":[0.809,0.695,0.621],"Sylvan Princess":[0.787,0.751,0.833],"Sylvan Queen":[0.475,0.588,0.676],"The Eldest Tree":[0.095,0.213,0.295],"Time Elemental":[0.058,0.228,0.264],"Time Mage":[0.477,0.517,0.773],"Time Traveler":[0.819,0.776,0.654],"Titan":[0.036,0.198,0.344],"Translocationist":[0.488,0.816,0.813],"Tree Shepherd":[0.571,0.731,0.71],"Two-Headed Dragon":[0.027,0.08,0.128],"Unicorn":[0.77,0.768,0.822],"Void Summoner":[0.654,0.785,0.758],"Vortex Master":[0.529,0.799,0.803],"War Drummer":[0.692,0.547,0.687],"War Sled":[0.608,0.828,0.685],"War Summoner":[0.623,0.799,0.684],"Warlord":[0.343,0.403,0.571],"Warpmaster":[0.809,0.843,0.797],"Werewolf":[0.773,0.786,0.875],"Wild Eagle":[0.92,0.865,0.817],"Winter Whisperer":[0.59,0.659,0.778],"Wolf Rider":[0.782,0.794,0.743],"Woodland Druid":[0.733,0.664,0.72],"Ziggurat Sentinel":[0.428,0.559,0.627]}, CARD_PTS = {"Swordmaster":0.16,"Messenger":0.39,"Herald":0.38,"Bomb":0.31,"Chronicler":0.24,"Assassin":0.21,"Time Mage":0.34,"Summoner":0.25,"Hypnotist":0.27,"Cannon":0.26,"Champion":0.37,"Infantry Captain":0.56,"Cavalry Captain":0.62,"Gryphon Rider":0.43,"Knight":0.45,"High Priestess":0.28,"Master of Intrigue":0.49,"Gun Tower":0.4,"Wild Eagle":0.18,"Dire Wolf":0.39,"Clan Axeman":0.16,"Ritual Keeper":0.22,"Clan Healer":0.35,"Eagle Lord":0.39,"Wolf Rider":0.5,"War Drummer":0.5,"Warlord":0.51,"Blood Shaman":0.3,"War Summoner":0.32,"Hill Giant":0.33,"Ritual Master":0.43,"Legend Slayer":0.19,"Mountain Troll":0.33,"Hungry Bear":0.32,"Werewolf":0.3,"Clan Guardian":0.28,"Sapling":0.29,"Kiskin Farseeders":0.31,"Charging Buck":0.29,"Forest Wardens":0.23,"Naiad":0.26,"Kiskin Spirit":0.2,"Dryad":0.28,"Centaur Spearman":0.35,"Centaur Chieftain":0.61,"Unicorn":0.35,"Sylvan Queen":0.31,"Sylvan Princess":0.23,"Woodland Druid":0.3,"Forest Ancient":0.33,"Kiskin Leafsplitter":0.22,"Kiskin Boughrunner":0.46,"Forest Mystic":0.16,"Tree Shepherd":0.38,"Crystal Grower":0.3,"Crystal Mirror":0.34,"Deathbringer":0.32,"Everfrost Sentinel":0.27,"Frost Imp":0.31,"Frostweave Illusionist":0.27,"Frostweave Summoner":0.24,"Frozen Chest":0.22,"Glacier Giant":0.39,"Ice Princess":0.37,"Ice Queen":0.37,"Ice Wyvern":0.53,"Polar Bear":0.45,"Royal Reindeer":0.43,"Snow Fox":0.32,"Snow Monster":0.29,"War Sled":0.55,"Winter Whisperer":0.41,"Acolyte of Destruction":0.29,"Acolyte of Growth":0.33,"Demon of Envy":0.27,"Demon of Gluttony":0.37,"Demon of Greed":0.25,"Demon of Lust":0.3,"Demon of Pride":0.33,"Demon of Sloth":0.37,"Demon of Wrath":0.34,"Flame Imp":0.18,"Gate Keeper":0.26,"Gate Master":0.24,"Hell Hound":0.18,"Hell Rider":0.47,"Possessed Summoner":0.46,"Power Seeker":0.3,"Shadow Imp":0.27,"Vortex Master":0.51,"Antimatter Spirit":0.42,"Dark Sphere":0.58,"Doppelganger":0.39,"Eternal Emperor":0.48,"Gate of Oblivion":0.42,"Greater Shadow Twin":0.36,"Iris of Eternity":0.32,"Lesser Shadow Twin":0.24,"Merchant of Time":0.39,"Paradox Worm":0.33,"Polarity Queen":0.4,"Reality Patch":0.26,"Singularity":0.44,"Time Traveler":0.28,"Translocationist":0.44,"Void Summoner":0.44,"Warpmaster":0.47,"Ziggurat Sentinel":0.5,"Fire Dragon":1.48,"Hell Bull":1.5,"Angel of Death":1.47,"The Eldest Tree":1.31,"Bone Catapult":1.44,"Fire Elemental":1.44,"Leviathan":1.25,"Two-Headed Dragon":1.44,"Earth Elemental":1.42,"Time Elemental":1.07,"Storm Elemental":1.4,"Titan":1.27}, RET_BACK = { b: .31, l: .27 };
+  const ltStage = d => d == null ? 1 : d >= 13 ? 0 : d >= 8 ? 1 : 2;
+  const ltOf = (n, st) => (CARD_LT[n] ? CARD_LT[n][st] : .5) * (CARD_PTS[n] ?? .4);
   const TE_N = 'Time Elemental';
   // Refit 2026-12-16 with the summon-spots term `spots` (see full()): CV log loss 0.5893 → 0.5875.
-  const BMW = { MU: .851, SIG: 1.455, tb: .074, up: .023, pc: .027, flow: .188, meS: .81, meTask: 1.073, meFl: .452, meHold: .238, oTask: .819, oLeg: 1.981, oBeing: .547, oFlare: .891, oKeep: .336, oPend: 2.722, hT: .626, hL: .948, hz: .362, TE: 1.29, spots: .079 };
+  const BMW = { MU: .851, SIG: 1.455, tb: .074, up: .023, pc: .027, flow: .188, meS: .81, meTask: 1.073, meFl: .452, meHold: .238, oTask: .819, oLeg: 1.981, oBeing: .547, oFlare: .891, oKeep: .336, oPend: 2.722, hT: .626, hL: .948, hz: .362, TE: 1.29, spots: .079, lt: .188 };
+  const LTBAR = 1.289; // mean of f.ltM over the 4,992 real turns; lt fitted alone (CV log loss 0.5851 with or without it)
   // Tasks that need beings (destruction / summoning), plus colour/position tasks that need upgrades: the chance a player
   // claims it on a turn when they summon something (measured on 4,897 real turns, 2026-12-08). Multiplied by the chance
   // they summon at all, so a player who can't summon (e.g. on the first turns) gets ~0. Keys listed in BM_BASE are judged this way.
@@ -1070,19 +1081,23 @@ const SV = (() => {
     const win = (L, tb, e, meNext, oppNext, h) => {
       const hm = h ? h.m : 0, ho = h ? h.o : 0, rM = Math.max(.3, W.MU + W.hz * hm), rO = Math.max(.3, W.MU + W.hz * ho);
       if (pos.lastTurn) return { P: L > 0 || (L === 0 && tb > 0) ? 1 : 0, m: L + .3 * tb, Rm: 0, Ro: 0 };
-      let Rm, Ro;
-      if (info.endTrig) { Rm = 0; Ro = 1; } else if (e.trig || info.endTrigMine) { Rm = 1; Ro = 1; }
-      else {
-        let ko = oppNext >= 9 - e.op ? 1 : 1 + Math.ceil(Math.max(0, 9 - e.op - oppNext) / rO);
-        if (info.oppDeck != null) ko = Math.min(ko, Math.max(1, Math.ceil(info.oppDeck / 1.3)));
-        let km = 1 + Math.ceil(Math.max(0, 9 - e.me - meNext) / rM);
-        if (e.deckAfter != null) km = Math.min(km, Math.max(1, Math.ceil(e.deckAfter / 1.3)));
-        if (ko <= km) { Rm = ko; Ro = ko + 1; } else { Rm = km + 1; Ro = km + 1; }
-      }
       const later = (R, d) => R >= 2 ? W.MU * (R - 1) + d * (1 + W.hz * (R - 2)) : 0;
-      const m = L + (Rm ? meNext + later(Rm, hm) : 0) - (Ro ? oppNext + later(Ro, ho) : 0);
-      const sd = Math.max(.35, W.SIG * Math.sqrt(Rm + Ro));
-      return { P: PHI((m + W.tb * tb) / sd), m, Rm, Ro, sd };
+      const one = (Rm, Ro) => { const m = L + (Rm ? meNext + later(Rm, hm) : 0) - (Ro ? oppNext + later(Ro, ho) : 0), sd = Math.max(.35, W.SIG * Math.sqrt(Rm + Ro));
+        return { P: PHI((m + W.tb * tb) / sd), m, Rm, Ro, sd }; };
+      if (info.endTrig) return one(0, 1);
+      if (e.trig || info.endTrigMine) return one(1, 1);
+      // Turns left (points still needed / points per turn, capped by the cards left in each deck) as a mix of the two
+      // nearest whole numbers, so one card more or less in a deck (a discard action) can't swing a whole turn
+      // (2026-12-16: before, rounding up made a turn-1 discard action look like it cost the opponent a turn).
+      const mix = c => { const v = Math.max(1, c + .5), k = Math.floor(v), fr = v - k; return fr < 1e-9 ? [[k, 1]] : [[k, 1 - fr], [k + 1, fr]]; };
+      const cap = (A, C) => !C ? A : A.flatMap(([a, w]) => C.map(([c, u]) => [Math.max(1, Math.min(a, c)), w * u]));
+      const KO = cap(oppNext >= 9 - e.op ? [[1, 1]] : mix(Math.max(0, 9 - e.op - oppNext) / rO).map(([k, w]) => [1 + k, w]), info.oppDeck != null ? mix(info.oppDeck / 1.3) : null);
+      const KM = cap(mix(Math.max(0, 9 - e.me - meNext) / rM).map(([k, w]) => [1 + k, w]), e.deckAfter != null ? mix(e.deckAfter / 1.3) : null);
+      let P = 0, m = 0, Rm = 0, Ro = 0, best = null, bw = -1;
+      for (const [ko, wo] of KO) for (const [km, wm] of KM) { const w = wo * wm, r = ko <= km ? one(ko, ko + 1) : one(km + 1, km + 1);
+        P += w * r.P; m += w * r.m; Rm += w * r.Rm; Ro += w * r.Ro; if (w > bw) { bw = w; best = r; } }
+      // Rm/Ro reported as the most likely whole numbers; the average ones in RmA/RoA.
+      return { P, m, Rm: best.Rm, Ro: best.Ro, RmA: Rm, RoA: Ro, sd: best.sd };
     };
     const tbOf = c => c.mu !== c.ou ? Math.sign(c.mu - c.ou) : Math.sign(c.mn - c.on);
     const matOf = c => W.up * (c.mu - c.ou) + W.pc * (c.mn - c.on);
@@ -1169,18 +1184,28 @@ const SV = (() => {
       const flPowOf = i => { const F = FLARES[i], P = FLARE_POW[i] || [1, 1]; return (c.ou - c.mu >= F[2] ? P[0] : 0) + (c.on - c.mn >= F[3] ? P[1] : 0); };
       const avg = (xs, f) => xs.length ? xs.reduce((a, y) => a + f(y), 0) / xs.length : 0;
       const rB = avg(pool0, n => cardP(n).p * cardVal(n)), rL = avg(legPool, n => cardP(n).p * cardVal(n)), rF = avg(flPool, flPowOf);
+      // Long-term worth of a card kept (ltOf) and of a random replacement; a returned card may come back later (RET_BACK).
+      const stg = ltStage(e.deckAfter), ltB = avg(pool0, n => ltOf(n, stg)), ltL = avg(legPool, n => ltOf(n, stg)), wLT = W.lt || 0;
       const ret = { b: [], l: [], f: false };
       if (s.du && !opts.rate) {
-        for (const n of s.hand) { if (CARD[n].legend ? !legPool.length : !pool0.length) continue; const v = cardP(n).p * cardVal(n); if (v + 1e-9 < (CARD[n].legend ? rL : rB)) (CARD[n].legend ? ret.l : ret.b).push(n); }
+        for (const n of s.hand) { const L = CARD[n].legend; if (L ? !legPool.length : !pool0.length) continue;
+          const keep = W.meS * cardP(n).p * cardVal(n) + wLT * ltOf(n, stg), back = W.meS * (L ? rL : rB) + wLT * ((L ? ltL : ltB) + (L ? RET_BACK.l : RET_BACK.b) * (ltOf(n, stg) - (L ? ltL : ltB)));
+          if (keep + 1e-9 < back) (L ? ret.l : ret.b).push(n); }
         if (s.flare >= 0 && flPool.length && myFlarePow(s, c) + 1e-9 < rF) ret.f = true;
       }
       const hand = s.hand.filter(n => !ret.b.includes(n) && !ret.l.includes(n));
       const newFl = s.flare < 0 || ret.f;
       const myFl = newFl ? avg(flPool, i => myFlare({ flare: i }, c) ? 1 : 0) : myFlare(s, c) ? 1 : 0, myFlP = newFl ? rF : myFlarePow(s, c);
       const kept = [...hand.map(n => ({ n, src: 'hand' })), ...(s.pend ? [{ n: s.pend, src: 'pending' }] : [])];
-      const pool = pool0, nB = e.draws + ret.b.length, nL = Math.max(0, 2 - hand.filter(n => CARD[n].legend).length);
-      const pDraw = pool.length ? Math.min(1, nB / pool.length) : 0, pDrawL = legPool.length ? Math.min(1, nL / legPool.length) : 0;
-      const mine = [...kept.map(k => ({ ...k, ph: 1 })), ...pool.map(n => ({ n, src: 'draw', ph: pDraw })), ...(pDrawL ? legPool.map(n => ({ n, src: 'draw', ph: pDrawL })) : [])].map(k => {
+      // Returned cards go to the BOTTOM of their decks, so the replacements drawn now come from the rest (before 2026-12-16
+      // they could be redrawn at once, which made throwing away a hard-to-summon card look like it improved the draws).
+      const pool = pool0.filter(n => !ret.b.includes(n)), legPoolD = legPool.filter(n => !ret.l.includes(n)), nB = e.draws + ret.b.length, nL = Math.max(0, 2 - hand.filter(n => CARD[n].legend).length);
+      const pDraw = pool.length ? Math.min(1, nB / pool.length) : 0, pDrawL = legPoolD.length ? Math.min(1, nL / legPoolD.length) : 0;
+      const ltBD = avg(pool, n => ltOf(n, stg)), ltLD = avg(legPoolD, n => ltOf(n, stg));
+      // The hand's long-term worth: cards kept + replacements drawn (+ what returned cards may bring back later).
+      const ltM = kept.reduce((a, k) => a + ltOf(k.n, stg), 0) + Math.min(nB, pool.length) * ltBD + Math.min(nL, legPoolD.length) * ltLD
+        + ret.b.reduce((a, n) => a + RET_BACK.b * (ltOf(n, stg) - ltB), 0) + ret.l.reduce((a, n) => a + RET_BACK.l * (ltOf(n, stg) - ltL), 0), ltT = wLT * (ltM - LTBAR);
+      const mine = [...kept.map(k => ({ ...k, ph: 1 })), ...pool.map(n => ({ n, src: 'draw', ph: pDraw })), ...(pDrawL ? legPoolD.map(n => ({ n, src: 'draw', ph: pDrawL })) : [])].map(k => {
         const q = cardP(k.n);
         return { ...k, cost: q.cost, val: cardVal(k.n, k.src), ...(q.gap ? { gap: q.gap } : {}), p: k.ph * q.p };
       }).sort((a, b) => b.p * b.val - a.p * a.val);
@@ -1203,7 +1228,8 @@ const SV = (() => {
       const te2o = teO ? teO.ph * LG2O[gapKey(teO.gap)[1]] : 0, teM = myLegs.find(l => l.n === TE_N), te2m = teM ? LG2M[gapKey(teM.gap)[1]] : 0;
       const h = { o: W.hT * (e2o - H2BAR.eo) + W.hL * (l2o - H2BAR.lo) + W.TE * te2o, m: W.hT * (e2m - H2BAR.em) + W.hL * (l2m - H2BAR.lm) + W.TE * te2m };
       // Cards played or discarded are replaced at the end of the turn: a little for the fresh options (the deck running out is in the end-of-game estimate).
-      const draws = x.ovr && x.ovr.draws != null ? x.ovr.draws : e.draws + ret.b.length, flow = W.flow * Math.min(3, draws);
+      // (Beings sent back with the discard action aren't counted here: what they bring is judged by the cards drawn instead.)
+      const draws = x.ovr && x.ovr.draws != null ? x.ovr.draws : e.draws, flow = W.flow * Math.min(3, draws);
       if (x.ovr && x.ovr.trig != null) e.trig = x.ovr.trig;
       // Summon spots (2026-12-16): how many places each card could be summoned from right now on this board, log(1 + n),
       // summed over your cards (drawn ones by the chance of drawing them) minus the same for the cards the opponent might hold
@@ -1212,12 +1238,12 @@ const SV = (() => {
       let spM = 0, spO = 0, spMn = 0, spOn = 0;
       for (const k of mine) { const n0 = spotCount(b, 1, k.n)[0]; spM += k.ph * Math.log1p(n0); if (k.src !== 'draw') spMn += n0; }
       for (const [n, ph] of [...oppB, ...oppL, ...(info.oppPend ? [[info.oppPend, 1]] : [])]) { const n0 = spotCount(b, -1, n)[0]; spO += ph * Math.log1p(n0); spOn += ph * n0; }
-      const spT = (W.spots || 0) * (spM - spO), L = e.me - e.op, mat = matOf(c) + flow, w = win(L + mat + spT + (opts.mBonus || 0) + (teLine(s) ? W.MU + W.TE : 0), tbOf(c), e, meNext, oppNext, h);
+      const spT = (W.spots || 0) * (spM - spO), L = e.me - e.op, mat = matOf(c) + flow, w = win(L + mat + spT + ltT + (opts.mBonus || 0) + (teLine(s) ? W.MU + W.TE : 0), tbOf(c), e, meNext, oppNext, h);
       if (opts.progress && !(++done % 10)) opts.progress({ phase: 'eval', done, of: pickN });
       return { ...x, P: w.P, m: w.m, f: { me: e.me, op: e.op, L, claim: x.claim, claimV: x.claim ? VAL[x.claim] || 0 : 0, trig: e.trig, deckOut: e.deckOut, draws: e.draws, Rm: w.Rm, Ro: w.Ro,
-        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs, pTEo, te2o, te2m, pv, spT, spM, spO, spMn, spOn, eTask0, eTaskMe0, teO: teO ? { cost: teO.cost, ph: teO.ph, gap: teO.gap } : null,
+        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs, pTEo, te2o, te2m, pv, spT, spM, spO, spMn, spOn, ltM, ltT, eTask0, eTaskMe0, teO: teO ? { cost: teO.cost, ph: teO.ph, gap: teO.gap } : null,
         counts: { mn: c.mn, mu: c.mu, on: c.on, ou: c.ou, mL: c.mL, oL: c.oL }, flareKept: s.flare >= 0 && !ret.f, actLeft: s.act, ret: ret.b.length || ret.l.length || ret.f ? { b: ret.b, l: ret.l, f: ret.f ? s.flare : null } : null,
-        raw: { spM, spO, pLegRaw, ...(pv ? { pvT: pv.me.task, pvK: pv.me.kill, pvL: pv.me.leg, pvOT: pv.op.pT, pvOE: pv.op.eT, pvOK: pv.op.pK } : {}), eTask0, eTaskMe0, eBeing, eTaskMe, eTaskOpp: eTask, eTaskOppRaw: bestOf(oppTasks), eTaskMeRaw: bestOf(myTasks), myFl, hold: s.flare >= 0 || (newFl && flPool.length) ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
+        raw: { spM, spO, ltM, pLegRaw, ...(pv ? { pvT: pv.me.task, pvK: pv.me.kill, pvL: pv.me.leg, pvOT: pv.op.pT, pvOE: pv.op.eT, pvOK: pv.op.pK } : {}), eTask0, eTaskMe0, eBeing, eTaskMe, eTaskOpp: eTask, eTaskOppRaw: bestOf(oppTasks), eTaskMeRaw: bestOf(myTasks), myFl, hold: s.flare >= 0 || (newFl && flPool.length) ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
     };
     // The end of the turn, in the shape the checker's "Show how" uses.
     const endInfo = x => {

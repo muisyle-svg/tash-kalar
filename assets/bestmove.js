@@ -211,6 +211,7 @@ function bmFactors(f) {
     ['setup', f.Rm === 0 ? 0 : f.meNext - W.meFl * (f.myFlP ?? f.myFl), 'your set-up for next turn (beings ready, tasks within reach)'],
     ['plans', !f.h ? 0 : (f.Rm >= 2 ? f.h.m * (1 + (W.hz ?? .44) * (f.Rm - 2)) : 0) - (f.Ro >= 2 ? f.h.o * (1 + (W.hz ?? .44) * (f.Ro - 2)) : 0), 'set-ups two turns ahead (tasks and legends each side is building toward)'],
     ['mat', f.mat, 'upgraded pieces and pieces on the board'],
+    ['lt', f.ltT || 0, 'the long-term worth of the cards you keep or draw (how often such a card gets summoned in the next few turns at this stage of the game, and what its summons usually score)'],
     ['spots', f.spT || 0, 'how many places your cards could be summoned from right now, against the cards the opponent might hold'],
     ['flow', f.flow, 'cards used and replaced this turn'],
   ];

@@ -1,5 +1,6 @@
 const path=require('path'), ROOT=path.resolve(__dirname,'../..'), OUT=process.env.TUNE_OUT||'/tmp/tune'; require('fs').mkdirSync(OUT,{recursive:true});
 const fs=require('fs');const D=JSON.parse(fs.readFileSync(path.join(OUT,'feat.json')));
+const LTBAR=process.env.LTBAR!=null?+process.env.LTBAR:D.reduce((a,x)=>a+(x.f.ltM||0),0)/D.length; console.log('LTBAR',LTBAR.toFixed(3));
 const PHI = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
 // Starting point = the weights in solver.js. FIX=hT,hL,hz (env) keeps those at their start values (e.g. FIX0=1 sets the
 // two-turn plan terms to 0 to compare with the model without them).
@@ -10,20 +11,26 @@ const FIX=new Set((process.env.FIX||(process.env.FIX0?'hT,hL,hz':'')).split(',')
 const KEYS=Object.keys(W0).filter(k=>!FIX.has(k));
 function pred(x,W){const f=x.f;
   const meNext=W.meS*(f.eBeing+W.meTask*f.eTaskMe)+W.meFl*f.myFlP+W.meHold*f.hold, oppNext=W.oTask*f.eTaskOpp+W.oLeg*f.pLeg+W.oBeing*f.pBeing+W.oFlare*f.fpow+W.oKeep*f.fkeep+W.oPend*f.pendP;
-  const mat=W.up*f.up+W.pc*f.pc+W.flow*f.draws+(W.spots||0)*((f.spM||0)-(f.spO||0)), L=f.me-f.op+mat;
+  const mat=W.up*f.up+W.pc*f.pc+W.flow*f.draws+(W.spots||0)*((f.spM||0)-(f.spO||0))+(W.lt||0)*((f.ltM||0)-LTBAR), L=f.me-f.op+mat;
   const hm=W.hT*(f.e2m-H2BAR.em)+W.hL*(f.l2m-H2BAR.lm), ho=W.hT*(f.e2o-H2BAR.eo)+W.hL*(f.l2o-H2BAR.lo), rM=Math.max(.3,W.MU+W.hz*hm), rO=Math.max(.3,W.MU+W.hz*ho);
-  let Rm,Ro; if(x.endTrig){Rm=0;Ro=1}else if(f.trig){Rm=1;Ro=1}else{
-    let ko=oppNext>=9-f.op?1:1+Math.ceil(Math.max(0,9-f.op-oppNext)/rO); if(x.oppDeck!=null) ko=Math.min(ko,Math.max(1,Math.ceil(x.oppDeck/1.3)));
-    let km=1+Math.ceil(Math.max(0,9-f.me-meNext)/rM); if(f.deckAfter!=null) km=Math.min(km,Math.max(1,Math.ceil(f.deckAfter/1.3)));
-    if(ko<=km){Rm=ko;Ro=ko+1}else{Rm=km+1;Ro=km+1}}
   const later=(R,d)=>R>=2?W.MU*(R-1)+d*(1+W.hz*(R-2)):0;
-  const m=L+(Rm?meNext+later(Rm,hm):0)-(Ro?oppNext+later(Ro,ho):0), sd=Math.max(.35,W.SIG*Math.sqrt(Rm+Ro));
-  return PHI((m+W.tb*f.tb)/sd);}
+  const one=(Rm,Ro)=>{const m=L+(Rm?meNext+later(Rm,hm):0)-(Ro?oppNext+later(Ro,ho):0), sd=Math.max(.35,W.SIG*Math.sqrt(Rm+Ro));return PHI((m+W.tb*f.tb)/sd)};
+  if(x.endTrig)return one(0,1); if(f.trig)return one(1,1);
+  // Turns left as a mix of the two nearest whole numbers (SMOOTH=0: the old rounding up), so one card more or less in a deck
+  // can't swing a whole turn.
+  const mix=c=>{if(process.env.SMOOTH==='0'){return [[Math.ceil(c),1]]}const v=Math.max(1,c+.5),SPR=+(process.env.SPR||0),sd=SPR*c;if(sd<.3){const k=Math.floor(v),fr=v-k;return fr<1e-9?[[k,1]]:[[k,1-fr],[k+1,fr]]}
+    const out=[];let tot=0;for(let k=Math.max(1,Math.floor(v-2.5*sd));k<=Math.floor(v+2.5*sd);k++){const w=PHI((k+1-v)/sd)-PHI((k-v)/sd);if(w>1e-4){out.push([k,w]);tot+=w}}return out.map(([k,w])=>[k,w/tot])};
+  const koC=oppNext>=9-f.op?null:Math.max(0,9-f.op-oppNext)/rO, kmC=Math.max(0,9-f.me-meNext)/rM;
+  const KO=koC==null?[[1,1]]:mix(koC).map(([k,w])=>[1+k,w]), KM=mix(kmC).map(([k,w])=>[1+k,w]);
+  const capO=x.oppDeck!=null?mix(x.oppDeck/1.3):null, capM=f.deckAfter!=null?mix(f.deckAfter/1.3):null;
+  const cap=(A,C)=>!C?A:A.flatMap(([a,w])=>C.map(([c,u])=>[Math.max(1,Math.min(a,c)),w*u]));
+  let P=0;for(const [ko,wo] of cap(KO,capO))for(const [km,wm] of cap(KM,capM))P+=wo*wm*(ko<=km?one(ko,ko+1):one(km+1,km+1));
+  return P;}
 const ll=(set,W)=>set.reduce((a,x)=>{const p=Math.min(1-1e-4,Math.max(1e-4,pred(x,W)));return a-Math.log(x.win?p:1-p)},0)/set.length;
 const brier=(set,W)=>set.reduce((a,x)=>a+(pred(x,W)-x.win)**2,0)/set.length;
 const acc=(set,W)=>set.filter(x=>(pred(x,W)>.5)===!!x.win).length/set.length;
 // check
-console.log('check default ll',ll(D,W0).toFixed(4));
+console.log('check default ll',ll(D,W0).toFixed(4));if(process.env.ONLYLL)process.exit(0);
 const toW=v=>{const W=Object.assign({},W0);KEYS.forEach((k,i)=>W[k]=v[i]);W.MU=Math.max(.2,W.MU);W.SIG=Math.max(.3,W.SIG);return W};
 const v0=KEYS.map(k=>W0[k]), scale=KEYS.map(k=>Math.max(.1,Math.abs(W0[k])));
 const LAM=+process.argv[2]||0.002;

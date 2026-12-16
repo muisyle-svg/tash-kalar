@@ -35,3 +35,11 @@ really happened 0.419 → 0.486 (opponent), 0.264 → 0.310 (you). Outcome CV lo
 weights (0.5887 refit; noise level, weights kept). Agreement on 40 sampled turns: claim 36 → 36, plan 20 → 18, top 3 29 → 31.
 2026-12-15: legend chances from what each legend's pattern lacks on the board (`calibrate4.js` → `LG0`/`LGF`/`LG2O`/`LG2M`; replaced a short-lived first-three-turns rule). `CAL.leg` refit from `f.raw.pLegRaw` vs `nextB.leg`; `H2BAR.lo/lm` = mean `l2o`/`l2m`. Outcome fit unchanged (CV 0.5896 default weights; noise); weights kept.
 2026-12-16: summon previews (solver `preview`): `rate.js` then `fitpv.js` prints `PV` (next-turn task points from the old estimate + preview features). Re-rating all turns with previews takes ~15 min.
+
+2026-12-16: long-term card worth (`calibrate6.js`, run after `extract.js`; prints `CARD_LT` and `CARD_PTS` for solver.js): the chance a
+kept card is summoned within the mover's next 3 own turns, by deck stage, and the task points on the turns it was summoned. Term
+`lt` × (`ltM` − `LTBAR`); `fit.js` computes `LTBAR` from feat.json. Fitted with every other weight fixed (`FIX=<all other keys>
+node fit.js 0.0001`): lt = 0.188, CV 0.5851 → 0.5851 (orders discards/returns, doesn't predict the winner better). A full refit
+with lt free came out worse in CV (0.5869), so the other weights were kept. Turns left in `pred` (as in solver.js `win()`) are now
+mixed between the two nearest whole numbers; `SMOOTH=0` gives the old rounding up (default-weight log loss 0.5850 vs 0.5855),
+`SPR=<x>` spreads them further (0.1–0.5 all worse); `ONLYLL=1` prints the default-weight log loss and stops.
