@@ -97,8 +97,23 @@ function bmActual(g, steps, i, pos, at = null) {
     const mk = {}; for (const [kind, at] of x.marks || []) if (at) mk[at] = kind === 'kill' ? 'kill' : 'move';
     groups.push({ head: lines[0], lines: lines.slice(1), bd, mk, extra: x.turn !== t, before: mid && j <= at });
   }
+  // The played turn as a plan, in the search's terms (solver sigOf: summons, discard action, warps, thaws, flare, number of
+  // placement actions, the claim), so "same plan" also tells a placement from a discard action. Only the turn itself, not a
+  // Time Elemental extra turn (the search rates that one separately).
+  const sg = []; let nPl = 0;
+  for (let j = from; j <= e; j++) { if (steps[j].turn !== t) break; for (const d of steps[j].desc || []) {
+    if (d.p !== p || !d.text) continue; const tx = d.text.slice(p.length + 1), h = d.how || ''; let m;
+    if (h === 'placement action' && /^placed /.test(tx)) nPl++;
+    else if (h === 'discard action' && (m = /^discarded (.+?)(?: and put |$)/.exec(tx)) && m[1] !== 'a card') sg.push('discard:' + m[1].split(/, | and /)[0]);
+    else if ((m = /^played (.+)'s warp effect/.exec(tx))) sg.push('warp:' + m[1]);
+    else if ((m = /^thawed (.+)'s frozen effect/.exec(tx))) sg.push('thaw:' + m[1]);
+    else if (/^played Flare #/.test(tx)) sg.push('flare');
+  } }
+  for (const x of ev) if ((x.k === 'summon' || x.k === 'legend') && (!extra || steps.slice(from, e + 1).some(y => y.turn === t && (y.ev || []).includes(x)))) sg.push('summon:' + (x.card || x.name));
+  const firstClaim = steps.slice(from, e + 1).filter(y => y.turn === t).flatMap(y => y.ev || []).filter(x => x.k === 'task' && x.p === p).map(x => x.card).pop() || null;
+  sg.sort(); const sig = sg.join('|') + '|P' + nPl + '|C:' + (extra ? firstClaim || '' : claim || '');
   return { pos: end, groups, claim: claim && pos.offer.includes(claim) ? claim : null, summ, flare: ev.some(x => x.k === 'flare'), tasks: tasks.map(x => x.card),
-    extra, mid };
+    extra, mid, sig };
 }
 // What the player had already done this turn before the loaded step (mid-turn positions only).
 function bmDoneSoFar(steps, i, at, p) {
@@ -138,11 +153,13 @@ function bmActualHTML(r, act) {
   if (!r.actual) return r.actualError ? `<p class="small muted">The move actually played couldn't be rated (${esc(r.actualError)}).</p>` : '';
   const b = r.best, a = { ...r.actual, labs: [] }, who = esc(CK.me || 'The player');
   const sumB = [...b.labs.filter(l => l[0] === 'summon').map(l => l[1]), ...(b.f.te ? b.f.te.labs.filter(l => l[0] === 'summon').map(l => l[1]) : [])].sort().join('|');
-  const sumA = act.summ.slice().sort().join('|'), same = sumA === sumB && (act.claim || null) === (b.f.claim || null);
+  const noE = x => String(x || '').replace(/\|E[01]$/, ''), bSig = r.planList && r.planList[0] ? noE(r.planList[0][0]) : null;
+  const sumA = act.summ.slice().sort().join('|'), same = bSig && act.sig && !act.extra && !b.f.te ? noE(act.sig) === bSig : sumA === sumB && (act.claim || null) === (b.f.claim || null);
   const list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
-  const played = [act.flare ? 'played a flare' : '', act.summ.length ? `summoned ${list(act.summ.map(bmCard))}` : 'summoned nothing', act.tasks.length ? `claimed ${list(act.tasks.map(bmCard))}` : 'claimed no task'].filter(Boolean).join(', ') + (act.extra ? ' (with Time Elemental\'s extra turn)' : '');
+  const nP = +((/\|P(\d+)\|/.exec(act.sig || '') || [])[1] || 0), dA = (/discard:([^|]+)/.exec(act.sig || '') || [])[1];
+  const played = [nP ? `placed ${nP === 1 ? 'a common piece' : nP + ' common pieces'}` : '', dA ? `discarded ${bmCard(dA)} (discard action)` : '', act.flare ? 'played a flare' : '', act.summ.length ? `summoned ${list(act.summ.map(bmCard))}` : 'summoned nothing', act.tasks.length ? `claimed ${list(act.tasks.map(bmCard))}` : 'claimed no task'].filter(Boolean).join(', ') + (act.extra ? ' (with Time Elemental\'s extra turn)' : '');
   // Where the played plan (same beings and claim) sits among the plans the search rated.
-  const plans = r.planList || [], rank = plans.findIndex(([sig]) => { const parts = sig.split('|'); return parts.filter(x => x.startsWith('summon:')).map(x => x.slice(7)).sort().join('|') === sumA && ((parts.find(x => x.startsWith('C:')) || 'C:').slice(2) || null) === (act.claim || null); });
+  const plans = r.planList || [], rank = act.sig && !act.extra ? plans.findIndex(([sig]) => noE(sig) === noE(act.sig)) : plans.findIndex(([sig]) => { const parts = sig.split('|'); return parts.filter(x => x.startsWith('summon:')).map(x => x.slice(7)).sort().join('|') === sumA && ((parts.find(x => x.startsWith('C:')) || 'C:').slice(2) || null) === (act.claim || null); });
   const d = b.P - a.P, pp = v => Math.round(Math.abs(v) * 100);
   let verdict, why = [];
   if (Math.abs(d) < .015) verdict = `About as good as the suggestion (${bmPct(a.P)} against ${bmPct(b.P)}).`;
