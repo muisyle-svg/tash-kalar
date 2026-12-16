@@ -385,8 +385,10 @@ const ckSqOf = i => `${i % 9 + 1},${Math.floor(i / 9) + 1}`;
 const ckWho = v => v > 0 ? (CK.me ? `${CK.me}'s` : 'your') : (CK.opp ? `${CK.opp}'s` : "the opponent's");
 const ckPc = v => `${ckWho(v)} ${CK_RANK[Math.abs(v)]} piece`;
 // What changed on the board between two states, in words, plus squares to outline.
-function ckDiff(a, b, sumSq, mv) {
+function ckDiff(a, b, sumSq, mv, pick) {
   const out = [], mk = {}, gone = [], added = [], used = new Set();
+  // Piece shortage: the summon used one of your pieces from the board (none of that type left in the supply).
+  if (pick != null && a[pick] && !b[pick]) { out.push(`pick up ${ckPc(a[pick])} on ${ckName(ckSqOf(pick))} and use it for the summon (all your ${Math.abs(a[pick]) === 3 ? 'legendary pieces are' : 'common/heroic pieces are'} on the board)`); mk[ckSqOf(pick)] = 'move'; used.add(pick); }
   // A recorded move (one move per step) is named directly: the board alone can't show a piece moving onto one of the same side.
   if (mv && a[mv[0]] && b[mv[1]] === a[mv[0]] && !b[mv[0]]) { const [i, j, d] = mv, nm = i => ckName(ckSqOf(i));
     if (d && a[j] && Math.abs(d) > Math.abs(a[j])) out.push(`upgrade ${ckPc(a[j])} on ${nm(j)} to ${CK_RANK[Math.abs(d)]}`);
@@ -422,7 +424,7 @@ function ckSolutionHTML(tr, goal) {
   for (let n = 1; n < st.length; n++) {
     const a = st[n - 1], b = st[n];
     if (b.lab) { groups.push(cur); cur = { head: ckLabel(b.lab), lines: [], b: b.b, mk: {} }; }
-    const d = ckDiff(a.b, b.b, b.lab && b.lab[0] === 'summon' ? b.lab[2] : -1, b.lab ? null : b.mv);
+    const d = ckDiff(a.b, b.b, b.lab && b.lab[0] === 'summon' ? b.lab[2] : -1, b.lab ? null : b.mv, b.lab && b.lab[0] === 'summon' ? b.lab[3] : null);
     if (b.lab && b.lab[0] === 'summon') d.mk[ckSqOf(b.lab[2])] = d.mk[ckSqOf(b.lab[2])] || 'move';
     const card = !b.lab && a.eff.length ? a.eff[a.eff.length - 1].slice(1) : null;
     for (const l of d.out) cur.lines.push(l.charAt(0).toUpperCase() + l.slice(1) + (card && !l.startsWith("summoned") ? ` (${card})` : ''));

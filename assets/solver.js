@@ -205,6 +205,17 @@ const SV = (() => {
   const addDisc = (d, c) => DISC_MATTERS(c) || /Shadow Twin/.test(c) ? [...d, c].sort() : d;
 
   /* ---------- the summon action ---------- */
+  // Piece shortage (rulebook: a summon is possible with no piece of the right type in the supply): with none left, you pick up
+  // one of your own pieces of that type from the board and use it, but not one of the pieces forming the pattern (Alex; BGA's
+  // piecePicked: 18 real legend summons with all 3 legendary pieces on the board, every one lifting a legendary piece). A
+  // piece on the summoning square goes back to the supply first, so then nothing is picked up. False = this summon is impossible.
+  function spares(s, rank, sq, used) {
+    const k = rank === 3 ? 1 : 0; if (s.sup[k] > 0) return true;
+    const v = s.b[sq]; if (v > 0 && (R(v) === 3) === (rank === 3)) return true;
+    for (const i of SQS) { const w = s.b[i]; if (w > 0 && i !== sq && (R(w) === 3) === (rank === 3) && !used.includes(i)) return true; }
+    return false;
+  }
+  const spareSqs = (s, rank, sq, used) => SQS.filter(i => { const w = s.b[i]; return w > 0 && i !== sq && (R(w) === 3) === (rank === 3) && !used.includes(i); });
   // Every way to summon `name` (from hand or as the pending being): [square, variant, pattern squares].
   function placements(s, name) {
     const c = CARD[name], out = [], seen = new Set();
@@ -222,8 +233,8 @@ const SV = (() => {
           if (k === 1) en++; if (k === 2) vd++; used.push(j);
         }
         if (en > s.en || vd > s.vd) return;
-        if (c.special === 'anywhere') { for (const t of SQS) if (!s.b[t] && !RED[t] && !GREEN[t] && !used.includes(t)) out.push([t, vi, used]); return; }
-        out.push([sq, vi, used]);
+        if (c.special === 'anywhere') { for (const t of SQS) if (!s.b[t] && !RED[t] && !GREEN[t] && !used.includes(t) && spares(s, c.rank, t, used)) out.push([t, vi, used]); return; }
+        if (spares(s, c.rank, sq, used)) out.push([sq, vi, used]);
       };
       // Anchor on the first required piece: every square holding a suitable piece is a candidate.
       const [dx0, dy0] = v.req.length ? v.req[0] : [0, 0];
@@ -240,7 +251,10 @@ const SV = (() => {
     const des = t.b[sq] < 0, kd0 = t.d[2];
     if (t.b[sq]) kill(t, sq);
     const r = c.rank, k = r === 3 ? 1 : 0;
-    if (t.sup[k] > 0) t.sup[k]--; // (with no piece left in the supply the summon still happens)
+    // No piece of that type left in the supply: one of yours outside the pattern is picked up and used (one state per choice).
+    const picks = t.sup[k] > 0 ? null : spareSqs(t, r, sq, used);
+    if (picks && !picks.length) return [];
+    if (!picks) t.sup[k]--;
     t.b[sq] = r;
     t.sm[0]++; if (RED[sq]) t.sm[1]++; if (GREEN[sq]) t.sm[2]++; if (RED[sq] || GREEN[sq]) t.sm[3]++; if (c.legend) t.sm[4]++;
     if (c.deck === 'Nethervoid' && (t.gw < 0 || t.gw === sq || r > R(t.b[t.gw]))) t.gw = sq; // the Gateway (rulebook)
@@ -252,7 +266,8 @@ const SV = (() => {
     // After the effect: the card goes to the discard pile, or its frozen effect is put into play.
     t.q.push(c.frozen ? { k: 'frz', c: name, ...(kl ? { kd: kd0 } : {}) } : { k: 'disc', c: name, ...(kl ? { kd: kd0 } : {}) });
     t.q.push({ k: '@' + name, sq, v: vi, u: used, des: des ? 1 : 0 });
-    return t;
+    if (!picks) return [t];
+    return picks.map(i => { const u = clone(t); u.b[i] = 0; if (u.gw === i) u.gw = c.deck === 'Nethervoid' && r < 3 ? sq : -1; u.lab = ['summon', name, sq, i]; return u; });
   }
 
   /* ---------- card effects ---------- */
@@ -555,7 +570,7 @@ const SV = (() => {
       // Summon a being (hand or pending being).
       for (const name of new Set([...s.hand, ...(s.pend ? [s.pend] : [])])) {
         if (!CARD[name]) continue;
-        for (const [sq, vi, used] of placements(base, name)) { const t = summon(base, name, sq, vi, used, goal); if (t.hit && goal.pure) return [t]; out.push(t); }
+        for (const [sq, vi, used] of placements(base, name)) for (const t of summon(base, name, sq, vi, used, goal)) { if (t.hit && goal.pure) return [t]; out.push(t); }
       }
       // Place a common piece.
       if (base.sup[0] > 0) for (const i of placeSquares(base)) { const t = clone(base); t.act--; place(t, i, 1, 1); t.lab = ['place', i]; out.push(t); }

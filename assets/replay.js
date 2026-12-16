@@ -128,7 +128,11 @@ function buildReplay(g, raw, log) {
           desc.push([p, t, via()]);
           board.set(at, { p: owner, rank: +a.rank_freed || 0 }); marks.push(['place', at]); if (p) delete stasisP[p];
         } break;
-        case 'piecePicked': if (at) { board.delete(at); marks.push(['move', at]); } break;
+        case 'piecePicked': if (at) { // piece shortage: no piece of that type left in the supply, so the summon uses one from the board
+          const pc = board.get(at);
+          desc.push([p, `picked up ${whose(pc && pc.p, p)} ${pc ? rpPiece(pc) : RP_RANK[+a.rank] + ' piece'} on ${rpSq(at)} to use for the next summon (none of that type left in their supply)`, '']);
+          board.delete(at); marks.push(['move', at]);
+        } break;
         case 'flarePlayed': {
           const n = +a.flarenum + 1, part = /upper/.test(a.parts || '') ? 'upper' : /lower/.test(a.parts || '') ? 'lower' : 'both';
           const txt = part === 'upper' ? a.upgraded : part === 'lower' ? a.pieces : [a.upgraded, a.pieces].filter(Boolean).join(' Then: ');
