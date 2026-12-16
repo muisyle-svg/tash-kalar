@@ -843,7 +843,8 @@ const SV = (() => {
   // value terms; the old hand-set weights were MU 1.2, SIG 1.3, tb .5, up .08, pc .03, flow .12, meS .75, meTask 1, meFl .3, meHold .15, oTask 1, oLeg 1.6, oBeing .4, oFlare .5, oPend 2.5).
   // oFlare: the opponent's expected flare value (FLARE_POW); oKeep: the part that stays usable after you gain 2 pieces back; meFl: your flare's usable value.
   const TE_N = 'Time Elemental';
-  const BMW = { MU: .83, SIG: 1.35, tb: .079, up: .041, pc: .031, flow: .163, meS: .9, meTask: 1.11, meFl: .4, meHold: .21, oTask: .78, oLeg: 1.96, oBeing: .49, oFlare: .77, oKeep: .33, oPend: 2.4, hT: .92, hL: .98, hz: .44, TE: 1.2 };
+  // Refit 2026-12-16 with the summon-spots term `spots` (see full()): CV log loss 0.5893 → 0.5875.
+  const BMW = { MU: .851, SIG: 1.455, tb: .074, up: .023, pc: .027, flow: .188, meS: .81, meTask: 1.073, meFl: .452, meHold: .238, oTask: .819, oLeg: 1.981, oBeing: .547, oFlare: .891, oKeep: .336, oPend: 2.722, hT: .626, hL: .948, hz: .362, TE: 1.29, spots: .079 };
   // Tasks that need beings (destruction / summoning), plus colour/position tasks that need upgrades: the chance a player
   // claims it on a turn when they summon something (measured on 4,897 real turns, 2026-12-08). Multiplied by the chance
   // they summon at all, so a player who can't summon (e.g. on the first turns) gets ~0. Keys listed in BM_BASE are judged this way.
@@ -871,6 +872,19 @@ const SV = (() => {
       const val = 3 * h + e + 2 * x; if (val < bv) { bv = val; best = { e, h, x, hu }; if (!val) break; }
     }
     return best || { e: 9, h: 9, x: 9, hu: 0 };
+  }
+  // How many places a card could be summoned from on this board for side sg: [ready now, within one common placement].
+  function spotCount(b, sg, name) {
+    const c = CARD[name]; if (!c || c.special) return [0, 0];
+    const { sqs, reqs, needs } = tableOf(c); let n0 = 0, n1 = 0;
+    for (let i = 0; i < sqs.length; i++) {
+      const o = b[sqs[i]] * sg; if ((o < 0 ? -o : o) > c.rank) continue;
+      let miss = c.hasX && o < c.xNeed ? (o === 0 && c.xNeed === 1 ? 1 : 9) : 0;
+      const js = reqs[i], ns = needs[i];
+      for (let k = 0; k < js.length && miss < 2; k++) { const v = b[js[k]] * sg; if (v >= ns[k]) continue; miss += v === 0 && ns[k] === 1 ? 1 : 9; }
+      if (!miss) n0++; else if (miss === 1) n1++;
+    }
+    return [n0, n1];
   }
   function readyCost(b, sg, name, best = 9, mask = null) { // mask: only summoning squares marked in it (e.g. red ones)
     const c = CARD[name]; if (!c) return 9; if (c.special) return mask && c.special === 'anywhere' ? 9 : 0;
@@ -912,6 +926,13 @@ const SV = (() => {
   const LG0 = {"100":0.161,"101":0.035,"102":0.009,"103":0,"110":0.301,"111":0.04,"112":0,"113":0,"200":0.009,"201":0.002,"202":0,"203":0,"210":0.034,"211":0,"212":0,"213":0,"220":0.029,"221":0.006,"222":0,"223":0,"300":0,"301":0,"302":0,"303":0,"310":0,"311":0,"312":0,"313":0,"320":0.001,"321":0,"322":0,"323":0,"000":0.571,"001":0.329,"002":0.087,"003":0.023}, LGF = {"10":0.427,"11":0.165,"12":0.041,"13":0.007,"20":0.076,"21":0.022,"22":0.007,"23":0,"30":0.005,"31":0,"32":0,"33":0,"00":0.85,"01":0.484,"02":0.169,"03":0.108}, LG2O = {"10":0.128,"11":0.095,"12":0.054,"13":0.008,"20":0.071,"21":0.038,"22":0.009,"23":0,"30":0.009,"31":0.006,"32":0,"33":0,"00":0.128,"01":0.125,"02":0.125,"03":0.06}, LG2M = {"10":0.12,"11":0.07,"12":0.045,"13":0.012,"20":0.06,"21":0.022,"22":0,"23":0,"30":0.009,"31":0.004,"32":0,"33":0,"00":0.12,"01":0.119,"02":0.1,"03":0.063};
   const gapKey = q => [`${Math.min(q.h, 3)}${Math.min(q.hu, 2)}${Math.min(q.e + q.x, 3)}`, `${Math.min(q.h, 3)}${Math.min(q.e + q.x, 3)}`];
   const legNext = (q, pf) => { const [k0, k1] = gapKey(q); return (1 - pf) * (LG0[k0] || 0) + pf * (LGF[k1] || 0); };
+  // YOUR next turn comes after the opponent's, which often changes the board (2026-12-16, Alex: a set-up only counts for what
+  // survives). Measured on your own next turns (tools/tune-bestmove/calibrate5.js, 4,992 real turns): beings by pattern cost,
+  // ready ones split by how many places they could be summoned from (1 / 2–3 / 4+; a ready card with one place is still ready
+  // after the opponent's turn 48% of the time, with 4+ places 80%); legends by what the pattern lacks (a complete legend
+  // pattern left on the board: summoned next turn 38% of the time, against 57% for the opponent's legends on their next turn).
+  const OWN_B = [0.456,0.499,0.516,0.347,0.22,0.093,0.055,0.016,0,0,0,0], OWN_L = {"10":0.136,"11":0.037,"12":0.016,"13":0,"20":0.018,"21":0.002,"22":0,"23":0,"30":0.001,"31":0,"32":0,"33":0,"00":0.377,"01":0.204,"02":0.077,"03":0.03};
+  const ownB = (b, n, cost) => { if (cost > 0) return OWN_B[2 + qBin(cost)]; const r = spotCount(b, 1, n)[0]; return OWN_B[r <= 1 ? 0 : r <= 3 ? 1 : 2]; };
   const qBin = c => c <= 0 ? 0 : c <= 1 ? 1 : c <= 1.5 ? 2 : c <= 2 ? 3 : c <= 2.5 ? 4 : c <= 3 ? 5 : c <= 4 ? 6 : c <= 5 ? 7 : c <= 6 ? 8 : 9;
   const pReady = (cost, pf) => { const i = qBin(cost); return (1 - pf) * QB[0][i] + pf * QB[1][i]; };
   // Fewest common placements that let a side (sg: +1 you, −1 the opponent) meet a board / colour / position task with no cards
@@ -1123,7 +1144,7 @@ const SV = (() => {
       const mine = [...kept.map(k => ({ ...k, ph: 1 })), ...pool.map(n => ({ n, src: 'draw', ph: pDraw }))].map(k => {
         const cost = readyCost(b, 1, k.n), cd = CARD[k.n], val = k.src === 'pending' ? 2.5 : k.n === TE_N ? 1.6 + W.TE : cd.legend ? 1.6 : cd.rank === 2 ? .7 : .5;
         const gap = cd.legend ? patternGap(b, 1, k.n) : null;
-        return { ...k, cost, val, ...(gap ? { gap } : {}), p: k.ph * (gap ? legNext(gap, myFl * .8) : pReady(cost, myFl * .8, 0)) };
+        return { ...k, cost, val, ...(gap ? { gap } : {}), p: k.ph * (gap ? OWN_L[gapKey(gap)[1]] || 0 : ownB(b, k.n, cost)) };
       }).sort((a, b) => b.p * b.val - a.p * a.val);
       const eBeing = mine.length ? mine[0].p * mine[0].val + (mine[1] ? .5 * mine[1].p * mine[1].val : 0) : 0;
       const mySum = 1 - mine.reduce((m, k) => m * (1 - k.p), 1);
@@ -1146,12 +1167,19 @@ const SV = (() => {
       // Cards played or discarded are replaced at the end of the turn: a little for the fresh options (the deck running out is in the end-of-game estimate).
       const draws = x.ovr && x.ovr.draws != null ? x.ovr.draws : e.draws, flow = W.flow * Math.min(3, draws);
       if (x.ovr && x.ovr.trig != null) e.trig = x.ovr.trig;
-      const L = e.me - e.op, mat = matOf(c) + flow, w = win(L + mat + (opts.mBonus || 0) + (teLine(s) ? W.MU + W.TE : 0), tbOf(c), e, meNext, oppNext, h);
+      // Summon spots (2026-12-16): how many places each card could be summoned from right now on this board, log(1 + n),
+      // summed over your cards (drawn ones by the chance of drawing them) minus the same for the cards the opponent might hold
+      // (by the chance they hold each). Of the board features tried (coloured squares, shapes, contact with enemy pieces,
+      // central squares, isolated pieces), only this one improved the outcome fit.
+      let spM = 0, spO = 0, spMn = 0, spOn = 0;
+      for (const k of mine) { const n0 = spotCount(b, 1, k.n)[0]; spM += k.ph * Math.log1p(n0); if (k.src !== 'draw') spMn += n0; }
+      for (const [n, ph] of [...oppB, ...oppL, ...(info.oppPend ? [[info.oppPend, 1]] : [])]) { const n0 = spotCount(b, -1, n)[0]; spO += ph * Math.log1p(n0); spOn += ph * n0; }
+      const spT = (W.spots || 0) * (spM - spO), L = e.me - e.op, mat = matOf(c) + flow, w = win(L + mat + spT + (opts.mBonus || 0) + (teLine(s) ? W.MU + W.TE : 0), tbOf(c), e, meNext, oppNext, h);
       if (opts.progress && !(++done % 10)) opts.progress({ phase: 'eval', done, of: pickN });
       return { ...x, P: w.P, m: w.m, f: { me: e.me, op: e.op, L, claim: x.claim, claimV: x.claim ? VAL[x.claim] || 0 : 0, trig: e.trig, deckOut: e.deckOut, draws: e.draws, Rm: w.Rm, Ro: w.Ro,
-        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs, pTEo, te2o, te2m, pv, eTask0, eTaskMe0, teO: teO ? { cost: teO.cost, ph: teO.ph, gap: teO.gap } : null,
+        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs, pTEo, te2o, te2m, pv, spT, spM, spO, spMn, spOn, eTask0, eTaskMe0, teO: teO ? { cost: teO.cost, ph: teO.ph, gap: teO.gap } : null,
         counts: { mn: c.mn, mu: c.mu, on: c.on, ou: c.ou, mL: c.mL, oL: c.oL }, flareKept: s.flare >= 0, actLeft: s.act,
-        raw: { pLegRaw, ...(pv ? { pvT: pv.me.task, pvK: pv.me.kill, pvL: pv.me.leg, pvOT: pv.op.pT, pvOE: pv.op.eT, pvOK: pv.op.pK } : {}), eTask0, eTaskMe0, eBeing, eTaskMe, eTaskOpp: eTask, eTaskOppRaw: bestOf(oppTasks), eTaskMeRaw: bestOf(myTasks), myFl, hold: s.flare >= 0 ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
+        raw: { spM, spO, pLegRaw, ...(pv ? { pvT: pv.me.task, pvK: pv.me.kill, pvL: pv.me.leg, pvOT: pv.op.pT, pvOE: pv.op.eT, pvOK: pv.op.pK } : {}), eTask0, eTaskMe0, eBeing, eTaskMe, eTaskOpp: eTask, eTaskOppRaw: bestOf(oppTasks), eTaskMeRaw: bestOf(myTasks), myFl, hold: s.flare >= 0 ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
     };
     // The end of the turn, in the shape the checker's "Show how" uses.
     const endInfo = x => {
@@ -1338,7 +1366,7 @@ const SV = (() => {
   // Which halves of the flare are usable on this board (the same rule the site uses elsewhere).
   function flareReady(pos) { const s = initState(pos), c = counts(s); if (s.flare < 0) return null; const [, , nh, nt] = FLARES[s.flare]; return { upper: c.ou - c.mu >= nh, lower: c.on - c.mn >= nt }; }
   const MODELLED = () => Object.keys(CARD).filter(n => !E[n]);
-  return { setCards, solve, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy, readyCost, patternGap, placementsFor, RED, GREEN, SQS, colorKey, summonKey, H2BAR } };
+  return { setCards, solve, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy, readyCost, patternGap, spotCount, NEI: () => NEI, CENTRAL: () => CENTRAL, placementsFor, RED, GREEN, SQS, colorKey, summonKey, H2BAR } };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SV;

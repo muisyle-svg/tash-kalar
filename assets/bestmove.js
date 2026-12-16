@@ -185,6 +185,7 @@ function bmFactors(f) {
     ['setup', f.Rm === 0 ? 0 : f.meNext - W.meFl * (f.myFlP ?? f.myFl), 'your set-up for next turn (beings ready, tasks within reach)'],
     ['plans', !f.h ? 0 : (f.Rm >= 2 ? f.h.m * (1 + (W.hz ?? .44) * (f.Rm - 2)) : 0) - (f.Ro >= 2 ? f.h.o * (1 + (W.hz ?? .44) * (f.Ro - 2)) : 0), 'set-ups two turns ahead (tasks and legends each side is building toward)'],
     ['mat', f.mat, 'upgraded pieces and pieces on the board'],
+    ['spots', f.spT || 0, 'how many places your cards could be summoned from right now, against the cards the opponent might hold'],
     ['flow', f.flow, 'cards used and replaced this turn'],
   ];
 }
@@ -242,6 +243,7 @@ function bmResultHTML(r, info, actual) {
     ...(f.h && f.Ro >= 2 ? [bmPlansLine(f)] : []),
     f.Rm === 0 ? '<li><b>Your next turn:</b> none: the game ends after the opponent\'s last turn.</li>' : `<li><b>Your next turn:</b> ${f.mine.filter(m => m.p >= .05).slice(0, 3).map(m => m.gap ? `${bmCard(m.n)} (${gapTxt(m.gap)})` : `${bmCard(m.n)}${m.src === 'draw' ? ' (if drawn)' : m.src === 'pending' ? ' (pending)' : ''} ${away(m.cost)}`).join(', ') || 'no being close to its pattern'}${f.myTasks.filter(t => t.p >= .15).length ? `; tasks within reach: ${f.myTasks.filter(t => t.p >= .15).map(t => bmCard(t.t)).join(', ')}` : ''}${f.myFl ? '; your flare should be usable' : ''}.${bmPvMine(f.pv)}</li>`,
     ...(f.pv ? [bmPvOpp(f.pv)] : []),
+    ...(f.spMn != null ? [`<li><b>Summon spots:</b> your cards in hand could be summoned from ${f.spMn} place${f.spMn === 1 ? '' : 's'} right now; the cards the opponent might hold, from about ${Math.round(f.spOn * 10) / 10} (weighted by the chance they hold each). More places = more ways to use them next turn.</li>`] : []),
   ];
   const alts = r.alts.slice(0, 4);
   const altHTML = alts.map(a => `<li><div><b>${bmPct(a.P)}</b> · ${esc(bmPlanText(a, false))}</div><ul class="small">${bmWhy(b, a).map(l => `<li>${esc(l.charAt(0).toUpperCase() + l.slice(1))}</li>`).join('') || '<li>Nearly the same: the difference is small.</li>'}</ul>

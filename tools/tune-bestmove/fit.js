@@ -10,7 +10,7 @@ const FIX=new Set((process.env.FIX||(process.env.FIX0?'hT,hL,hz':'')).split(',')
 const KEYS=Object.keys(W0).filter(k=>!FIX.has(k));
 function pred(x,W){const f=x.f;
   const meNext=W.meS*(f.eBeing+W.meTask*f.eTaskMe)+W.meFl*f.myFlP+W.meHold*f.hold, oppNext=W.oTask*f.eTaskOpp+W.oLeg*f.pLeg+W.oBeing*f.pBeing+W.oFlare*f.fpow+W.oKeep*f.fkeep+W.oPend*f.pendP;
-  const mat=W.up*f.up+W.pc*f.pc+W.flow*f.draws, L=f.me-f.op+mat;
+  const mat=W.up*f.up+W.pc*f.pc+W.flow*f.draws+(W.spots||0)*((f.spM||0)-(f.spO||0)), L=f.me-f.op+mat;
   const hm=W.hT*(f.e2m-H2BAR.em)+W.hL*(f.l2m-H2BAR.lm), ho=W.hT*(f.e2o-H2BAR.eo)+W.hL*(f.l2o-H2BAR.lo), rM=Math.max(.3,W.MU+W.hz*hm), rO=Math.max(.3,W.MU+W.hz*ho);
   let Rm,Ro; if(x.endTrig){Rm=0;Ro=1}else if(f.trig){Rm=1;Ro=1}else{
     let ko=oppNext>=9-f.op?1:1+Math.ceil(Math.max(0,9-f.op-oppNext)/rO); if(x.oppDeck!=null) ko=Math.min(ko,Math.max(1,Math.ceil(x.oppDeck/1.3)));
