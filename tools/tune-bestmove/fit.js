@@ -7,12 +7,21 @@ const PHI = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * 
 const SV=require(path.join(ROOT,'assets/solver.js'));const W0=Object.assign({},SV.BMW);
 // DISC=<returns rows json>: mark turns with a discard action (x.disc = 1) and fit its draw separately (W.flowD).
 if(process.env.DISC){const R=JSON.parse(fs.readFileSync(process.env.DISC));const Dset=new Set(R.map(r=>r.g+'|'+r.t+'|'+r.p));D.forEach(x=>{x.disc=Dset.has(x.g+'|'+x.turn+'|'+x.A)?1:0});if(W0.flowD==null)W0.flowD=W0.flow;}
+// Threats to your pieces next turn (2026-12-16): from the opponent previews' list of [hold chance, weighted kill, legends killed]
+// per possible card, the expected WORST card they hold (independent holdings; the opponent usually summons one killer):
+// x.kx = expected weighted kill (common 1, heroic 2, legendary 3), x.kl = expected legendary pieces of yours destroyed, x.mL = your
+// legendary pieces on the board (some get destroyed by lines the previews don't see: flares, two-summon turns).
+const S0=fs.existsSync(path.join(OUT,'samples.json'))?JSON.parse(fs.readFileSync(path.join(OUT,'samples.json'))):[];const SB=new Map(S0.map(x=>[x.g+'|'+x.turn+'|'+x.A,x.pos.board]));
+const emaxOf=(L,j)=>{let q=1,e=0;for(const r of L.slice().sort((u,v)=>v[j]-u[j])){e+=q*r[0]*r[j];q*=1-r[0];}return e;};
+D.forEach(x=>{const L=x.f.pvOLst||[];x.kx=x.f.kx??emaxOf(L,1);x.kl=x.f.kl??emaxOf(L,2);const b=SB.get(x.g+'|'+x.turn+'|'+x.A);x.mL=x.f.mL!=null?x.f.mL:b?Object.values(b).filter(v=>v===3).length:0;});
+const KB={x:D.reduce((a,x)=>a+x.kx,0)/D.length,l:D.reduce((a,x)=>a+x.kl,0)/D.length,m:D.reduce((a,x)=>a+x.mL,0)/D.length};console.log('risk means',JSON.stringify(KB));
+if(process.env.RISK){for(const k of ['kL','kM','kX'])if(W0[k]==null)W0[k]=0;}
 const H2BAR=process.env.OLDBAR?{eo:.447,lo:.121,em:.405,lm:.122}:SV._.H2BAR; // OLDBAR=1 for features rated before 2026-12-15
 if(process.env.FIX0){W0.hT=0;W0.hL=0;W0.hz=0;}
 const FIX=new Set((process.env.FIX||(process.env.FIX0?'hT,hL,hz':'')).split(',').filter(Boolean));
 const KEYS=Object.keys(W0).filter(k=>!FIX.has(k));
 function pred(x,W){const f=x.f;
-  const meNext=W.meS*(f.eBeing+W.meTask*f.eTaskMe)+W.meFl*f.myFlP+W.meHold*f.hold, oppNext=W.oTask*f.eTaskOpp+W.oLeg*f.pLeg+W.oBeing*f.pBeing+W.oFlare*f.fpow+W.oKeep*f.fkeep+W.oPend*f.pendP;
+  const meNext=W.meS*(f.eBeing+W.meTask*f.eTaskMe)+W.meFl*f.myFlP+W.meHold*f.hold, oppNext=W.oTask*f.eTaskOpp+W.oLeg*f.pLeg+W.oBeing*f.pBeing+W.oFlare*f.fpow+W.oKeep*f.fkeep+W.oPend*f.pendP+(W.kL||0)*x.kl+(W.kM||0)*(x.mL-KB.m)+(W.kX||0)*x.kx;
   const mat=W.up*f.up+W.pc*f.pc+W.flow*(f.draws-(x.disc||0))+(W.flowD??W.flow)*(x.disc||0)+(W.spots||0)*((f.spM||0)-(f.spO||0))+(W.lt||0)*((f.ltM||0)-LTBAR), L=f.me-f.op+mat;
   const hm=W.hT*(f.e2m-H2BAR.em)+W.hL*(f.l2m-H2BAR.lm), ho=W.hT*(f.e2o-H2BAR.eo)+W.hL*(f.l2o-H2BAR.lo), rM=Math.max(.3,W.MU+W.hz*hm), rO=Math.max(.3,W.MU+W.hz*ho);
   const persist=(R)=>process.env.LIN?1+W.hz*(R-2):(W.hz>=1?R-1:(1-W.hz**(R-1))/(1-W.hz)); // LIN=1: the old linear share

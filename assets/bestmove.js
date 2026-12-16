@@ -216,6 +216,7 @@ function bmFactors(f) {
     ['lt', f.ltT || 0, 'the long-term worth of the cards you keep or draw (how often such a card gets summoned in the next few turns at this stage of the game, and what its summons usually score)'],
     ['spots', f.spT || 0, 'how many places your cards could be summoned from right now, against the cards the opponent might hold'],
     ['flow', f.flow, 'cards used and replaced this turn'],
+    ['threat', -(f.risk || 0), 'threats to your pieces (what the most dangerous card the opponent might hold could destroy next turn, by the chance they hold it)'],
   ];
 }
 // Two turns ahead: the set-ups each side is building toward (tasks by placements still needed, legends taking shape).
@@ -250,6 +251,15 @@ function bmPvOpp(pv) {
   return `<li><b>Opponent's summons from this board:</b> ${o.pT >= .01 ? `about a ${bmPct(o.pT)} chance they hold a card that could meet a task on offer${o.taskBy ? ` (e.g. ${bmCard(o.taskBy)}, ${o.taskV} points)` : ''}` : 'no card they might hold could meet a task on offer with one summon'}${o.killMax ? `; their strongest kill: ${bmCard(o.killBy)}, ${bmKillTxt(o.killMax)}` : ''}.</li>`;
 }
 
+// Threats to your pieces from the cards the opponent might hold (solver threatOf, from the previews).
+function bmThreat(f) {
+  const t = f.thr; if (!t) return '';
+  const pLeg = 1 - t.legBy.reduce((m, x) => m * (1 - x.ph), 1), w = t.worst;
+  const a = [w ? `the most dangerous card they might hold is ${bmCard(w.n)} (${w.ph >= .995 ? 'they hold it' : `about a ${bmPct(w.ph)} chance they hold it`}): it could destroy ${bmKillTxt(w.kill)}${w.kl ? `, including ${w.kl === 1 ? 'a legend' : `${w.kl} legends`} of yours` : ''}` : 'no card they might hold could destroy your pieces with one summon'];
+  if (pLeg >= .01) a.push(`about a ${bmPct(pLeg)} chance they hold a card that could destroy your legend (${t.legBy.map(x => bmCard(x.n)).join(', ')})`);
+  return `<li><b>Threats to your pieces:</b> ${a.join('; ')}. Expected damage from the worst card they hold: pieces worth about ${Math.round(t.kx * 10) / 10}${t.kl >= .01 ? ` and ${Math.round(t.kl * 100) / 100} of your legendary pieces` : ''}.</li>`;
+}
+
 function bmResultHTML(r, info, actual) {
   bmW = r.W || {};
   const b = r.best, f = b.f, me = CK.me || 'You', op = CK.opp || 'the opponent';
@@ -272,6 +282,7 @@ function bmResultHTML(r, info, actual) {
     ...(f.h && f.Ro >= 2 ? [bmPlansLine(f)] : []),
     f.Rm === 0 ? '<li><b>Your next turn:</b> none: the game ends after the opponent\'s last turn.</li>' : `<li><b>Your next turn:</b> ${f.mine.filter(m => m.p >= .05).slice(0, 3).map(m => m.gap ? `${bmCard(m.n)} (${gapTxt(m.gap)})` : `${bmCard(m.n)}${m.src === 'draw' ? ' (if drawn)' : m.src === 'pending' ? ' (pending)' : ''} ${away(m.cost)}`).join(', ') || 'no being close to its pattern'}${f.myTasks.filter(t => t.p >= .15).length ? `; tasks within reach: ${f.myTasks.filter(t => t.p >= .15).map(t => bmCard(t.t)).join(', ')}` : ''}${f.myFl ? '; your flare should be usable' : ''}.${bmPvMine(f.pv)}</li>`,
     ...(f.pv ? [bmPvOpp(f.pv)] : []),
+    ...(f.thr ? [bmThreat(f)] : []),
     ...(f.spMn != null ? [`<li><b>Summon spots:</b> your cards in hand could be summoned from ${f.spMn} place${f.spMn === 1 ? '' : 's'} right now; the cards the opponent might hold, from about ${Math.round(f.spOn * 10) / 10} (weighted by the chance they hold each). More places = more ways to use them next turn.</li>`] : []),
   ];
   const alts = r.alts.slice(0, 4);

@@ -49,3 +49,8 @@ mixed between the two nearest whole numbers; `SMOOTH=0` gives the old rounding u
 measured) and `DS` (0.7 × √turns spread); two-turn set-ups fade geometrically by hz (`LIN=1` = the old linear share).
 Default-weight log loss 0.5857 (linear 0.5859). Refitting hT/hL/hz with everything else fixed made CV worse (0.5872–0.5874), so
 they were kept.
+
+2026-12-16 (3): threats to your pieces (`kL`, `kX`): `fit.js` reads `kx`/`kl` from `f.raw` (or computes them from `pvOLst`, the
+opponent previews' [hold chance, weighted kill, legends killed] per card) and `mL` (from samples.json if missing); `RISK=1` adds
+`kL`/`kM`/`kX` at 0 so they can be fitted (`RISK=1 FIX=<all other keys> node fit.js 0.0001`). CV 0.5858 → 0.5860 (noise; fitted
+kL 0.037, kX 0.045). Shipped kL = 1 (a legendary piece is a point; default-weight log loss 0.5858), kX = 0.045.

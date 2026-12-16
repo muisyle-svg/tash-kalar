@@ -833,8 +833,8 @@ const SV = (() => {
     // Supply as the side to move sees it ([mine NL, mine L, theirs NL, theirs L]); without one, everything not on the board.
     if (sup) s0.sup = sup.slice(); else { const c = [0, 0, 0, 0]; for (const i of SQS) { const v = s0.b[i]; if (v) c[(v > 0 ? 0 : 2) + (R(v) === 3 ? 1 : 0)]++; } s0.sup = [17 - c[0], 3 - c[1], 17 - c[2], 3 - c[3]].map(x => Math.max(0, x)); }
     const VALS = {}; for (const t of TASK_LIST) VALS[t.name] = t.value;
-    const r = { task: 0, kill: 0, leg: CARD[name] && CARD[name].legend ? 1 : 0, n: 0 }, seen = new Set(), G = {}; let nodes = 0;
-    const end = t => { r.n++; const k = t.d[0] + 2 * t.d[1] + 3 * t.d[2]; if (k > r.kill) r.kill = k; for (const x of offer) if (TASKS[x] && (VALS[x] || 0) > r.task && TASKS[x](t)) r.task = VALS[x] || 0; };
+    const r = { task: 0, kill: 0, kl: 0, leg: CARD[name] && CARD[name].legend ? 1 : 0, n: 0 }, seen = new Set(), G = {}; let nodes = 0;
+    const end = t => { r.n++; const k = t.d[0] + 2 * t.d[1] + 3 * t.d[2]; if (k > r.kill) r.kill = k; if (t.d[2] > r.kl) r.kl = t.d[2]; for (const x of offer) if (TASKS[x] && (VALS[x] || 0) > r.task && TASKS[x](t)) r.task = VALS[x] || 0; };
     const go = (t, placed) => {
       if (++nodes > cap) return;
       if (t.q.length) { for (const u of successors(t, G)) go(u, placed); return; }
@@ -872,7 +872,7 @@ const SV = (() => {
   const persist = (R, hz) => hz >= 1 ? R - 1 : (1 - hz ** (R - 1)) / (1 - hz);
   const TE_N = 'Time Elemental';
   // Refit 2026-12-16 with the summon-spots term `spots` (see full()): CV log loss 0.5893 → 0.5875.
-  const BMW = { MU: .851, SIG: 1.455, tb: .074, up: .023, pc: .027, flow: .213, flowD: .12, meS: .81, meTask: 1.073, meFl: .452, meHold: .238, oTask: .819, oLeg: 1.981, oBeing: .547, oFlare: .891, oKeep: .336, oPend: 2.722, hT: .626, hL: .948, hz: .362, TE: 1.29, spots: .079, lt: .188 };
+  const BMW = { MU: .851, SIG: 1.455, tb: .074, up: .023, pc: .027, flow: .213, flowD: .12, meS: .81, meTask: 1.073, meFl: .452, meHold: .238, oTask: .819, oLeg: 1.981, oBeing: .547, oFlare: .891, oKeep: .336, oPend: 2.722, hT: .626, hL: .948, hz: .362, TE: 1.29, spots: .079, lt: .188, kL: 1, kX: .045 };
   const LTBAR = 1.289; // mean of f.ltM over the 4,992 real turns; lt fitted alone (CV log loss 0.5851 with or without it)
   // Tasks that need beings (destruction / summoning), plus colour/position tasks that need upgrades: the chance a player
   // claims it on a turn when they summon something (measured on 4,897 real turns, 2026-12-08). Multiplied by the chance
@@ -945,6 +945,16 @@ const SV = (() => {
   // hold-weighted task value, hold-weighted kills]; m: you = [1, eTaskMe, best task value, best weighted kill, legend summonable].
   // R² of next-turn task points (cross-validated): opponent 0.236 → 0.271, you 0.096 → 0.121.
   const PV = { o: [-.064, .778, .428, .204, .028], m: [-.033, .642, .137, .053, .073] };
+  // Threats to your pieces next turn, from the opponent previews' list of [chance they hold it, weighted kill (common 1, heroic 2,
+  // legendary 3), your legendary pieces destroyed, card] per card they might hold: the expected damage of the worst card they
+  // actually hold (holdings taken as independent; a big threat from an unlikely card counts by its chance, and a likely card
+  // with a small kill isn't added on top of a bigger one). Real turns (4,772, 2026-12-16): kx matched the weighted kill they
+  // really made (e.g. kx 2.8 → 2.5, 4.5 → 3.9), and your legend was destroyed 48% of the time when kl ≥ 0.5 vs 15% at 0.
+  // KBAR = averages over those turns: positions without previews count as average.
+  const threatOf = L => { const by = j => { let q = 1, e = 0; for (const r of L.slice().sort((u, v) => v[j] - u[j])) { e += q * r[0] * r[j]; q *= 1 - r[0]; } return e; };
+    const w = L.slice().sort((u, v) => v[0] * v[1] + 3 * v[0] * v[2] - u[0] * u[1] - 3 * u[0] * u[2])[0];
+    return { kx: by(1), kl: by(2), worst: w && w[1] ? { n: w[3], ph: w[0], kill: w[1], kl: w[2] } : null, legBy: L.filter(r => r[2] > 0).sort((u, v) => v[0] - u[0]).map(r => ({ n: r[3], ph: r[0], kl: r[2] })).slice(0, 3) }; };
+  const KBAR = { x: 1.778, l: .0376 };
   const calib = (x, T) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, b] = T[i - 1], [c, d] = T[i]; return b + (d - b) * (x - a) / (c - a); } return T[T.length - 1][1]; };
   // Legends by what their closest pattern placement still lacks on the board (patternGap; 2026-12-15, Alex: a legend needs
   // several pieces, upgraded ones among them, so the board says when it can't be summoned). Measured on 4,992 real turns with
@@ -1162,7 +1172,7 @@ const SV = (() => {
       for (const n of new Set([...s.hand, ...(s.pend ? [s.pend] : [])])) { if (!CARD[n] || readyCost(b, 1, n) > 1.5) continue; const r = pvOf(b, 1, n, offerAfter); if (!r.n) continue;
         if (r.task > me.task) { me.task = r.task; me.taskBy = n; } if (r.kill > me.kill) { me.kill = r.kill; me.killBy = n; } me.leg = Math.max(me.leg, r.leg); }
       for (const [n, ph] of [...oppB, ...oppL, ...(info.oppPend ? [[info.oppPend, 1]] : [])]) { if (!CARD[n] || readyCost(b, -1, n) > 1.5) continue; const r = pvOf(b, -1, n, offerAfter); if (!r.n) continue;
-        if (r.task > 0) qT *= 1 - ph; if (ph * r.task > op.eT) { op.eT = ph * r.task; op.taskBy = n; op.taskV = r.task; } op.pK += ph * r.kill; if (r.kill > (op.killMax || 0)) { op.killMax = r.kill; op.killBy = n; } }
+        if (r.task > 0) qT *= 1 - ph; if (ph * r.task > op.eT) { op.eT = ph * r.task; op.taskBy = n; op.taskV = r.task; } op.pK += ph * r.kill; (op.L || (op.L = [])).push([ph, r.kill, r.kl, n]); if (r.kill > (op.killMax || 0)) { op.killMax = r.kill; op.killBy = n; } }
       op.pT = 1 - qT; return { me, op };
     };
     const full = (x, withPv) => {
@@ -1183,7 +1193,11 @@ const SV = (() => {
         if (SUMMON_T[t]) return { t, k: null, p: summonP(b, -1, t, oppHeld, false), v: VAL[t] || 0, why: summonWhy(b, -1, t, oppHeld) };
         const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t); let p = k == null ? condP(t, pSum) : pTask(k, pf);
         if (t === 'End of Legends') p = c.mL ? condP(t, pSum) : c.mu >= 2 ? .3 * condP(t, pSum) : 0; if (t === 'Legendary Summoning') p = Math.min(.9, .8 * pLeg); return { t, k, p, v: VAL[t] || 0 }; });
-      const eTask0 = calib(bestOf(oppTasks), CAL.oTask), eTask = pv ? Math.max(0, PV.o[0] + PV.o[1] * eTask0 + PV.o[2] * pv.op.pT + PV.o[3] * pv.op.eT + PV.o[4] * pv.op.pK) : eTask0, pendP = pend ? pend.p : 0, oppNext = W.oTask * eTask + W.oLeg * pLeg + W.oBeing * pBeing + W.oFlare * fp.pow + W.oKeep * fp.keep + W.oPend * pendP + W.TE * pTEo;
+      const eTask0 = calib(bestOf(oppTasks), CAL.oTask), eTask = pv ? Math.max(0, PV.o[0] + PV.o[1] * eTask0 + PV.o[2] * pv.op.pT + PV.o[3] * pv.op.eT + PV.o[4] * pv.op.pK) : eTask0, pendP = pend ? pend.p : 0;
+      // Threats to your pieces (2026-12-16, Alex: worst cases count a little, since they may not hold the card): from the
+      // previews, the expected damage of the WORST card the opponent holds (see threatOf). Positions without previews count as average.
+      const thr = pv ? threatOf(pv.op.L || []) : null, thk = thr || { kx: KBAR.x, kl: KBAR.l }, risk = (W.kL || 0) * thk.kl + (W.kX || 0) * thk.kx;
+      const oppNext = W.oTask * eTask + W.oLeg * pLeg + W.oBeing * pBeing + W.oFlare * fp.pow + W.oKeep * fp.keep + W.oPend * pendP + W.TE * pTEo + risk;
       // You on your next turn (after the opponent's: discounted).
       // Your cards next turn. At the end of the turn the hand is refilled to 3 beings, 2 legends and 1 flare (rulebook), so
       // legends and a flare played this turn come back as random ones. With a discard action this turn, any cards still in
@@ -1271,9 +1285,9 @@ const SV = (() => {
       const spT = (W.spots || 0) * (spM - spO), L = e.me - e.op, mat = matOf(c) + flow, w = win(L + mat + spT + ltT + (opts.mBonus || 0) + (teLine(s) ? W.MU + W.TE : 0), tbOf(c), e, meNext, oppNext, h);
       if (opts.progress && !(++done % 10)) opts.progress({ phase: 'eval', done, of: pickN });
       return { ...x, P: w.P, m: w.m, f: { me: e.me, op: e.op, L, claim: x.claim, claimV: x.claim ? VAL[x.claim] || 0 : 0, trig: e.trig, deckOut: e.deckOut, draws: e.draws, Rm: w.Rm, Ro: w.Ro,
-        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs, pTEo, te2o, te2m, pv, spT, spM, spO, spMn, spOn, ltM, ltT, eTask0, eTaskMe0, teO: teO ? { cost: teO.cost, ph: teO.ph, gap: teO.gap } : null,
+        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs, pTEo, te2o, te2m, pv, thr, risk, spT, spM, spO, spMn, spOn, ltM, ltT, eTask0, eTaskMe0, teO: teO ? { cost: teO.cost, ph: teO.ph, gap: teO.gap } : null,
         counts: { mn: c.mn, mu: c.mu, on: c.on, ou: c.ou, mL: c.mL, oL: c.oL }, flareKept: s.flare >= 0 && !ret.f, actLeft: s.act, ret: ret.b.length || ret.l.length || ret.f ? { b: ret.b, l: ret.l, f: ret.f ? s.flare : null } : null,
-        raw: { spM, spO, ltM, pLegRaw, ...(pv ? { pvT: pv.me.task, pvK: pv.me.kill, pvL: pv.me.leg, pvOT: pv.op.pT, pvOE: pv.op.eT, pvOK: pv.op.pK } : {}), eTask0, eTaskMe0, eBeing, eTaskMe, eTaskOpp: eTask, eTaskOppRaw: bestOf(oppTasks), eTaskMeRaw: bestOf(myTasks), myFl, hold: s.flare >= 0 || (newFl && flPool.length) ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
+        raw: { spM, spO, ltM, pLegRaw, mL: c.mL, ...(thr ? { kx: thr.kx, kl: thr.kl } : {}), ...(pv ? { pvT: pv.me.task, pvK: pv.me.kill, pvL: pv.me.leg, pvOT: pv.op.pT, pvOE: pv.op.eT, pvOK: pv.op.pK, pvOLst: (pv.op.L || []).filter(q => q[1] > 0).map(q => [+q[0].toFixed(3), q[1], q[2]]) } : {}), eTask0, eTaskMe0, eBeing, eTaskMe, eTaskOpp: eTask, eTaskOppRaw: bestOf(oppTasks), eTaskMeRaw: bestOf(myTasks), myFl, hold: s.flare >= 0 || (newFl && flPool.length) ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
     };
     // The end of the turn, in the shape the checker's "Show how" uses.
     const endInfo = x => {
