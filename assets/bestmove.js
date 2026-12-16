@@ -40,6 +40,8 @@ function bmInfo(g, steps, i, peek, cards = S.cards) {
 let bmWorker = null;
 // Search sizes: [label, positions, time limit in ms].
 const BM_SIZES = [['Quick', 500000, 12000], ['Normal', 2000000, 45000], ['Thorough', 6000000, 120000], ['Very thorough', 15000000, 300000]];
+// A two-turn set-up's weight over the turns left (same as solver.js persist): full on the turn after next, fading by hz.
+const bmPersist = (R, hz) => hz >= 1 ? R - 1 : (1 - hz ** (R - 1)) / (1 - hz);
 // Why an incomplete search stopped (r.stop from SV.bestMove).
 const bmStopText = r => ({ positions: 'stopped by the position limit', table: 'stopped when its table of positions seen filled up', fit: 'stopped because the next, wider pass would not fit in the time left' }[r.stop]
   || (r.nodes >= r.limit ? 'stopped by the position limit' : 'stopped by the time limit'));
@@ -116,7 +118,7 @@ function bmActual(g, steps, i, pos, at = null) {
   if (retB && end.deck != null && end.deck !== '') end.deck = +end.deck + retB;
   sg.sort(); const sig = sg.join('|') + '|P' + nPl + '|C:' + (extra ? firstClaim || '' : claim || '');
   return { pos: end, groups, claim: claim && pos.offer.includes(claim) ? claim : null, summ, flare: ev.some(x => x.k === 'flare'), tasks: tasks.map(x => x.card),
-    extra, mid, sig };
+    extra, mid, sig, disc: sg.some(x => x.startsWith("discard:")) };
 }
 // What the player had already done this turn before the loaded step (mid-turn positions only).
 function bmDoneSoFar(steps, i, at, p) {
@@ -209,7 +211,7 @@ function bmFactors(f) {
     ['oppLeg', -W.oLeg * f.pLeg - (f.oppPend ? W.oPend * f.oppPend.p : 0), "the opponent's chances to summon a legend (or their pending being)"],
     ['flare', -(W.oFlare * (f.fpow ?? f.pf) + (W.oKeep || 0) * (f.fkeep || 0)), "the opponent's flare: what its usable halves are worth, more if they stay usable after your next turn"],
     ['setup', f.Rm === 0 ? 0 : f.meNext - W.meFl * (f.myFlP ?? f.myFl), 'your set-up for next turn (beings ready, tasks within reach)'],
-    ['plans', !f.h ? 0 : (f.Rm >= 2 ? f.h.m * (1 + (W.hz ?? .44) * (f.Rm - 2)) : 0) - (f.Ro >= 2 ? f.h.o * (1 + (W.hz ?? .44) * (f.Ro - 2)) : 0), 'set-ups two turns ahead (tasks and legends each side is building toward)'],
+    ['plans', !f.h ? 0 : (f.Rm >= 2 ? f.h.m * bmPersist(f.Rm, W.hz ?? .44) : 0) - (f.Ro >= 2 ? f.h.o * bmPersist(f.Ro, W.hz ?? .44) : 0), 'set-ups two turns ahead (tasks and legends each side is building toward)'],
     ['mat', f.mat, 'upgraded pieces and pieces on the board'],
     ['lt', f.ltT || 0, 'the long-term worth of the cards you keep or draw (how often such a card gets summoned in the next few turns at this stage of the game, and what its summons usually score)'],
     ['spots', f.spT || 0, 'how many places your cards could be summoned from right now, against the cards the opponent might hold'],

@@ -43,3 +43,9 @@ node fit.js 0.0001`): lt = 0.188, CV 0.5851 → 0.5851 (orders discards/returns,
 with lt free came out worse in CV (0.5869), so the other weights were kept. Turns left in `pred` (as in solver.js `win()`) are now
 mixed between the two nearest whole numbers; `SMOOTH=0` gives the old rounding up (default-weight log loss 0.5850 vs 0.5855),
 `SPR=<x>` spreads them further (0.1–0.5 all worse); `ONLYLL=1` prints the default-weight log loss and stops.
+
+2026-12-16 (2): `DISC=<rows json from returns.js>` marks real turns with a discard action and fits its draw separately (`flowD`
+0.12 vs `flow` 0.21, other weights fixed; CV unchanged). Deck run-out in `pred` now uses `DR` (1.15 beings drawn per turn,
+measured) and `DS` (0.7 × √turns spread); two-turn set-ups fade geometrically by hz (`LIN=1` = the old linear share).
+Default-weight log loss 0.5857 (linear 0.5859). Refitting hT/hL/hz with everything else fixed made CV worse (0.5872–0.5874), so
+they were kept.
