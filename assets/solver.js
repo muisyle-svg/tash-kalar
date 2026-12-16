@@ -1156,14 +1156,33 @@ const SV = (() => {
         if (t === 'End of Legends') p = c.mL ? condP(t, pSum) : c.mu >= 2 ? .3 * condP(t, pSum) : 0; if (t === 'Legendary Summoning') p = Math.min(.9, .8 * pLeg); return { t, k, p, v: VAL[t] || 0 }; });
       const eTask0 = calib(bestOf(oppTasks), CAL.oTask), eTask = pv ? Math.max(0, PV.o[0] + PV.o[1] * eTask0 + PV.o[2] * pv.op.pT + PV.o[3] * pv.op.eT + PV.o[4] * pv.op.pK) : eTask0, pendP = pend ? pend.p : 0, oppNext = W.oTask * eTask + W.oLeg * pLeg + W.oBeing * pBeing + W.oFlare * fp.pow + W.oKeep * fp.keep + W.oPend * pendP + W.TE * pTEo;
       // You on your next turn (after the opponent's: discounted).
-      const myFl = myFlare(s, c) ? 1 : 0, myFlP = myFlarePow(s, c);
-      const kept = [...s.hand.map(n => ({ n, src: 'hand' })), ...(s.pend ? [{ n: s.pend, src: 'pending' }] : [])];
-      const pool = myPool.filter(n => !s.hand.includes(n) && n !== s.pend && n !== s.frozen && !(x.trail.some(t => t.lab && t.lab[0] === 'discard' && t.lab[1] === n)));
-      const pDraw = pool.length ? Math.min(1, e.draws / pool.length) : 0;
-      const mine = [...kept.map(k => ({ ...k, ph: 1 })), ...pool.map(n => ({ n, src: 'draw', ph: pDraw }))].map(k => {
-        const cost = readyCost(b, 1, k.n), cd = CARD[k.n], val = k.src === 'pending' ? 2.5 : k.n === TE_N ? 1.6 + W.TE : cd.legend ? 1.6 : cd.rank === 2 ? .7 : .5;
-        const gap = cd.legend ? patternGap(b, 1, k.n) : null;
-        return { ...k, cost, val, ...(gap ? { gap } : {}), p: k.ph * (gap ? OWN_L[gapKey(gap)[1]] || 0 : ownB(b, k.n, cost)) };
+      // Your cards next turn. At the end of the turn the hand is refilled to 3 beings, 2 legends and 1 flare (rulebook), so
+      // legends and a flare played this turn come back as random ones. With a discard action this turn, any cards still in
+      // hand may also go back to the bottoms of their decks to be replaced (real games: 314 of 318 discard actions returned
+      // cards, about 3 each, mostly legends): a card goes back when a random replacement is worth more on this board.
+      const cardVal = (n, src) => { const cd = CARD[n]; return src === 'pending' ? 2.5 : n === TE_N ? 1.6 + W.TE : cd.legend ? 1.6 : cd.rank === 2 ? .7 : .5; };
+      const cardP = n => { const cd = CARD[n]; if (cd.legend) { const gap = patternGap(b, 1, n); return { gap, cost: readyCost(b, 1, n), p: OWN_L[gapKey(gap)[1]] || 0 }; } const cost = readyCost(b, 1, n); return { cost, p: ownB(b, n, cost) }; };
+      const discN = x.trail.filter(t => t.lab && t.lab[0] === 'discard').map(t => t.lab[1]);
+      const pool0 = myPool.filter(n => !s.hand.includes(n) && n !== s.pend && n !== s.frozen && !discN.includes(n));
+      const legPool = oppL.map(([n]) => n).filter(n => CARD[n] && !s.hand.includes(n) && n !== s.pend);
+      const flPool = FLARES.map((f, i) => i).filter(i => i !== pos.flare && i !== s.flare);
+      const flPowOf = i => { const F = FLARES[i], P = FLARE_POW[i] || [1, 1]; return (c.ou - c.mu >= F[2] ? P[0] : 0) + (c.on - c.mn >= F[3] ? P[1] : 0); };
+      const avg = (xs, f) => xs.length ? xs.reduce((a, y) => a + f(y), 0) / xs.length : 0;
+      const rB = avg(pool0, n => cardP(n).p * cardVal(n)), rL = avg(legPool, n => cardP(n).p * cardVal(n)), rF = avg(flPool, flPowOf);
+      const ret = { b: [], l: [], f: false };
+      if (s.du && !opts.rate) {
+        for (const n of s.hand) { if (CARD[n].legend ? !legPool.length : !pool0.length) continue; const v = cardP(n).p * cardVal(n); if (v + 1e-9 < (CARD[n].legend ? rL : rB)) (CARD[n].legend ? ret.l : ret.b).push(n); }
+        if (s.flare >= 0 && flPool.length && myFlarePow(s, c) + 1e-9 < rF) ret.f = true;
+      }
+      const hand = s.hand.filter(n => !ret.b.includes(n) && !ret.l.includes(n));
+      const newFl = s.flare < 0 || ret.f;
+      const myFl = newFl ? avg(flPool, i => myFlare({ flare: i }, c) ? 1 : 0) : myFlare(s, c) ? 1 : 0, myFlP = newFl ? rF : myFlarePow(s, c);
+      const kept = [...hand.map(n => ({ n, src: 'hand' })), ...(s.pend ? [{ n: s.pend, src: 'pending' }] : [])];
+      const pool = pool0, nB = e.draws + ret.b.length, nL = Math.max(0, 2 - hand.filter(n => CARD[n].legend).length);
+      const pDraw = pool.length ? Math.min(1, nB / pool.length) : 0, pDrawL = legPool.length ? Math.min(1, nL / legPool.length) : 0;
+      const mine = [...kept.map(k => ({ ...k, ph: 1 })), ...pool.map(n => ({ n, src: 'draw', ph: pDraw })), ...(pDrawL ? legPool.map(n => ({ n, src: 'draw', ph: pDrawL })) : [])].map(k => {
+        const q = cardP(k.n);
+        return { ...k, cost: q.cost, val: cardVal(k.n, k.src), ...(q.gap ? { gap: q.gap } : {}), p: k.ph * q.p };
       }).sort((a, b) => b.p * b.val - a.p * a.val);
       const eBeing = mine.length ? mine[0].p * mine[0].val + (mine[1] ? .5 * mine[1].p * mine[1].val : 0) : 0;
       const mySum = 1 - mine.reduce((m, k) => m * (1 - k.p), 1);
@@ -1171,7 +1190,7 @@ const SV = (() => {
       const myTasks = offerAfter.map(t => { const k = COLOR_T[t] || SUMMON_T[t] || BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t); const o = oppTasks.find(z => z.t === t);
         const p0 = COLOR_T[t] ? colorP(b, 1, t, 't1') : SUMMON_T[t] ? summonP(b, 1, t, myHeld, true) : k == null ? condP(t, mySum) : pTask(k, myFl * .8);
         return { t, k, p: p0 * .7 * (1 - .8 * o.p), v: VAL[t] || 0, why: COLOR_T[t] ? colorWhy(b, 1, t) : SUMMON_T[t] ? summonWhy(b, 1, t, myHeld) : '' }; });
-      const eTaskMe0 = calib(bestOf(myTasks), CAL.meTask), eTaskMe = pv ? Math.max(0, PV.m[0] + PV.m[1] * eTaskMe0 + PV.m[2] * pv.me.task + PV.m[3] * pv.me.kill + PV.m[4] * pv.me.leg) : eTaskMe0, meNext = W.meS * (eBeing + W.meTask * eTaskMe) + W.meFl * myFlP + (s.flare >= 0 ? W.meHold : 0);
+      const eTaskMe0 = calib(bestOf(myTasks), CAL.meTask), eTaskMe = pv ? Math.max(0, PV.m[0] + PV.m[1] * eTaskMe0 + PV.m[2] * pv.me.task + PV.m[3] * pv.me.kill + PV.m[4] * pv.me.leg) : eTaskMe0, meNext = W.meS * (eBeing + W.meTask * eTaskMe) + W.meFl * myFlP + (s.flare >= 0 || (newFl && flPool.length) ? W.meHold : 0);
       // Two turns ahead: tasks each side is building toward (or that you just broke up), legends taking shape.
       const tk = t => BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t, 8);
       const plansO = offerAfter.map(t => { if (COLOR_T[t]) return { t, k: null, p: colorP(b, -1, t, 'o2'), v: VAL[t] || 0, why: colorWhy(b, -1, t) }; const k = tk(t); return { t, k, p: k == null ? T2C[0] : T2O[k], v: VAL[t] || 0 }; });
@@ -1184,7 +1203,7 @@ const SV = (() => {
       const te2o = teO ? teO.ph * LG2O[gapKey(teO.gap)[1]] : 0, teM = myLegs.find(l => l.n === TE_N), te2m = teM ? LG2M[gapKey(teM.gap)[1]] : 0;
       const h = { o: W.hT * (e2o - H2BAR.eo) + W.hL * (l2o - H2BAR.lo) + W.TE * te2o, m: W.hT * (e2m - H2BAR.em) + W.hL * (l2m - H2BAR.lm) + W.TE * te2m };
       // Cards played or discarded are replaced at the end of the turn: a little for the fresh options (the deck running out is in the end-of-game estimate).
-      const draws = x.ovr && x.ovr.draws != null ? x.ovr.draws : e.draws, flow = W.flow * Math.min(3, draws);
+      const draws = x.ovr && x.ovr.draws != null ? x.ovr.draws : e.draws + ret.b.length, flow = W.flow * Math.min(3, draws);
       if (x.ovr && x.ovr.trig != null) e.trig = x.ovr.trig;
       // Summon spots (2026-12-16): how many places each card could be summoned from right now on this board, log(1 + n),
       // summed over your cards (drawn ones by the chance of drawing them) minus the same for the cards the opponent might hold
@@ -1197,15 +1216,15 @@ const SV = (() => {
       if (opts.progress && !(++done % 10)) opts.progress({ phase: 'eval', done, of: pickN });
       return { ...x, P: w.P, m: w.m, f: { me: e.me, op: e.op, L, claim: x.claim, claimV: x.claim ? VAL[x.claim] || 0 : 0, trig: e.trig, deckOut: e.deckOut, draws: e.draws, Rm: w.Rm, Ro: w.Ro,
         offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs, pTEo, te2o, te2m, pv, spT, spM, spO, spMn, spOn, eTask0, eTaskMe0, teO: teO ? { cost: teO.cost, ph: teO.ph, gap: teO.gap } : null,
-        counts: { mn: c.mn, mu: c.mu, on: c.on, ou: c.ou, mL: c.mL, oL: c.oL }, flareKept: s.flare >= 0, actLeft: s.act,
-        raw: { spM, spO, pLegRaw, ...(pv ? { pvT: pv.me.task, pvK: pv.me.kill, pvL: pv.me.leg, pvOT: pv.op.pT, pvOE: pv.op.eT, pvOK: pv.op.pK } : {}), eTask0, eTaskMe0, eBeing, eTaskMe, eTaskOpp: eTask, eTaskOppRaw: bestOf(oppTasks), eTaskMeRaw: bestOf(myTasks), myFl, hold: s.flare >= 0 ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
+        counts: { mn: c.mn, mu: c.mu, on: c.on, ou: c.ou, mL: c.mL, oL: c.oL }, flareKept: s.flare >= 0 && !ret.f, actLeft: s.act, ret: ret.b.length || ret.l.length || ret.f ? { b: ret.b, l: ret.l, f: ret.f ? s.flare : null } : null,
+        raw: { spM, spO, pLegRaw, ...(pv ? { pvT: pv.me.task, pvK: pv.me.kill, pvL: pv.me.leg, pvOT: pv.op.pT, pvOE: pv.op.eT, pvOK: pv.op.pK } : {}), eTask0, eTaskMe0, eBeing, eTaskMe, eTaskOpp: eTask, eTaskOppRaw: bestOf(oppTasks), eTaskMeRaw: bestOf(myTasks), myFl, hold: s.flare >= 0 || (newFl && flPool.length) ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
     };
     // The end of the turn, in the shape the checker's "Show how" uses.
     const endInfo = x => {
-      const s = x.s, c = count(s), e = endOf(s, c, x.claim), ok = offer.filter(t => TASKS[t](s));
+      const s = x.s, c = count(s), e = endOf(s, c, x.claim), ok = offer.filter(t => TASKS[t](s)), R0 = x.f && x.f.ret || null;
       return { task: x.claim, claim: x.claim ? VAL[x.claim] || 0 : 0, myTasks: pos.myPoints || 0, oppTasks: pos.oppPoints || 0, mineL: c.mL, oppL: c.oL, myPend: s.pend || null, oppPend: !!pos.oppPending,
         me: e.me, op: e.op, lastTurn: !!pos.lastTurn, win: e.me > e.op || (e.me === e.op && tbOf(c) > 0), deck: pos.deck, draws: e.draws, deckOut: e.deckOut, ends: e.trig,
-        met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.slice(), frozen: s.frozen, flare: s.flare, sup: s.sup.slice() };
+        met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.filter(n => !(R0 && (R0.b.includes(n) || R0.l.includes(n)))), frozen: s.frozen, flare: R0 && R0.f != null ? -1 : s.flare, sup: s.sup.slice(), ret: R0 };
     };
     // Rate given end positions only (no search): used by tools/tune-bestmove.js.
     if (opts.rate) return opts.rate.map(r => { const x = full({ s: r.s, claim: r.claim || null, ovr: r.ovr }, !opts.noPv); if (opts.endInfo) x.end = endInfo(x); return x; });

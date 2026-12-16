@@ -100,17 +100,20 @@ function bmActual(g, steps, i, pos, at = null) {
   // The played turn as a plan, in the search's terms (solver sigOf: summons, discard action, warps, thaws, flare, number of
   // placement actions, the claim), so "same plan" also tells a placement from a discard action. Only the turn itself, not a
   // Time Elemental extra turn (the search rates that one separately).
-  const sg = []; let nPl = 0;
+  const sg = []; let nPl = 0, retB = 0;
   for (let j = from; j <= e; j++) { if (steps[j].turn !== t) break; for (const d of steps[j].desc || []) {
     if (d.p !== p || !d.text) continue; const tx = d.text.slice(p.length + 1), h = d.how || ''; let m;
     if (h === 'placement action' && /^placed /.test(tx)) nPl++;
-    else if (h === 'discard action' && (m = /^discarded (.+?)(?: and put |$)/.exec(tx)) && m[1] !== 'a card') sg.push('discard:' + m[1].split(/, | and /)[0]);
+    else if (h === 'discard action' && (m = /^discarded (.+?)(?: and put |$)/.exec(tx)) && m[1] !== 'a card') { sg.push('discard:' + m[1].split(/, | and /)[0]);
+      // Beings put back at the bottom of the deck are drawn again from a deck that much bigger (for the deck running out).
+      const bk = /and put (.+) back at the bottom/.exec(tx); if (bk) retB += bk[1].split(/, | and /).filter(n => !/^Flare/.test(n) && !cards.legends.some(l => l.name === n)).length; }
     else if ((m = /^played (.+)'s warp effect/.exec(tx))) sg.push('warp:' + m[1]);
     else if ((m = /^thawed (.+)'s frozen effect/.exec(tx))) sg.push('thaw:' + m[1]);
     else if (/^played Flare #/.test(tx)) sg.push('flare');
   } }
   for (const x of ev) if ((x.k === 'summon' || x.k === 'legend') && (!extra || steps.slice(from, e + 1).some(y => y.turn === t && (y.ev || []).includes(x)))) sg.push('summon:' + (x.card || x.name));
   const firstClaim = steps.slice(from, e + 1).filter(y => y.turn === t).flatMap(y => y.ev || []).filter(x => x.k === 'task' && x.p === p).map(x => x.card).pop() || null;
+  if (retB && end.deck != null && end.deck !== '') end.deck = +end.deck + retB;
   sg.sort(); const sig = sg.join('|') + '|P' + nPl + '|C:' + (extra ? firstClaim || '' : claim || '');
   return { pos: end, groups, claim: claim && pos.offer.includes(claim) ? claim : null, summ, flare: ev.some(x => x.k === 'flare'), tasks: tasks.map(x => x.card),
     extra, mid, sig };
@@ -174,12 +177,18 @@ function bmActualHTML(r, act) {
 }
 
 // One line per plan: the actions in order, then the claim.
+// Cards a discard action sends back to the bottoms of their decks (f.ret: beings, legends, the flare), as a list.
+function bmRetText(r) {
+  const xs = [...r.b, ...r.l, ...(r.f != null ? [`Flare #${r.f + 1}`] : [])];
+  return xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
+}
 function bmPlanText(x, short) {
   const parts = [], places = [];
   for (const l of x.labs) {
     if (l[0] === 'place') { places.push(bmSq(l[1])); continue; }
     if (places.length) { parts.push(`place ${places.length === 1 ? 'a common piece' : places.length + ' common pieces'} (${places.join(', ')})`); places.length = 0; }
-    parts.push(ckLabel(l).replace(/ \(action\)$/, '').replace(/^./, c => c.toLowerCase()));
+    const rt = l[0] === 'discard' && x.f && x.f.ret ? bmRetText(x.f.ret) : '';
+    parts.push(ckLabel(l).replace(/ \(action\)$/, '').replace(/^./, c => c.toLowerCase()) + (rt ? ` and return ${rt} to the bottom of ${/ and |, /.test(rt) ? 'their decks' : 'its deck'}` : ''));
   }
   if (places.length) parts.push(`place ${places.length === 1 ? 'a common piece' : places.length + ' common pieces'} (${places.join(', ')})`);
   if (!parts.length) parts.push('no actions');
