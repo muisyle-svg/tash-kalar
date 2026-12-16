@@ -904,16 +904,16 @@ const SV = (() => {
   }
   // How many places a card could be summoned from on this board for side sg: [ready now, within one common placement].
   function spotCount(b, sg, name) {
-    const c = CARD[name]; if (!c || c.special) return [0, 0];
-    const { sqs, reqs, needs } = tableOf(c); let n0 = 0, n1 = 0;
+    const c = CARD[name]; if (!c || c.special) return [0, 0, 0, 0];
+    const { sqs, reqs, needs } = tableOf(c); let n0 = 0, n1 = 0, k0 = 0, k1 = 0;
     for (let i = 0; i < sqs.length; i++) {
       const o = b[sqs[i]] * sg; if ((o < 0 ? -o : o) > c.rank) continue;
       let miss = c.hasX && o < c.xNeed ? (o === 0 && c.xNeed === 1 ? 1 : 9) : 0;
       const js = reqs[i], ns = needs[i];
       for (let k = 0; k < js.length && miss < 2; k++) { const v = b[js[k]] * sg; if (v >= ns[k]) continue; miss += v === 0 && ns[k] === 1 ? 1 : 9; }
-      if (!miss) n0++; else if (miss === 1) n1++;
+      if (!miss) { n0++; if (o < 0) k0++; } else if (miss === 1) { n1++; if (o < 0) k1++; }
     }
-    return [n0, n1];
+    return [n0, n1, k0, k1]; // k0/k1: of those, spots whose summoning square holds an enemy piece (the summon destroys it)
   }
   function readyCost(b, sg, name, best = 9, mask = null) { // mask: only summoning squares marked in it (e.g. red ones)
     const c = CARD[name]; if (!c) return 9; if (c.special) return mask && c.special === 'anywhere' ? 9 : 0;
@@ -961,7 +961,12 @@ const SV = (() => {
   // after the opponent's turn 48% of the time, with 4+ places 80%); legends by what the pattern lacks (a complete legend
   // pattern left on the board: summoned next turn 38% of the time, against 57% for the opponent's legends on their next turn).
   const OWN_B = [0.456,0.499,0.516,0.347,0.22,0.093,0.055,0.016,0,0,0,0], OWN_L = {"10":0.136,"11":0.037,"12":0.016,"13":0,"20":0.018,"21":0.002,"22":0,"23":0,"30":0.001,"31":0,"32":0,"33":0,"00":0.377,"01":0.204,"02":0.077,"03":0.03};
-  const ownB = (b, n, cost) => { if (cost > 0) return OWN_B[2 + qBin(cost)]; const r = spotCount(b, 1, n)[0]; return OWN_B[r <= 1 ? 0 : r <= 3 ? 1 : 2]; };
+  // One placement short: by how many placements would complete it (1 / 2–3 / 4–7 / 8+), since edges and enemy pieces can
+  // leave few (2026-12-16, Alex: a placement against the edge of the board, or easy to block, keeps fewer summons open).
+  // Measured on real next turns (calibrate5.js): 28 / 32 / 36 / 38%. A summoning square on an enemy piece doesn't change the
+  // chance; its kill is valued by the summon previews.
+  const OWN_B1 = [0.277, 0.316, 0.357, 0.38];
+  const ownB = (b, n, cost) => { if (cost === 1) { const k = spotCount(b, 1, n)[1]; return OWN_B1[k <= 1 ? 0 : k <= 3 ? 1 : k <= 7 ? 2 : 3]; } if (cost > 0) return OWN_B[2 + qBin(cost)]; const r = spotCount(b, 1, n)[0]; return OWN_B[r <= 1 ? 0 : r <= 3 ? 1 : 2]; };
   const qBin = c => c <= 0 ? 0 : c <= 1 ? 1 : c <= 1.5 ? 2 : c <= 2 ? 3 : c <= 2.5 ? 4 : c <= 3 ? 5 : c <= 4 ? 6 : c <= 5 ? 7 : c <= 6 ? 8 : 9;
   const pReady = (cost, pf) => { const i = qBin(cost); return (1 - pf) * QB[0][i] + pf * QB[1][i]; };
   // Fewest common placements that let a side (sg: +1 you, −1 the opponent) meet a board / colour / position task with no cards
@@ -1300,10 +1305,11 @@ const SV = (() => {
           w = win(L0, tbOf(c), e, .7, oN), v = w.P + .002 * w.m, sig = sigOf(s, claim, e.trig);
         if (w.m > bestM) bestM = w.m;
         let g = groups.get(sig); if (!g) groups.set(sig, g = []);
-        if (g.length < KEEP_Q || v > g[g.length - 1].v) {
+        const kq = dfsRun ? 1000 : KEEP_Q; // the first, depth-first pass keeps more: if it finishes, every position can be re-ranked
+        if (g.length < kq || v > g[g.length - 1].v) {
           let lo = 0, hi = g.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (g[mid].v >= v) lo = mid + 1; else hi = mid; }
           let dup = false; for (let i = lo - 1; i >= 0 && g[i].v === v; i--) if (g[i].claim === claim && g[i].k === bk) { dup = true; break; }
-          if (!dup) { g.splice(lo, 0, { v, s, claim, sig, k: bk, q: [L0, tbOf(c), e, oN] }); if (g.length > KEEP_Q) g.pop(); } }
+          if (!dup) { g.splice(lo, 0, { v, s, claim, sig, k: bk, q: [L0, tbOf(c), e, oN] }); if (g.length > kq) g.pop(); } }
       }
       return bestM;
     };
@@ -1344,7 +1350,7 @@ const SV = (() => {
     // a) Every line, depth first, while the turn is small enough to finish within 35% of the budget and 15% of the time.
     tDfs = t0 + MS * .1;
     try { dfsLimit = Math.floor(limit * .35); dfsRun = true; dfs(s0); complete = true; } catch (e) { if (e !== LIMIT) throw e; }
-    dfsRun = false; mark(complete ? 'all' : 'dfs');
+    dfsRun = false; mark(complete ? 'all' : 'dfs'); if (!complete) for (const g of groups.values()) if (g.length > KEEP_Q) g.length = KEEP_Q;
     // The goal searches share at most 60% of what is left of the search time (unused time passes on to the next ones), so the
     // refinement and the beam always get the rest (before 2026-12-15 their windows could add up to more than the time setting).
     let seedEnd = Date.now() + Math.max(0, tEnd - Date.now()) * .6; const upto = f => Date.now() + Math.max(0, seedEnd - Date.now()) * f;
