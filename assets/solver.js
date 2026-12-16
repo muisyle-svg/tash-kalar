@@ -92,7 +92,7 @@ const SV = (() => {
   // s: { b, act, hand[], pend, frozen, flare, disc[], gw, sup[myNL,myL,opNL,opL], d[c,h,l], sm[n,red,green,col,leg],
   //      en, poss, vd, mult, du (discard used), bomb, ee, first, mot, q[] (effect steps still to resolve, last = next), hit }
   const clone = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
-    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr });
+    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al });
   // 64-bit hash of a state (two 32-bit FNV-style lanes), fed with numbers rather than a string key.
   let H1 = 0, H2 = 0;
   const feed = c => { H1 = Math.imul(H1 ^ c, 0x01000193); H2 = Math.imul(H2 ^ c, 0x5bd1e995); H2 ^= H2 >>> 15; };
@@ -103,7 +103,7 @@ const SV = (() => {
     feed(s.act + 100); for (const c of s.hand) feed(cid(c)); feed(1000); feed(cid(s.pend)); feed(cid(s.frozen)); feed(s.flare + 2000);
     for (const c of s.disc) feed(cid(c)); feed(1001); feed(s.gw + 3000);
     for (const x of s.sup) feed(x); for (const x of s.d) feed(Math.min(x, 9)); for (const x of s.sm) feed(Math.min(x, 3));
-    feed(s.hit); feed(s.xd); feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000);
+    feed(s.hit); feed(s.xd); feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000); if (s.al) feed(6000 + s.al);
     if (s.q.length) { const k = JSON.stringify(s.q); for (let i = 0; i < k.length; i++) feed(k.charCodeAt(i)); }
     return [(H1 >>> 0) || 1, H2 >>> 0];
   }
@@ -391,7 +391,8 @@ const SV = (() => {
     const r = R(s.b[j]); if (!r) return false; const others = NEI[j].filter(n => n !== st.sq && s.b[n] > 0).length;
     return r === 1 || (r === 2 && others >= 1) || (r === 3 && others >= 3);
   }).map(j => withT(s, t => kill(t, j, false, 2, true))[0]));
-  E['Everfrost Sentinel'] = (s, st) => st.des ? [s, withT(s, t => downg(t, st.sq))].flat() : [s];
+  // Downgrading it takes an action from the opponent's next turn (s.al; valued in bestMove's full()).
+  E['Everfrost Sentinel'] = (s, st) => st.des ? [s, withT(s, t => { t.al = (t.al || 0) + 1; return downg(t, st.sq); })].flat() : [s];
   E['Frost Imp'] = (s, st) => opt(s, each(NEI[st.sq].filter(j => R(s.b[j]) === 1), a => [0, 1, 2, 3, 4, 5, 6, 7].map(d => { const t = clone(s); let p = a, moved = false; for (let b = STEP[p][d]; b >= 0 && !t.b[b]; b = STEP[p][d]) { moveP(t, p, b); p = b; moved = true; } return moved ? t : null; }).filter(Boolean)));
   E['Frostweave Illusionist'] = (s, st) => { if (s.b[st.sq] > 0) convert(s, st.sq, -1, 1); return [s]; };
   F['Frostweave Illusionist'] = s => { const c = enPieces(s, r => r === 1); if (!c.length) return [s]; return opt(s, c.flatMap(j => withT(s, t => convert(t, j, 1, 1)))); };
@@ -706,7 +707,7 @@ const SV = (() => {
       flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null };
     for (const c of pos.discard || []) s.disc = addDisc(s.disc, c);
     // Mid-turn start: what was already done this turn (enemy pieces destroyed, beings summoned, discard action used).
-    if (pos.done) { if (pos.done.d) s.d = pos.done.d.slice(0, 3); if (pos.done.sm) s.sm = pos.done.sm.slice(0, 5); if (pos.done.du) s.du = 1; }
+    if (pos.al) s.al = pos.al; if (pos.done) { if (pos.done.al) s.al = pos.done.al; if (pos.done.d) s.d = pos.done.d.slice(0, 3); if (pos.done.sm) s.sm = pos.done.sm.slice(0, 5); if (pos.done.du) s.du = 1; }
     if (pos.gateway) { const [x, y] = pos.gateway.split(',').map(Number); const i = at(x, y); if (i >= 0 && b[i] > 0 && b[i] < 3) s.gw = i; }
     const c = { m: [0, 0], o: [0, 0] }; for (const i of SQS) { const v = b[i]; if (v) (v > 0 ? c.m : c.o)[R(v) === 3 ? 1 : 0]++; }
     const sp = pos.supply || {};
@@ -955,6 +956,10 @@ const SV = (() => {
     const w = L.slice().sort((u, v) => v[0] * v[1] + 3 * v[0] * v[2] - u[0] * u[1] - 3 * u[0] * u[2])[0];
     return { kx: by(1), kl: by(2), worst: w && w[1] ? { n: w[3], ph: w[0], kill: w[1], kl: w[2] } : null, legBy: L.filter(r => r[2] > 0).sort((u, v) => v[0] - u[0]).map(r => ({ n: r[3], ph: r[0], kl: r[2] })).slice(0, 3) }; };
   const KBAR = { x: 1.778, l: .0376 };
+  // An opponent who lost an action to Everfrost Sentinel (1 action next turn), measured on the 40 real turns after one
+  // (2026-12-16): task points 0.23 vs 0.58 predicted with 2 actions, a summon 58% vs 78%, a legend 5% vs 20%. Multipliers on
+  // their next-turn tasks / legends (incl. Time Elemental, pending being) / beings and threats, shrunk toward 1 (small sample).
+  const AL_F = { t: .5, l: .4, b: .8 };
   const calib = (x, T) => { if (x <= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (x <= T[i][0]) { const [a, b] = T[i - 1], [c, d] = T[i]; return b + (d - b) * (x - a) / (c - a); } return T[T.length - 1][1]; };
   // Legends by what their closest pattern placement still lacks on the board (patternGap; 2026-12-15, Alex: a legend needs
   // several pieces, upgraded ones among them, so the board says when it can't be summoned). Measured on 4,992 real turns with
@@ -1134,7 +1139,7 @@ const SV = (() => {
         const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t, 8);
         l1.push({ p: k == null ? condP(t, pSum0) : pTask(Math.min(4, k), pf), v }); l2.push({ p: k == null ? T2C[0] : T2O[k], v }); }
       return bestOf(l1) + W.hT * (bestOf(l2) - H2BAR.eo); };
-    const quick = (s, c, claim) => { const e = endOf(s, c, claim), pf = flareOpp(c); const w = win(e.me - e.op + matOf(c), tbOf(c), e, .7, .9 + .5 * pf); return w.P + .002 * w.m; };
+    const quick = (s, c, claim) => { const e = endOf(s, c, claim), pf = flareOpp(c); const w = win(e.me - e.op + matOf(c), tbOf(c), e, .7, (s.al ? AL_F.b : 1) * .9 + .5 * pf); return w.P + .002 * w.m; };
 
     const trailOf = s => { const t = []; for (let x = s; x; x = x.par) t.push(x); return t.reverse(); };
     // Did this line summon Time Elemental (its extra turn follows this turn)?
@@ -1197,7 +1202,9 @@ const SV = (() => {
       // Threats to your pieces (2026-12-16, Alex: worst cases count a little, since they may not hold the card): from the
       // previews, the expected damage of the WORST card the opponent holds (see threatOf). Positions without previews count as average.
       const thr = pv ? threatOf(pv.op.L || []) : null, thk = thr || { kx: KBAR.x, kl: KBAR.l }, risk = (W.kL || 0) * thk.kl + (W.kX || 0) * thk.kx;
-      const oppNext = W.oTask * eTask + W.oLeg * pLeg + W.oBeing * pBeing + W.oFlare * fp.pow + W.oKeep * fp.keep + W.oPend * pendP + W.TE * pTEo + risk;
+      // Everfrost Sentinel downgraded this turn (s.al): the opponent has 1 less action next turn (AL_F).
+      const fT = s.al ? AL_F.t : 1, fL = s.al ? AL_F.l : 1, fB = s.al ? AL_F.b : 1;
+      const oppNext = W.oTask * eTask * fT + (W.oLeg * pLeg + W.TE * pTEo + W.oPend * pendP) * fL + W.oBeing * pBeing * fB + W.oFlare * fp.pow + W.oKeep * fp.keep + risk * fB;
       // You on your next turn (after the opponent's: discounted).
       // Your cards next turn. At the end of the turn the hand is refilled to 3 beings, 2 legends and 1 flare (rulebook), so
       // legends and a flare played this turn come back as random ones. With a discard action this turn, any cards still in
@@ -1285,7 +1292,7 @@ const SV = (() => {
       const spT = (W.spots || 0) * (spM - spO), L = e.me - e.op, mat = matOf(c) + flow, w = win(L + mat + spT + ltT + (opts.mBonus || 0) + (teLine(s) ? W.MU + W.TE : 0), tbOf(c), e, meNext, oppNext, h);
       if (opts.progress && !(++done % 10)) opts.progress({ phase: 'eval', done, of: pickN });
       return { ...x, P: w.P, m: w.m, f: { me: e.me, op: e.op, L, claim: x.claim, claimV: x.claim ? VAL[x.claim] || 0 : 0, trig: e.trig, deckOut: e.deckOut, draws: e.draws, Rm: w.Rm, Ro: w.Ro,
-        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs, pTEo, te2o, te2m, pv, thr, risk, spT, spM, spO, spMn, spOn, ltM, ltT, eTask0, eTaskMe0, teO: teO ? { cost: teO.cost, ph: teO.ph, gap: teO.gap } : null,
+        offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs, pTEo, te2o, te2m, pv, thr, risk, al: s.al || 0, spT, spM, spO, spMn, spOn, ltM, ltT, eTask0, eTaskMe0, teO: teO ? { cost: teO.cost, ph: teO.ph, gap: teO.gap } : null,
         counts: { mn: c.mn, mu: c.mu, on: c.on, ou: c.ou, mL: c.mL, oL: c.oL }, flareKept: s.flare >= 0 && !ret.f, actLeft: s.act, ret: ret.b.length || ret.l.length || ret.f ? { b: ret.b, l: ret.l, f: ret.f ? s.flare : null } : null,
         raw: { spM, spO, ltM, pLegRaw, mL: c.mL, ...(thr ? { kx: thr.kx, kl: thr.kl } : {}), ...(pv ? { pvT: pv.me.task, pvK: pv.me.kill, pvL: pv.me.leg, pvOT: pv.op.pT, pvOE: pv.op.eT, pvOK: pv.op.pK, pvOLst: (pv.op.L || []).filter(q => q[1] > 0).map(q => [+q[0].toFixed(3), q[1], q[2]]) } : {}), eTask0, eTaskMe0, eBeing, eTaskMe, eTaskOpp: eTask, eTaskOppRaw: bestOf(oppTasks), eTaskMeRaw: bestOf(myTasks), myFl, hold: s.flare >= 0 || (newFl && flPool.length) ? 1 : 0, pLeg, pBeing, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, pendP, me: e.me, op: e.op, deckAfter: e.deckAfter, trig: e.trig, tb: tbOf(c), up: c.mu - c.ou, pc: c.mn - c.on, draws: Math.min(3, draws), e2o, e2m, l2o, l2m } } };
     };
@@ -1315,7 +1322,7 @@ const SV = (() => {
     const consider = s => {
       ends++; const c = count(s); let bestM = -99; if (teHeld && !sawTE && teLine(s)) sawTE = true; const bk = s.b.join(''); // same rating and same board = the same end position
       for (const claim of [null, ...offer.filter(t => TASKS[t](s))]) {
-        const e = endOf(s, c, claim), pf = flareOpp(c), fq = flarePow(c), L0 = e.me - e.op + matOf(c) + (teLine(s) ? W.MU + W.TE : 0), oN = .5 + W.oFlare * fq.pow + W.oKeep * fq.keep + oppTaskQuick(s.b, claim, pf),
+        const e = endOf(s, c, claim), pf = flareOpp(c), fq = flarePow(c), L0 = e.me - e.op + matOf(c) + (teLine(s) ? W.MU + W.TE : 0), oN = (s.al ? AL_F.b : 1) * (.5 + oppTaskQuick(s.b, claim, pf)) + W.oFlare * fq.pow + W.oKeep * fq.keep,
           w = win(L0, tbOf(c), e, .7, oN), v = w.P + .002 * w.m, sig = sigOf(s, claim, e.trig);
         if (w.m > bestM) bestM = w.m;
         let g = groups.get(sig); if (!g) groups.set(sig, g = []);

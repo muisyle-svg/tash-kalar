@@ -116,6 +116,8 @@ function bmActual(g, steps, i, pos, at = null) {
   for (const x of ev) if ((x.k === 'summon' || x.k === 'legend') && (!extra || steps.slice(from, e + 1).some(y => y.turn === t && (y.ev || []).includes(x)))) sg.push('summon:' + (x.card || x.name));
   const firstClaim = steps.slice(from, e + 1).filter(y => y.turn === t).flatMap(y => y.ev || []).filter(x => x.k === 'task' && x.p === p).map(x => x.card).pop() || null;
   if (retB && end.deck != null && end.deck !== '') end.deck = +end.deck + retB;
+  // Everfrost Sentinel downgraded this turn: the opponent has 1 less action next turn.
+  const al = steps.slice(from, e + 1).reduce((a, x) => a + (x.desc || []).filter(d => d.p === p && /took an action from/.test(d.text || '')).length, 0); if (al) end.al = al;
   sg.sort(); const sig = sg.join('|') + '|P' + nPl + '|C:' + (extra ? firstClaim || '' : claim || '');
   return { pos: end, groups, claim: claim && pos.offer.includes(claim) ? claim : null, summ, flare: ev.some(x => x.k === 'flare'), tasks: tasks.map(x => x.card),
     extra, mid, sig, disc: sg.some(x => x.startsWith("discard:")) };
@@ -204,11 +206,11 @@ function bmPlanText(x, short) {
 let bmW = {};
 function bmFactors(f) {
   const W = Object.assign({ oTask: 1, oLeg: 1.6, oPend: 2.5, oFlare: .5, oKeep: .25, meS: .75, meFl: .3, hz: .44 }, bmW);
-  const oppTask = f.oppTasks.reduce((a, t) => Math.max(a, t.p * t.v), 0);
+  const al = f.al ? { t: .5, l: .4 } : { t: 1, l: 1 }, oppTask = al.t * f.oppTasks.reduce((a, t) => Math.max(a, t.p * t.v), 0);
   return [
     ['score', f.L, 'score after the turn'],
     ['oppTask', -W.oTask * oppTask, 'tasks the opponent could claim next turn'],
-    ['oppLeg', -W.oLeg * f.pLeg - (f.oppPend ? W.oPend * f.oppPend.p : 0), "the opponent's chances to summon a legend (or their pending being)"],
+    ['oppLeg', -al.l * (W.oLeg * f.pLeg + (f.oppPend ? W.oPend * f.oppPend.p : 0)), "the opponent's chances to summon a legend (or their pending being)"],
     ['flare', -(W.oFlare * (f.fpow ?? f.pf) + (W.oKeep || 0) * (f.fkeep || 0)), "the opponent's flare: what its usable halves are worth, more if they stay usable after your next turn"],
     ['setup', f.Rm === 0 ? 0 : f.meNext - W.meFl * (f.myFlP ?? f.myFl), 'your set-up for next turn (beings ready, tasks within reach)'],
     ['plans', !f.h ? 0 : (f.Rm >= 2 ? f.h.m * bmPersist(f.Rm, W.hz ?? .44) : 0) - (f.Ro >= 2 ? f.h.o * bmPersist(f.Ro, W.hz ?? .44) : 0), 'set-ups two turns ahead (tasks and legends each side is building toward)'],
@@ -283,6 +285,7 @@ function bmResultHTML(r, info, actual) {
     f.Rm === 0 ? '<li><b>Your next turn:</b> none: the game ends after the opponent\'s last turn.</li>' : `<li><b>Your next turn:</b> ${f.mine.filter(m => m.p >= .05).slice(0, 3).map(m => m.gap ? `${bmCard(m.n)} (${gapTxt(m.gap)})` : `${bmCard(m.n)}${m.src === 'draw' ? ' (if drawn)' : m.src === 'pending' ? ' (pending)' : ''} ${away(m.cost)}`).join(', ') || 'no being close to its pattern'}${f.myTasks.filter(t => t.p >= .15).length ? `; tasks within reach: ${f.myTasks.filter(t => t.p >= .15).map(t => bmCard(t.t)).join(', ')}` : ''}${f.myFl ? '; your flare should be usable' : ''}.${bmPvMine(f.pv)}</li>`,
     ...(f.pv ? [bmPvOpp(f.pv)] : []),
     ...(f.thr ? [bmThreat(f)] : []),
+    ...(f.al ? [`<li><b>${bmCard('Everfrost Sentinel')}:</b> downgraded this turn, so the opponent has 1 less action on their next turn (in real games their next turn then scored about half as many task points and summoned a legend a quarter as often).</li>`] : []),
     ...(f.spMn != null ? [`<li><b>Summon spots:</b> your cards in hand could be summoned from ${f.spMn} place${f.spMn === 1 ? '' : 's'} right now; the cards the opponent might hold, from about ${Math.round(f.spOn * 10) / 10} (weighted by the chance they hold each). More places = more ways to use them next turn.</li>`] : []),
   ];
   const alts = r.alts.slice(0, 4);

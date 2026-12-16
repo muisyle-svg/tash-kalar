@@ -155,6 +155,9 @@ function buildReplay(g, raw, log) {
           break;
         case 'flareDiscarded': desc.push([p, `discarded ${lastFlare || 'a flare'} without using it`, via()]); break;
         case 'actionGained': desc.push([p, 'gained an action', via()]); break;
+        // BGA logs actionLost on the mover's turn both for Demon of Sloth (the mover spends an action; BGA's own log line says so) and
+        // for a downgraded Everfrost Sentinel (the OTHER player has 1 less action on their next turn).
+        case 'actionLost': if (ctx && /^Everfrost Sentinel/.test(ctx.label || '')) desc.push([p, `took an action from ${people.find(q => q !== p) || 'the opponent'}: 1 less action on their next turn`, via()]); break;
         case 'effectSkipped': if (ctx) desc.push([p, ctx.used ? `skipped the rest of ${ctx.label}` : `skipped ${ctx.label} (or couldn't use it)`, '']); break;
         case 'gatewayChanged': gateway = at; break;
         case 'retrieveCards': { // cards drawn (private to the drawer, so BGA's own log never names them)

@@ -339,6 +339,12 @@ function ckCleanAt(steps, j) {
 }
 // What the player to move has already done this turn up to step `at`: actions used/gained, the discard action, enemy pieces destroyed
 // (by rank; converting counts, Titan's don't) and beings summoned (for the destroy / summoning tasks).
+// Actions the opponent took away from this turn (Everfrost Sentinel: "1 less action on their next turn"), counted over the
+// opponent's steps since p's previous turn. Before 2026-12-16 loaded turns always had 2 actions (Alex, game 112 turn 22).
+function ckLostActions(steps, i, p, o) {
+  let n = 0; for (let k = i - 1; k >= 0 && steps[k].p !== p; k--) for (const d of steps[k].desc || []) if (d.p === o && /took an action from/.test(d.text || '')) n++;
+  return n;
+}
 function ckDoneSoFar(steps, i, at, p, o) {
   const d = { d: [0, 0, 0], sm: [0, 0, 0, 0, 0], du: 0 }, R = new Set(RP_RED), G = new Set(RP_GREEN), RK = ['common', 'heroic', 'legendary'];
   let used = 0;
@@ -351,6 +357,7 @@ function ckDoneSoFar(steps, i, at, p, o) {
       else if (h === '' && / summoned /.test(tx)) used++;
       if (/gained an action/.test(tx)) used--;
       if (/\blos[te]s? an action/.test(tx)) used++;
+      if (/took an action from/.test(tx)) d.al = (d.al || 0) + 1;
       if (!/^Titan/.test(h)) for (const m of tx.matchAll(re)) d.d[RK.indexOf(m[1] || m[2])]++;
     }
     for (const m of steps[k].marks || []) if (m[0] === 'summon' && steps[k].p === p) {
@@ -379,7 +386,7 @@ async function ckLoadGame(n, t, at = null) {
   const trigStep = steps.slice(0, i).find(x => x.desc.some(d => /end of the game has been triggered/i.test(d.text || ''))), trigBy = trigStep ? (/(\w+) will play the last turn/.exec(trigStep.desc.map(d => d.text).join(' ')) || [])[1] || trigStep.p : null;
   Object.assign(CK, { board, school, hand: ckIdx(beings, 3).map(k => beings[k] || ''), legends: ckIdx(legs, 2).map(k => legs[k] || ''), flare: fl ? +fl.replace(/\D/g, '') - 1 : -1,
     pending: (st.pending && st.pending[p]) || '', frozen: ((st.frozen && st.frozen[p]) || [])[0] || '', discard: ckDiscOf(st, p, school), cap: ckCapOf(st, p), mot: st.stasis && st.stasis[p] && st.pending && st.pending[p] === 'Merchant of Time' ? (st.stasis[p].p === p ? 1 : -1) * (st.stasis[p].rank + 1) : 0, gateway: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === p ? st.gateway : null,
-    ...(() => { const base = firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2; if (!mid) return { actions: base, done: null, midStep: 0 }; const dn = ckDoneSoFar(steps, i, at, p, o); return { actions: Math.max(0, base - dn.used), done: { d: dn.d, sm: dn.sm, du: dn.du }, midStep: dn.n }; })(), first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), next: st.nextTask || '', myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), me: p, opp: o, endTrig: trig.length > 0,
+    ...(() => { const base = Math.max(0, (firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2) - ckLostActions(steps, i, p, o)); if (!mid) return { actions: base, done: null, midStep: 0 }; const dn = ckDoneSoFar(steps, i, at, p, o); return { actions: Math.max(0, base - dn.used), done: { d: dn.d, sm: dn.sm, du: dn.du, ...(dn.al ? { al: dn.al } : {}) }, midStep: dn.n }; })(), first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), next: st.nextTask || '', myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), me: p, opp: o, endTrig: trig.length > 0,
     endTrigTurn: trigStep ? trigStep.turn : null, endTrigBy: trigBy, deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', killLeg: false, from: `game ${n}, turn ${t}${mid ? ' (mid-turn)' : ''} (${p} to play)`,
     mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '' });
   CK.game = n; CK.turn = t; CK.at = mid ? at : null; if (!CK_EMBED) { store.set('tk-ck-game', n); store.set('tk-ck-turn', t); }

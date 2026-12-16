@@ -31,7 +31,7 @@ function position(g, steps, i) {
   const trig = steps.slice(0, i).flatMap(x => x.desc.map(d => d.text || '')).filter(d => /end of the game has been triggered/i.test(d));
   return { board, hand: [...hand.filter(c => deck.includes(c)), ...hand.filter(isLeg)], pending: (st.pending && st.pending[p]) || null, frozen: ((st.frozen && st.frozen[p]) || [])[0] || null,
     discard: [], flare: fl ? +fl.replace(/\D/g, '') - 1 : -1, gateway: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === p ? st.gateway : null,
-    actions: firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2, first: firstTurn, offer: (st.tasks || []).slice(), myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o),
+    actions: Math.max(0, (firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2) - (() => { let n = 0; for (let k = i - 1; k >= 0 && steps[k].p !== p; k--) for (const d of steps[k].desc || []) if (d.p === o && /took an action from/.test(d.text || '')) n++; return n; })()), // Everfrost Sentinel first: firstTurn, offer: (st.tasks || []).slice(), myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o),
     lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : null };
 }
 

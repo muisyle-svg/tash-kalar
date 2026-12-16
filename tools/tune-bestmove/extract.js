@@ -26,6 +26,8 @@ const out=await pg.evaluate(async()=>{
       const pos={board,gateway:st.gateway&&st.board.get(st.gateway)&&st.board.get(st.gateway).p===A?st.gateway:null,hand:hand.filter(c=>deck.includes(c)||isLeg(c)),
         pending:school==='Etherweave'?(st.pending&&st.pending[A])||null:null,frozen:school==='Everfrost'?((st.frozen&&st.frozen[A])||[])[0]||null:null,discard:ckDiscOf(st,A,school),flare:fl?+fl.replace(/\D/g,'')-1:-1,actions:0,first:false,
         offer:(st.tasks||[]).filter(x=>S.cards.tasks.some(k=>k.name===x)),myPoints:taskPts(A),oppPoints:taskPts(B),oppPending:pend(B),lastTurn:false,deck:st.deckLeft&&st.deckLeft[A]!=null?st.deckLeft[A]:null};
+      // Everfrost Sentinel downgraded on A's turn: B has 1 less action next turn (solver s.al).
+      {let al=0;for(let k=starts[n-1];k<j;k++)for(const d of steps[k].desc||[])if(d.p===A&&/took an action from/.test(d.text||''))al++;if(al)pos.al=al;}
       // info as A knew it: fake a steps view where step j is A's
       const fake=steps.slice(0,j+1); fake.school=steps.school; fake[j]={...steps[j],p:A};
       const info=bmInfo(g,fake,j,false); info.endTrig=endTrig; info.oppDeck=st.deckLeft&&st.deckLeft[B]!=null?st.deckLeft[B]:null;
