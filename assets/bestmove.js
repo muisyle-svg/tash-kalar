@@ -207,6 +207,19 @@ function bmWhy(best, alt) {
   return lines;
 }
 
+// Summon previews (solver preview()): what the cards could do next turn from the board this move leaves.
+const bmKillTxt = k => `pieces worth ${k} (common 1, heroic 2, legendary 3)`;
+function bmPvMine(pv) {
+  if (!pv) return ''; const m = pv.me, a = [];
+  if (m.task) a.push(`${bmCard(m.taskBy)} could meet a ${m.task}-point task on offer`);
+  if (m.kill) a.push(`${m.killBy === m.taskBy && m.task ? 'it' : bmCard(m.killBy)} could destroy ${bmKillTxt(m.kill)}`);
+  return a.length ? ` From this board (if it stays as it is): ${a.join('; ')}.` : ' From this board, none of your cards could meet a task or destroy enemy pieces with one summon.';
+}
+function bmPvOpp(pv) {
+  const o = pv.op;
+  return `<li><b>Opponent's summons from this board:</b> ${o.pT >= .01 ? `about a ${bmPct(o.pT)} chance they hold a card that could meet a task on offer${o.taskBy ? ` (e.g. ${bmCard(o.taskBy)}, ${o.taskV} points)` : ''}` : 'no card they might hold could meet a task on offer with one summon'}${o.killMax ? `; their strongest kill: ${bmCard(o.killBy)}, ${bmKillTxt(o.killMax)}` : ''}.</li>`;
+}
+
 function bmResultHTML(r, info, actual) {
   bmW = r.W || {};
   const b = r.best, f = b.f, me = CK.me || 'You', op = CK.opp || 'the opponent';
@@ -227,7 +240,8 @@ function bmResultHTML(r, info, actual) {
     `<li><b>Opponent's legends:</b> ${f.pLeg < .02 ? 'nothing looks close.' : `about a ${bmPct(f.pLeg)} chance they summon one next turn${f.oppLegs.filter(l => l.p >= .01).length ? `; closest: ${f.oppLegs.filter(l => l.p >= .01).slice(0, 3).map(legTxt).join(', ')}` : ''}.`}${f.teO && f.pTEo >= .01 && !f.oppLegs.slice(0, 3).some(l => l.n === 'Time Elemental' && l.p >= .01) ? ` ${bmCard('Time Elemental')} (if they hold it: ${bmPct(f.teO.ph)}) is ${f.teO.gap ? gapTxt(f.teO.gap) : away(f.teO.cost)}: about ${bmPct(f.pTEo)} next turn.` : ''}${f.oppPend ? ` Their pending being ${bmCard(f.oppPend.n)} is ${f.oppPend.cost <= 0 ? 'ready to summon' : away(f.oppPend.cost)}.` : ''}</li>`,
     `<li><b>Opponent's flare:</b> ${f.pf ? `${bmPct(f.pf)} of the flares they might hold would be usable (after this move you have ${f.counts.mn - f.counts.on >= 0 ? `${f.counts.mn - f.counts.on} more` : `${f.counts.on - f.counts.mn} fewer`} pieces and ${f.counts.mu - f.counts.ou >= 0 ? `${f.counts.mu - f.counts.ou} more` : `${f.counts.ou - f.counts.mu} fewer`} upgraded pieces than them).` : 'no flare usable: you are not far enough ahead in pieces or upgraded pieces.'}</li>`,
     ...(f.h && f.Ro >= 2 ? [bmPlansLine(f)] : []),
-    f.Rm === 0 ? '<li><b>Your next turn:</b> none: the game ends after the opponent\'s last turn.</li>' : `<li><b>Your next turn:</b> ${f.mine.filter(m => m.p >= .05).slice(0, 3).map(m => m.gap ? `${bmCard(m.n)} (${gapTxt(m.gap)})` : `${bmCard(m.n)}${m.src === 'draw' ? ' (if drawn)' : m.src === 'pending' ? ' (pending)' : ''} ${away(m.cost)}`).join(', ') || 'no being close to its pattern'}${f.myTasks.filter(t => t.p >= .15).length ? `; tasks within reach: ${f.myTasks.filter(t => t.p >= .15).map(t => bmCard(t.t)).join(', ')}` : ''}${f.myFl ? '; your flare should be usable' : ''}.</li>`,
+    f.Rm === 0 ? '<li><b>Your next turn:</b> none: the game ends after the opponent\'s last turn.</li>' : `<li><b>Your next turn:</b> ${f.mine.filter(m => m.p >= .05).slice(0, 3).map(m => m.gap ? `${bmCard(m.n)} (${gapTxt(m.gap)})` : `${bmCard(m.n)}${m.src === 'draw' ? ' (if drawn)' : m.src === 'pending' ? ' (pending)' : ''} ${away(m.cost)}`).join(', ') || 'no being close to its pattern'}${f.myTasks.filter(t => t.p >= .15).length ? `; tasks within reach: ${f.myTasks.filter(t => t.p >= .15).map(t => bmCard(t.t)).join(', ')}` : ''}${f.myFl ? '; your flare should be usable' : ''}.${bmPvMine(f.pv)}</li>`,
+    ...(f.pv ? [bmPvOpp(f.pv)] : []),
   ];
   const alts = r.alts.slice(0, 4);
   const altHTML = alts.map(a => `<li><div><b>${bmPct(a.P)}</b> · ${esc(bmPlanText(a, false))}</div><ul class="small">${bmWhy(b, a).map(l => `<li>${esc(l.charAt(0).toUpperCase() + l.slice(1))}</li>`).join('') || '<li>Nearly the same: the difference is small.</li>'}</ul>
@@ -245,7 +259,7 @@ function bmResultHTML(r, info, actual) {
   if (f.flareKept && CK.flare >= 0) cav.push('Your flare is kept for later.');
   if (r.sameVariants > 1) cav.push(`${r.sameVariants} versions of this plan (different squares) rate almost the same; the one shown is the highest.`);
   if (!r.complete) cav.push(`Not every way to play this turn was looked at: the search went through ${Math.round(r.nodes / 1e3).toLocaleString()}k positions before it ${r.nodes >= r.limit ? `reached its limit of ${r.limit / 1e6}M` : 'ran out of time'} (the total number of ways to play the turn isn't known, only that it is larger). A bigger search setting looks at more.`);
-  cav.push('It looks two turns ahead only through set-ups (how often similar ones turned into points in real games), not by playing out the next turns. It does not look at what the opponent will actually play, at card effects beyond the patterns they need, or at threats to your own legends. Time Elemental\'s extra turn is searched when you can summon it this turn.');
+  cav.push('It looks two turns ahead only through set-ups (how often similar ones turned into points in real games), not by playing out the next turns. For the best positions it previews one summon of each card (yours, and those the opponent might hold) on the board the move leaves, with at most one placement first, as if that board stayed unchanged; it does not play out the opponent\'s turn in between. Time Elemental\'s extra turn is searched when you can summon it this turn.');
   return `<div class="bm">
     ${info.doneSoFar ? `<div class="bmmid small"><b>Started mid-turn.</b> ${esc(me)} had already played this turn (these are not part of the suggestion):<ol>${info.doneSoFar.map(l => `<li>${esc(l.charAt(0).toUpperCase() + l.slice(1))}</li>`).join('')}</ol>The suggestion below is only for the rest of the turn: ${CK.actions} action${CK.actions === 1 ? '' : 's'} left${CK.done && CK.done.du ? ', discard action already used' : ''}. The score after the turn counts the whole turn.</div>` : ''}
     <div class="bmhead"><div><div class="small muted">${info.doneSoFar ? 'Suggested rest of the turn' : 'Suggested move'}</div><b>${esc(bmPlanText(b, false))}</b></div>

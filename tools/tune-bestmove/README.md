@@ -34,3 +34,4 @@ such squares (the opponent's hand by the chance they hold each card). Before, al
 really happened 0.419 → 0.486 (opponent), 0.264 → 0.310 (you). Outcome CV log loss 0.5866 → 0.5890 with the current
 weights (0.5887 refit; noise level, weights kept). Agreement on 40 sampled turns: claim 36 → 36, plan 20 → 18, top 3 29 → 31.
 2026-12-15: legend chances from what each legend's pattern lacks on the board (`calibrate4.js` → `LG0`/`LGF`/`LG2O`/`LG2M`; replaced a short-lived first-three-turns rule). `CAL.leg` refit from `f.raw.pLegRaw` vs `nextB.leg`; `H2BAR.lo/lm` = mean `l2o`/`l2m`. Outcome fit unchanged (CV 0.5896 default weights; noise); weights kept.
+2026-12-16: summon previews (solver `preview`): `rate.js` then `fitpv.js` prints `PV` (next-turn task points from the old estimate + preview features). Re-rating all turns with previews takes ~15 min.
