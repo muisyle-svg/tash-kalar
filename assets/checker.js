@@ -22,7 +22,7 @@ function ckDiscOf(st, p, school) {
   const deck = ckCards(school), pile = (st.discPile && st.discPile[p]) || [];
   return [...new Set(pile.filter(n => deck.includes(n) && (() => { const k = allCards().find(x => x.name === n); return k && (/🌀|❄/.test(k.effect || '') || /Shadow Twin/.test(n)); })()))];
 }
-function ckDefault() { return { oppDeck: '', me: '', opp: '', endTrig: false, game: null, turn: null, loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], mot: 0, done: null, midStep: 0, flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', killLeg: false, legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], next: '', myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
+function ckDefault() { return { oppDeck: '', me: '', opp: '', endTrig: false, game: null, turn: null, loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], mot: 0, cap: null, done: null, midStep: 0, flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', killLeg: false, legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], next: '', myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
 let CK = null, ckWorker = null;
 // When set (the combined game analysis page), ckRender draws only the turn checks and the best move into this element.
 let CK_EMBED = null; // a function on the combined game analysis page: it gets the panels' HTML and places them
@@ -55,9 +55,20 @@ function ckTurnLineHTML() {
 const ckIdx = (a, n) => [...Array(Math.max(n, (a || []).length)).keys()];
 function ckCards(school) { const d = S.cards.decks.find(x => x.name === school); return d ? d.cards.map(c => c.name) : []; }
 function ckCounts() { let mn = 0, mu = 0, on = 0, ou = 0; for (const v of Object.values(CK.board)) { if (v > 0) { mn++; if (v > 1) mu++; } else if (v < 0) { on++; if (v < -1) ou++; } } return { mn, mu, on, ou }; }
+// How many pieces each side can have on the board or in its supply ({me, opp}: [common/heroic, legendary]): 17 and 3, minus
+// pieces removed from the game for good and pieces held in stasis on a Merchant of Time (step = a replay step).
+function ckCapOf(st, p) {
+  const f = q => { const r = (st.removed && st.removed[q]) || [0, 0], s = [0, 0]; for (const x of Object.values(st.stasis || {})) if (x && x.p === q) s[x.rank === 2 ? 1 : 0]++; return [17 - r[0] - s[0], 3 - r[1] - s[1]]; };
+  return { me: f(p), opp: f(PEOPLE.find(q => q !== p)) };
+}
+// The supply the solver starts from: those limits minus the pieces on the board (board values ±1..3, + = the player to move).
+function ckSupplyFrom(board, cap) {
+  const c = [0, 0, 0, 0]; for (const v of Object.values(board)) if (v) c[(v > 0 ? 0 : 2) + (Math.abs(v) === 3 ? 1 : 0)]++;
+  return { myNL: Math.max(0, cap.me[0] - c[0]), myL: Math.max(0, cap.me[1] - c[1]), opNL: Math.max(0, cap.opp[0] - c[2]), opL: Math.max(0, cap.opp[1] - c[3]) };
+}
 function ckPos() {
   const hand = [...CK.hand, ...CK.legends].filter(Boolean);
-  return { board: CK.board, gateway: CK.gateway, hand, ...(CK.mot ? { mot: CK.mot } : {}), pending: CK.school === 'Etherweave' ? CK.pending || null : null, frozen: CK.school === 'Everfrost' ? CK.frozen || null : null,
+  return { board: CK.board, gateway: CK.gateway, hand, ...(CK.mot ? { mot: CK.mot } : {}), ...(CK.cap ? { supply: ckSupplyFrom(CK.board, CK.cap) } : {}), pending: CK.school === 'Etherweave' ? CK.pending || null : null, frozen: CK.school === 'Everfrost' ? CK.frozen || null : null,
     discard: CK.discard, flare: CK.flare, actions: CK.actions, first: CK.first, ...(CK.done ? { done: CK.done } : {}),
     offer: CK.offer.filter(Boolean), myPoints: +CK.myPoints || 0, oppPoints: +CK.oppPoints || 0, oppPending: !!CK.oppPending, lastTurn: !!CK.lastTurn, deck: CK.deck === '' || CK.deck == null ? null : +CK.deck };
 }
@@ -242,7 +253,7 @@ function ckRender() {
           <li>Only this turn counts: Time Elemental's extra turn and cards drawn at the end of the turn are not used.</li>
           <li>Only one task can be claimed per turn. With "All in the same turn", each ticked task is checked on its own together with every other goal ticked.</li>
           <li>Tasks are checked at the end of the turn; destroyed pieces count when they are the opponent's (converting counts, Titan's do not; Gate of Oblivion and Deathbringer count extra).</li>
-          <li>Piece supply: 17 common/heroic and 3 legendary pieces each, minus those on the board. Effects that need a piece fail when none is left.</li>
+          <li>Piece supply: 17 common/heroic and 3 legendary pieces each, minus those on the board, those removed from the game and those held in stasis. Effects that need a piece fail when none is left; a summon then picks up one of your own pieces of that type that isn't part of its pattern.</li>
           <li>The Bomb explodes when you take your next action. Distance counts diagonal steps as 1. Centaur Spearman hits the first piece beyond him in his direction.</li>
           <li>The game ends when either player has 9 or more points at the end of your turn (the task you claim this turn counts), or when you draw the last card of your deck.</li>
           <li>Scores (end of game, take the lead, reach X points) are worked out at the end of the turn: task points + 1 per legendary piece on the board − 2 for a pending Etherweave being. The best task you could claim (from the tasks on offer, or the task goal ticked) is counted. Taking the lead means strictly ahead, except on the last turn of the game, where it means winning the game: a tie in points goes to the player with more upgraded pieces (heroic or legendary) on the board, and if that is tied too, to the player with more pieces on the board. Every tied game in the site's data ended this way. A tie on all three does not count as a win.</li>
@@ -367,7 +378,7 @@ async function ckLoadGame(n, t, at = null) {
   const trig = steps.slice(0, i).flatMap(x => x.desc.map(d => d.text || '')).filter(d => /end of the game has been triggered/i.test(d));
   const trigStep = steps.slice(0, i).find(x => x.desc.some(d => /end of the game has been triggered/i.test(d.text || ''))), trigBy = trigStep ? (/(\w+) will play the last turn/.exec(trigStep.desc.map(d => d.text).join(' ')) || [])[1] || trigStep.p : null;
   Object.assign(CK, { board, school, hand: ckIdx(beings, 3).map(k => beings[k] || ''), legends: ckIdx(legs, 2).map(k => legs[k] || ''), flare: fl ? +fl.replace(/\D/g, '') - 1 : -1,
-    pending: (st.pending && st.pending[p]) || '', frozen: ((st.frozen && st.frozen[p]) || [])[0] || '', discard: ckDiscOf(st, p, school), mot: st.stasis && st.stasis[p] && st.pending && st.pending[p] === 'Merchant of Time' ? (st.stasis[p].p === p ? 1 : -1) * (st.stasis[p].rank + 1) : 0, gateway: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === p ? st.gateway : null,
+    pending: (st.pending && st.pending[p]) || '', frozen: ((st.frozen && st.frozen[p]) || [])[0] || '', discard: ckDiscOf(st, p, school), cap: ckCapOf(st, p), mot: st.stasis && st.stasis[p] && st.pending && st.pending[p] === 'Merchant of Time' ? (st.stasis[p].p === p ? 1 : -1) * (st.stasis[p].rank + 1) : 0, gateway: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === p ? st.gateway : null,
     ...(() => { const base = firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2; if (!mid) return { actions: base, done: null, midStep: 0 }; const dn = ckDoneSoFar(steps, i, at, p, o); return { actions: Math.max(0, base - dn.used), done: { d: dn.d, sm: dn.sm, du: dn.du }, midStep: dn.n }; })(), first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), next: st.nextTask || '', myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), me: p, opp: o, endTrig: trig.length > 0,
     endTrigTurn: trigStep ? trigStep.turn : null, endTrigBy: trigBy, deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', killLeg: false, from: `game ${n}, turn ${t}${mid ? ' (mid-turn)' : ''} (${p} to play)`,
     mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '' });
@@ -388,7 +399,7 @@ const ckPc = v => `${ckWho(v)} ${CK_RANK[Math.abs(v)]} piece`;
 function ckDiff(a, b, sumSq, mv, pick) {
   const out = [], mk = {}, gone = [], added = [], used = new Set();
   // Piece shortage: the summon used one of your pieces from the board (none of that type left in the supply).
-  if (pick != null && a[pick] && !b[pick]) { out.push(`pick up ${ckPc(a[pick])} on ${ckName(ckSqOf(pick))} and use it for the summon (all your ${Math.abs(a[pick]) === 3 ? 'legendary pieces are' : 'common/heroic pieces are'} on the board)`); mk[ckSqOf(pick)] = 'move'; used.add(pick); }
+  if (pick != null && a[pick] && !b[pick]) { out.push(`pick up ${ckPc(a[pick])} on ${ckName(ckSqOf(pick))} and use it for the summon (no ${Math.abs(a[pick]) === 3 ? 'legendary' : 'common/heroic'} piece left in your supply)`); mk[ckSqOf(pick)] = 'move'; used.add(pick); }
   // A recorded move (one move per step) is named directly: the board alone can't show a piece moving onto one of the same side.
   if (mv && a[mv[0]] && b[mv[1]] === a[mv[0]] && !b[mv[0]]) { const [i, j, d] = mv, nm = i => ckName(ckSqOf(i));
     if (d && a[j] && Math.abs(d) > Math.abs(a[j])) out.push(`upgrade ${ckPc(a[j])} on ${nm(j)} to ${CK_RANK[Math.abs(d)]}`);

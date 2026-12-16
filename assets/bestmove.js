@@ -86,7 +86,7 @@ function bmActual(g, steps, i, pos, at = null) {
   const end = { ...pos, board, hand: kept, pending: school === 'Etherweave' ? (st.pending && st.pending[p]) || null : null,
     frozen: school === 'Everfrost' ? ((st.frozen && st.frozen[p]) || [])[0] || null : null, discard: ckDiscOf(st, p, school), flare: fl, actions: 0,
     myPoints: (pos.myPoints || 0) + tasks.slice(0, -1).reduce((a, x) => a + pts(x), 0) };
-  delete end.mot;
+  delete end.mot; end.supply = ckSupplyFrom(board, ckCapOf(st, p));
   const summ = ev.filter(x => x.k === 'summon' || x.k === 'legend').map(x => x.card || x.name);
   // The turn as it was played, one group per BGA move: what the player did (from the replay's plain-English log) and the board after.
   const groups = [];

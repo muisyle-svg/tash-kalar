@@ -828,8 +828,10 @@ const SV = (() => {
      one placement action first, every choice inside its effect included. Returns the best task value it would meet on `offer`,
      the best weighted kill (common 1, heroic 2, legendary 3), whether it is a legend, and how many ends were found. The board
      between now and then is taken as unchanged. */
-  function preview(b, sg, name, offer, cap = 12000) {
+  function preview(b, sg, name, offer, cap = 12000, sup = null) {
     const s0 = initState({ hand: [name], actions: 2 }); s0.b = sg > 0 ? Int8Array.from(b) : Int8Array.from(b, v => -v);
+    // Supply as the side to move sees it ([mine NL, mine L, theirs NL, theirs L]); without one, everything not on the board.
+    if (sup) s0.sup = sup.slice(); else { const c = [0, 0, 0, 0]; for (const i of SQS) { const v = s0.b[i]; if (v) c[(v > 0 ? 0 : 2) + (R(v) === 3 ? 1 : 0)]++; } s0.sup = [17 - c[0], 3 - c[1], 17 - c[2], 3 - c[3]].map(x => Math.max(0, x)); }
     const VALS = {}; for (const t of TASK_LIST) VALS[t.name] = t.value;
     const r = { task: 0, kill: 0, leg: CARD[name] && CARD[name].legend ? 1 : 0, n: 0 }, seen = new Set(), G = {}; let nodes = 0;
     const end = t => { r.n++; const k = t.d[0] + 2 * t.d[1] + 3 * t.d[2]; if (k > r.kill) r.kill = k; for (const x of offer) if (TASKS[x] && (VALS[x] || 0) > r.task && TASKS[x](t)) r.task = VALS[x] || 0; };
@@ -1123,9 +1125,11 @@ const SV = (() => {
     // Previews of what each side's cards could do next turn from an end position (see preview()): your kept cards; the
     // opponent's possible cards weighted by the chance they hold each. Only cards within 1.5 actions of their pattern.
     const pvCache = new Map();
-    const pvOf = (b, sg, n, offerAfter) => { const k = sg + n + b.join('') + offerAfter.join(); let r = pvCache.get(k); if (!r) { r = preview(b, sg, n, offerAfter); pvCache.set(k, r); } return r; };
+    let pvSup = null; // the end position's supply, seen from the side previewed
+    const pvOf = (b, sg, n, offerAfter) => { const sp = sg > 0 ? pvSup : [pvSup[2], pvSup[3], pvSup[0], pvSup[1]], k = sg + n + b.join('') + offerAfter.join() + sp.join();
+      let r = pvCache.get(k); if (!r) { r = preview(b, sg, n, offerAfter, 12000, sp); pvCache.set(k, r); } return r; };
     const previewSides = (s, offerAfter) => {
-      const b = s.b, me = { task: 0, kill: 0, leg: 0 }, op = { pT: 0, eT: 0, pK: 0 }; let qT = 1;
+      const b = s.b, me = { task: 0, kill: 0, leg: 0 }, op = { pT: 0, eT: 0, pK: 0 }; let qT = 1; pvSup = s.sup;
       for (const n of new Set([...s.hand, ...(s.pend ? [s.pend] : [])])) { if (!CARD[n] || readyCost(b, 1, n) > 1.5) continue; const r = pvOf(b, 1, n, offerAfter); if (!r.n) continue;
         if (r.task > me.task) { me.task = r.task; me.taskBy = n; } if (r.kill > me.kill) { me.kill = r.kill; me.killBy = n; } me.leg = Math.max(me.leg, r.leg); }
       for (const [n, ph] of [...oppB, ...oppL, ...(info.oppPend ? [[info.oppPend, 1]] : [])]) { if (!CARD[n] || readyCost(b, -1, n) > 1.5) continue; const r = pvOf(b, -1, n, offerAfter); if (!r.n) continue;

@@ -50,9 +50,12 @@ function buildReplay(g, raw, log) {
   /* What the actions in this turn belong to: null = the player's own actions (placement), or the summon / flare / warp / frozen effect being resolved.
      ctx.place says whether that effect can place pieces; ctx.done is set when its card is discarded (BGA discards it as the effect finishes). */
   let ctx = null, ctxPlayer = null, possessed = null; const pending = {}, frozen = { Alex: [], Furf: [] }, discPile = { Alex: [], Furf: [] }, stasisP = {}; let lastSummon = null;
+  // Pieces left in each player's supply ([common/heroic, legendary], BGA's piecesDiff) and pieces removed from the game for good
+  // (pieceRemoved {} right after the destroy it belongs to): pieces in stasis or removed are neither on the board nor in the supply.
+  const supply = { Alex: null, Furf: null }, removed = { Alex: [0, 0], Furf: [0, 0] }; let lastGone = null;
   const whose = (owner, actor, own = 'their') => !owner ? 'a' : owner === actor ? own : `${owner}'s`;
   const via = () => { if (!ctx) return ''; ctx.used = true; return ctx.label; };
-  const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: rpScore(score, board, pending), pending: { ...pending }, frozen: { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }, discPile: { Alex: [...discPile.Alex], Furf: [...discPile.Furf] }, stasis: { ...stasisP }, tasks: [...tasks], nextTask, gateway });
+  const snap = (move, lines, marks, desc) => steps.push({ move, turn, p: cur, own: cur ? turnOf[cur] : 0, lines, marks, desc, board: new Map([...board].map(([k, v]) => [k, { ...v }])), hand: { Alex: [...hand.Alex], Furf: [...hand.Furf] }, deckLeft: { ...deckLeft }, score: rpScore(score, board, pending), pending: { ...pending }, frozen: { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }, discPile: { Alex: [...discPile.Alex], Furf: [...discPile.Furf] }, stasis: { ...stasisP }, supply: { Alex: supply.Alex && [...supply.Alex], Furf: supply.Furf && [...supply.Furf] }, removed: { Alex: [...removed.Alex], Furf: [...removed.Furf] }, tasks: [...tasks], nextTask, gateway });
   const moves = raw.moves.filter(m => !m[2]).sort((a, b) => a[0] - b[0]);
   for (const [mid, time, , ns] of moves) {
     const marks = [], desc = [], seen = {}, ev = []; let endCtx = false, lastFlare = null; const exDisc = [], exRet = []; let exP = null;
@@ -103,8 +106,9 @@ function buildReplay(g, raw, log) {
         case 'pieceDestroyed': if (at) {
           const pc = board.get(at), owner = pidOf(a.color_destroyed) || (pc && pc.p), rank = pc ? pc.rank : +a.rank_destroyed || 0;
           desc.push([p, `destroyed ${whose(owner, p, 'their own')} ${pc ? rpPiece(pc) : RP_RANK[rank] + ' piece'} on ${rpSq(at)}`, via()]);
-          board.delete(at); marks.push(['kill', at]);
+          board.delete(at); marks.push(['kill', at]); lastGone = owner ? { p: owner, rank } : null;
         } break;
+        case 'pieceRemoved': if (!a.n && lastGone && removed[lastGone.p]) { removed[lastGone.p][lastGone.rank === 2 ? 1 : 0]++; lastGone = null; } break;
         case 'pieceUpgraded': case 'pieceDowngraded': if (at) {
           const pc = board.get(at), up = type === 'pieceUpgraded';
           desc.push([p, `${up ? 'upgraded' : 'downgraded'} ${whose(pc ? pc.p : pidOf(a.id), p)} ${rpPiece(pc)} on ${rpSq(at)} to ${RP_RANK[+a.rank]}`, via()]);
@@ -185,7 +189,7 @@ function buildReplay(g, raw, log) {
         }
         case 'putTopCardOnTop': { const q = pidOf(a.player_id); if (q && discPile[q]) discPile[q].pop(); break; } // top card of the discard pile back on top of the deck
         case 'chooseDeck': if (a.color) colorP[a.color] = pidOf(a.player_id); if (a.school && pidOf(a.player_id)) school[pidOf(a.player_id)] = a.school; break;
-        case 'piecesDiff': for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) deckLeft[pidOf(m[1])] = +v; const o = k.match(/^piecesdiff_vs_(\w+)$/); if (o && colorP[o[1]]) seen[colorP[o[1]]] = [+v, +a['upgradeddiff_vs_' + o[1]]]; } break;
+        case 'piecesDiff': for (const [k, v] of Object.entries(a)) { const m = k.match(/^cards_(\d+)$/); if (m && pidOf(m[1])) deckLeft[pidOf(m[1])] = +v; const sp = k.match(/^(non)?legendary_(\d+)$/); if (sp && pidOf(sp[2])) { const q = pidOf(sp[2]); supply[q] = supply[q] || [0, 0]; supply[q][sp[1] ? 0 : 1] = +v; } const o = k.match(/^piecesdiff_vs_(\w+)$/); if (o && colorP[o[1]]) seen[colorP[o[1]]] = [+v, +a['upgradeddiff_vs_' + o[1]]]; } break;
         case 'retrieveTasks': if (a.current) tasks = Object.values(a.current).map(t => t.name).filter(Boolean); if (a.next && a.next.name) nextTask = a.next.name; break;
         case 'taskClaimed': ev.push({ k: 'task', p, card: a.task_name, name: `${a.task_name} (${a.points} pt${+a.points === 1 ? '' : 's'})` }); desc.push([p, `claimed the task ${a.task_name} (${a.points} point${+a.points === 1 ? '' : 's'})`, '']); tasks = tasks.filter(t => t !== a.task_name); if (nextTask) tasks.push(nextTask); nextTask = a.new_task && a.new_task.name || null; if (p) score[p] = (score[p] || 0) + (+a.points || 0); break;
       }
@@ -209,7 +213,7 @@ function buildReplay(g, raw, log) {
       for (const l of lines) { const pl = l[2]; if (people.includes(pl) && l[3] !== 'chose_deck' && (pl !== cur || (l[3] === 'takes' && /extra turn/.test(l[6])))) { cur = pl; turn++; turnOf[pl]++; } }
       snap(mid, lines, marks, items); steps[steps.length - 1].ev = ev;
     } else if (steps.length) { // a move with no log text (board changes, private draws and discards): fold it into the previous step
-      const s = steps[steps.length - 1]; s.hand = { Alex: [...hand.Alex], Furf: [...hand.Furf] }; s.deckLeft = { ...deckLeft }; s.tasks = [...tasks]; s.nextTask = nextTask; s.gateway = gateway; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board, pending); s.pending = { ...pending }; s.frozen = { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }; s.discPile = { Alex: [...discPile.Alex], Furf: [...discPile.Furf] }; s.stasis = { ...stasisP }; s.marks.push(...marks); s.desc = s.desc.concat(items); s.ev = (s.ev || []).concat(ev);
+      const s = steps[steps.length - 1]; s.hand = { Alex: [...hand.Alex], Furf: [...hand.Furf] }; s.deckLeft = { ...deckLeft }; s.tasks = [...tasks]; s.nextTask = nextTask; s.gateway = gateway; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board, pending); s.pending = { ...pending }; s.frozen = { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }; s.discPile = { Alex: [...discPile.Alex], Furf: [...discPile.Furf] }; s.stasis = { ...stasisP }; s.supply = { Alex: supply.Alex && [...supply.Alex], Furf: supply.Furf && [...supply.Furf] }; s.removed = { Alex: [...removed.Alex], Furf: [...removed.Furf] }; s.marks.push(...marks); s.desc = s.desc.concat(items); s.ev = (s.ev || []).concat(ev);
     }
   }
   steps.descByMove = descByMove; steps.school = school; steps.tally = tally;
