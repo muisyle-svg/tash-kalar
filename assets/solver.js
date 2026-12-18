@@ -1222,7 +1222,9 @@ const SV = (() => {
       // Long-term worth of a card kept (ltOf) and of a random replacement; a returned card may come back later (RET_BACK).
       const stg = ltStage(e.deckAfter), ltB = avg(pool0, n => ltOf(n, stg)), ltL = avg(legPool, n => ltOf(n, stg)), wLT = W.lt || 0;
       const ret = { b: [], l: [], f: false };
-      if (s.du && !opts.rate) {
+      // A rated move (the move actually played) brings its own returns, so it is scored exactly like the search's lines.
+      if (x.ret) { ret.b = x.ret.b.filter(n => s.hand.includes(n)); ret.l = x.ret.l.filter(n => s.hand.includes(n)); ret.f = !!x.ret.f && s.flare >= 0; }
+      else if (s.du && !opts.rate) {
         // Legends and the flare (2026-12-16, Alex: when discarding, players almost always send their legends back except
         // Time Elemental or one they are very close to, and their flare to dig for one with lower thresholds). Real discard
         // actions: 77% of legends returned (Time Elemental 2%; only commons missing from the pattern: 36–50%), 76% of flares
@@ -1304,7 +1306,7 @@ const SV = (() => {
         met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.filter(n => !(R0 && (R0.b.includes(n) || R0.l.includes(n)))), frozen: s.frozen, flare: R0 && R0.f != null ? -1 : s.flare, sup: s.sup.slice(), ret: R0 };
     };
     // Rate given end positions only (no search): used by tools/tune-bestmove.js.
-    if (opts.rate) return opts.rate.map(r => { const x = full({ s: r.s, claim: r.claim || null, ovr: r.ovr, disc: r.disc }, !opts.noPv); if (opts.endInfo) x.end = endInfo(x); return x; });
+    if (opts.rate) return opts.rate.map(r => { const x = full({ s: r.s, claim: r.claim || null, ovr: r.ovr, disc: r.disc, ret: r.ret }, !opts.noPv); if (opts.endInfo) x.end = endInfo(x); return x; });
     /* 1. Every end of turn: keep the best few of each plan (which cards, flare, claim, trigger). Each state points to the one
        before it (par), so the line that led to a position can be read back. */
     let seen = new Seen(opts.bits || (limit > 3e6 ? 24 : 22)), nodes = 0, ends = 0, complete = false, mode = 'all', beamW = 0, beamP = 0, seeds = 0, stopWhy = '', sawTE = false;
@@ -1513,7 +1515,7 @@ else if (typeof importScripts === 'function' && typeof document === 'undefined')
       SV.setCards(cards);
       if (best) { const r = SV.bestMove(pos, best, { limit, ms, progress: p => self.postMessage({ progress: p }) });
         // The move actually played (end of the turn rebuilt from the replay), rated the same way.
-        if (actual) try { const [a] = SV.bestMove({ ...pos, myPoints: actual.pos.myPoints }, best, { rate: [{ s: SV._.initState(actual.pos), claim: actual.claim, disc: actual.disc ? 1 : 0 }], endInfo: true }); r.actual = { P: a.P, m: a.m, f: a.f, end: a.end }; } catch (err) { r.actualError = String(err && err.message || err); }
+        if (actual) try { const [a] = SV.bestMove({ ...pos, myPoints: actual.pos.myPoints }, best, { rate: [{ s: SV._.initState(actual.pos), claim: actual.claim, disc: actual.disc ? 1 : 0, ret: actual.ret }], endInfo: true }); r.actual = { P: a.P, m: a.m, f: a.f, end: a.end }; } catch (err) { r.actualError = String(err && err.message || err); }
         self.postMessage({ best: r }); return; }
       goals.forEach((g, i) => { const r = SV.solve(pos, g, { limit, trace, progress: n => self.postMessage({ i, progress: n }) }); self.postMessage({ i, ...r }); });
       self.postMessage({ done: true });

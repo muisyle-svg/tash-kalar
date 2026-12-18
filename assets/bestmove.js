@@ -102,19 +102,25 @@ function bmActual(g, steps, i, pos, at = null) {
   // The played turn as a plan, in the search's terms (solver sigOf: summons, discard action, warps, thaws, flare, number of
   // placement actions, the claim), so "same plan" also tells a placement from a discard action. Only the turn itself, not a
   // Time Elemental extra turn (the search rates that one separately).
-  const sg = []; let nPl = 0, retB = 0;
+  const sg = [], rt = { b: [], l: [], f: false }; let nPl = 0, retB = 0;
   for (let j = from; j <= e; j++) { if (steps[j].turn !== t) break; for (const d of steps[j].desc || []) {
     if (d.p !== p || !d.text) continue; const tx = d.text.slice(p.length + 1), h = d.how || ''; let m;
     if (h === 'placement action' && /^placed /.test(tx)) nPl++;
     else if (h === 'discard action' && (m = /^discarded (.+?)(?: and put |$)/.exec(tx)) && m[1] !== 'a card') { sg.push('discard:' + m[1].split(/, | and /)[0]);
       // Beings put back at the bottom of the deck are drawn again from a deck that much bigger (for the deck running out).
-      const bk = /and put (.+) back at the bottom/.exec(tx); if (bk) retB += bk[1].split(/, | and /).filter(n => !/^Flare/.test(n) && !S.cards.legends.some(l => l.name === n)).length; }
+      const bk = /and put (.+) back at the bottom/.exec(tx); if (bk) for (const n of bk[1].split(/, | and /)) {
+        if (/^Flare/.test(n)) rt.f = true; else if (S.cards.legends.some(l => l.name === n)) rt.l.push(n); else { rt.b.push(n); retB++; } } }
     else if ((m = /^played (.+)'s warp effect/.exec(tx))) sg.push('warp:' + m[1]);
     else if ((m = /^thawed (.+)'s frozen effect/.exec(tx))) sg.push('thaw:' + m[1]);
     else if (/^played Flare #/.test(tx)) sg.push('flare');
   } }
   for (const x of ev) if ((x.k === 'summon' || x.k === 'legend') && (!extra || steps.slice(from, e + 1).some(y => y.turn === t && (y.ev || []).includes(x)))) sg.push('summon:' + (x.card || x.name));
   const firstClaim = steps.slice(from, e + 1).filter(y => y.turn === t).flatMap(y => y.ev || []).filter(x => x.k === 'task' && x.p === p).map(x => x.card).pop() || null;
+  // The cards sent back go into the rating as part of the hand plus a return list, so the move played gets the same accounting
+  // as the search's own discard lines (before 2026-12-18 they were simply missing from the hand, which counted the cards drawn
+  // for them as fresh draws after a summon: game 227 turn 10 rated Furf's discard + returns 0.6 pt too high on card flow).
+  const back = { b: rt.b.filter(n => pos.hand.includes(n) && !end.hand.includes(n)), l: rt.l.filter(n => pos.hand.includes(n) && !end.hand.includes(n)), f: rt.f && pos.flare >= 0 && !ev.some(x => x.k === 'flare') };
+  end.hand = [...end.hand, ...back.b, ...back.l]; if (back.f) end.flare = pos.flare;
   if (retB && end.deck != null && end.deck !== '') end.deck = +end.deck + retB;
   // Extra draws at the end of the turn (Forest Mystic, Kiskin Spirit): the beings drawn beyond the refill to 3. The search counts
   // them for its own lines (s.xd), so without them the move played drew fewer cards than the same line suggested.
@@ -124,7 +130,7 @@ function bmActual(g, steps, i, pos, at = null) {
   const al = steps.slice(from, e + 1).reduce((a, x) => a + (x.desc || []).filter(d => d.p === p && /took an action from/.test(d.text || '')).length, 0); if (al) end.al = al;
   sg.sort(); const sig = sg.join('|') + '|P' + nPl + '|C:' + (extra ? firstClaim || '' : claim || '');
   return { pos: end, groups, claim: claim && pos.offer.includes(claim) ? claim : null, summ, flare: ev.some(x => x.k === 'flare'), tasks: tasks.map(x => x.card),
-    extra, mid, sig, disc: sg.some(x => x.startsWith("discard:")) };
+    extra, mid, sig, disc: sg.some(x => x.startsWith("discard:")), ret: back.b.length || back.l.length || back.f ? back : null };
 }
 // What the player had already done this turn before the loaded step (mid-turn positions only).
 function bmDoneSoFar(steps, i, at, p) {
@@ -139,7 +145,7 @@ async function bmRun() {
   const i = steps.findIndex(x => x.turn === CK.turn && x.p); if (i < 1) return;
   const info = bmInfo(g, steps, i, $('#bmPeek').checked), pos = ckPos();
   info.doneSoFar = bmDoneSoFar(steps, i, CK.at, steps[i].p);
-  let actual = null; try { actual = bmActual(g, steps, i, pos, CK.at); } catch (err) { console.warn('actual move', err); }
+  let actual = null; try { actual = bmActual(g, steps, i, pos, CK.at); } catch (err) { console.warn('actual move', err); actual = { error: String(err && err.message || err) }; }
   if (bmWorker) bmWorker.terminate();
   const v = (([...document.scripts].map(s => s.src).find(s => /app\.js\?v=/.test(s)) || '').match(/v=(\d+)/) || [])[1] || Date.now();
   bmWorker = new Worker('assets/solver.js?v=' + v);
@@ -155,20 +161,22 @@ async function bmRun() {
   };
   bmWorker.onerror = e => { out.innerHTML = `<p class="bad small">Error: ${esc(e.message)}</p>`; stop(); };
   const [limit, ms] = (BM_SIZES.find(x => x[1] === +CK.bmLimit) || BM_SIZES[1]).slice(1);
-  bmWorker.postMessage({ cards: S.cards, pos, best: info, limit, ms, actual: actual && { pos: actual.pos, claim: actual.claim } });
+  bmWorker.postMessage({ cards: S.cards, pos, best: info, limit, ms, actual: actual && actual.pos && { pos: actual.pos, claim: actual.claim, disc: actual.disc, ret: actual.ret } });
 }
 
 // What was actually played this turn, rated with the same model, against the suggestion.
 function bmActualHTML(r, act) {
-  if (!act) return '';
-  if (!r.actual) return r.actualError ? `<p class="small muted">The move actually played couldn't be rated (${esc(r.actualError)}).</p>` : '';
+  // Always say something about the move played: a failure to rebuild or rate it is shown, never dropped.
+  if (!act) return '<p class="small bad">The move actually played couldn\'t be rebuilt from the replay.</p>';
+  if (act.error) return `<p class="small bad">The move actually played couldn't be rebuilt from the replay (${esc(act.error)}).</p>`;
+  if (!r.actual) return `<p class="small bad">The move actually played couldn't be rated${r.actualError ? ` (${esc(r.actualError)})` : ''}.</p>`;
   const b = r.best, a = { ...r.actual, labs: [] }, who = esc(CK.me || 'The player');
   const sumB = [...b.labs.filter(l => l[0] === 'summon').map(l => l[1]), ...(b.f.te ? b.f.te.labs.filter(l => l[0] === 'summon').map(l => l[1]) : [])].sort().join('|');
   const noE = x => String(x || '').replace(/\|E[01]$/, ''), bSig = r.planList && r.planList[0] ? noE(r.planList[0][0]) : null;
   const sumA = act.summ.slice().sort().join('|'), same = bSig && act.sig && !act.extra && !b.f.te ? noE(act.sig) === bSig : sumA === sumB && (act.claim || null) === (b.f.claim || null);
   const list = xs => xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1];
   const nP = +((/\|P(\d+)\|/.exec(act.sig || '') || [])[1] || 0), dA = (/discard:([^|]+)/.exec(act.sig || '') || [])[1];
-  const played = [nP ? `placed ${nP === 1 ? 'a common piece' : nP + ' common pieces'}` : '', dA ? `discarded ${bmCard(dA)} (discard action)` : '', act.flare ? 'played a flare' : '', act.summ.length ? `summoned ${list(act.summ.map(bmCard))}` : 'summoned nothing', act.tasks.length ? `claimed ${list(act.tasks.map(bmCard))}` : 'claimed no task'].filter(Boolean).join(', ') + (act.extra ? ' (with Time Elemental\'s extra turn)' : '');
+  const played = [nP ? `placed ${nP === 1 ? 'a common piece' : nP + ' common pieces'}` : '', dA ? `discarded ${bmCard(dA)} (discard action)${act.ret ? ` and returned ${list([...act.ret.b, ...act.ret.l].map(bmCard).concat(act.ret.f ? ['the flare'] : []))} to the bottom of the decks` : ''}` : '', act.flare ? 'played a flare' : '', act.summ.length ? `summoned ${list(act.summ.map(bmCard))}` : 'summoned nothing', act.tasks.length ? `claimed ${list(act.tasks.map(bmCard))}` : 'claimed no task'].filter(Boolean).join(', ') + (act.extra ? ' (with Time Elemental\'s extra turn)' : '');
   // Where the played plan (same beings and claim) sits among the plans the search rated.
   const plans = r.planList || [], rank = act.sig && !act.extra ? plans.findIndex(([sig]) => noE(sig) === noE(act.sig)) : plans.findIndex(([sig]) => { const parts = sig.split('|'); return parts.filter(x => x.startsWith('summon:')).map(x => x.slice(7)).sort().join('|') === sumA && ((parts.find(x => x.startsWith('C:')) || 'C:').slice(2) || null) === (act.claim || null); });
   const d = b.P - a.P, pp = v => Math.round(Math.abs(v) * 100);
