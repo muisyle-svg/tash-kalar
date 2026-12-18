@@ -116,6 +116,10 @@ function bmActual(g, steps, i, pos, at = null) {
   for (const x of ev) if ((x.k === 'summon' || x.k === 'legend') && (!extra || steps.slice(from, e + 1).some(y => y.turn === t && (y.ev || []).includes(x)))) sg.push('summon:' + (x.card || x.name));
   const firstClaim = steps.slice(from, e + 1).filter(y => y.turn === t).flatMap(y => y.ev || []).filter(x => x.k === 'task' && x.p === p).map(x => x.card).pop() || null;
   if (retB && end.deck != null && end.deck !== '') end.deck = +end.deck + retB;
+  // Extra draws at the end of the turn (Forest Mystic, Kiskin Spirit): the beings drawn beyond the refill to 3. The search counts
+  // them for its own lines (s.xd), so without them the move played drew fewer cards than the same line suggested.
+  if (!extra) { const isB = n => !/^Flare/.test(n) && !S.cards.legends.some(l => l.name === n), keptB = kept.filter(isB).length + (end.pending ? 1 : 0);
+    const xd = endHand.filter(isB).length - Math.max(0, 3 - keptB); if (xd > 0) end.xd = xd; }
   // Everfrost Sentinel downgraded this turn: the opponent has 1 less action next turn.
   const al = steps.slice(from, e + 1).reduce((a, x) => a + (x.desc || []).filter(d => d.p === p && /took an action from/.test(d.text || '')).length, 0); if (al) end.al = al;
   sg.sort(); const sig = sg.join('|') + '|P' + nPl + '|C:' + (extra ? firstClaim || '' : claim || '');
