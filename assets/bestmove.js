@@ -424,7 +424,7 @@ function bmResultHTML(r, info, actual) {
     ${f.te && !BM_V2 ? `<details class="cksolw" open><summary>Extra turn (Time Elemental)</summary><p class="small muted">${f.te.known ? 'All the cards you will hold are known (the draws empty your deck), so this is the extra turn as it can be played.' : `Played with the cards known to be in your hand; the cards you draw at the end of this turn are unknown, and the chance that they can be summoned straight away adds about ${bmPts(f.te.drawBonus)} pt.`}</p>${ckSolutionHTML(f.te.trace, {})}</details>` : ''}
     ${BM_V2 ? '' : bmActualHTML(r, actual)}
     ${BM_V2 ? `<h4>Why</h4>${bmWhyCards(r, info, actual)}<details class="cksolw"><summary>All the details</summary><ul class="small">${facts.join('')}</ul></details>` : `<h4>Why</h4><ul class="small">${facts.join('')}</ul>`}
-    ${alts.length ? `<h4>Compared with other plans</h4><ol class="bmalts">${altHTML}</ol>` : ''}
+    ${alts.length ? (BM_V2 ? `<details class="cksolw bmaltw"><summary>Compared with other plans (${alts.length})</summary><ol class="bmalts">${altHTML}</ol></details>` : `<h4>Compared with other plans</h4><ol class="bmalts">${altHTML}</ol>`) : ''}
     ${BM_V2 ? `<details class="bmcav"><summary><b>Things that could make it not the best move</b></summary><ul class="small">${cav.map(c => `<li>${c}</li>`).join('')}</ul></details>` : `<h4>Things that could make it not the best move</h4><ul class="small">${cav.map(c => `<li>${c}</li>`).join('')}</ul>`}
   </div>`;
 }

@@ -1442,7 +1442,7 @@ let azTimer = null;
 async function pageAnalyze(n, t, card, v2 = false) {
   // v2 = the layout test page (#/replay2): hands side by side, flare details / score / options in a folded window,
   // one tool at a time (best move or the turn check), best move result with both end positions side by side.
-  const base = v2 ? '#/replay2/' : '#/replay/';
+  const base = '#/replay/';
   BM_V2 = v2;
   const games = S.games.filter(g => g.exact && g.table).sort((a, b) => b.n - a.n);
   const any = S.games.find(x => x.n === +n);
@@ -1454,13 +1454,12 @@ async function pageAnalyze(n, t, card, v2 = false) {
   let preset = card && t ? decodeURIComponent(card) : null;
   CK_EMBED = null;
   const opt = store.get('tk-az-opts', {});
-  $('#app').innerHTML = `<h1>Replay${v2 ? ` <span class="tag">layout test</span> <a class="small" style="font-weight:400" href="#/replay/${g.n}">back to the current Replay page</a>` : ''}</h1>
+  $('#app').innerHTML = `<h1>Replay</h1>
     <div class="panel azbar"><button class="ghost" id="azPrev" title="Older game" aria-label="Older game">‹</button><select id="azGame" aria-label="Game">${games.map(x => `<option value="${x.n}" ${x.n === g.n ? 'selected' : ''}>Game ${x.n}${x.date ? ' · ' + esc(x.date) : ''}${x.winner ? ' · ' + esc(x.winner) + ' won' : ''}</option>`).join('')}</select><button class="ghost" id="azNext" title="Newer game" aria-label="Newer game">›</button>
       ${g.type === 'bga' ? `<a class="small" href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a>` : ''}<a class="small" href="#/stats/games">all games</a><span class="azstate small">Position: <span id="ckState"></span></span><div class="azinfo small muted">${info(g)}</div></div>
     <div id="azTop"></div>
-    <div class="ckgrid azgrid ${v2 ? 'az2' : ''}"><div class="azleft"><div class="panel azwin"><div class="azhead"><div id="azTurn"></div><button class="ghost small" id="azWide"></button></div><div id="azIn"><div id="azCtl"><p class="muted">Loading…</p></div></div><p id="azNote" class="small muted aznote"></p><div id="azBoard"></div></div><div id="azLog"></div><details class="panel logacc" id="azFull"><summary><b>Whole game log</b></summary><div class="log" id="azFullLog"><p class="muted small">Loading…</p></div></details></div>${v2
+    <div class="ckgrid azgrid ${v2 ? 'az2' : ''}"><div class="azleft"><div class="panel azwin"><div class="azhead"><div id="azTurn"></div><button class="ghost small" id="azWide"></button></div><div id="azIn"><div id="azCtl"><p class="muted">Loading…</p></div></div><p id="azNote" class="small muted aznote"></p><div id="azBoard"></div></div>${v2 ? '<div class="panel az2tasks" id="azTasks"></div>' : ''}<div id="azLog"></div><details class="panel logacc" id="azFull"><summary><b>Whole game log</b></summary><div class="log" id="azFullLog"><p class="muted small">Loading…</p></div></details></div>${v2
       ? `<div class="az2right"><div id="azHands" class="azhands az2hands"></div>
-        <div class="panel az2tasks" id="azTasks"></div>
         <details class="panel az2opts" id="azOptsWin"><summary><b>Flare details, score and options</b> <span id="azOptsSum" class="small muted"></span></summary><div id="azOpts"></div></details>
         <div class="panel az2tools"><div class="az2tabs" role="tablist"><button class="ghost" data-tool="bm" role="tab">Best move suggestion</button><button class="ghost" data-tool="ck" role="tab">Check this turn</button></div><div id="azCol"></div></div></div>`
       : `<div class="ckright"><div id="azHands" class="azhands"></div><div id="azCol"></div><div id="azAssume"></div></div>`}</div>`;
@@ -1526,8 +1525,8 @@ async function pageAnalyze(n, t, card, v2 = false) {
     $('#azOpts').innerHTML = parts.cardsExtra;
     // The tasks on offer and the next one, always in view (the checker's tick boxes stay in its own tab).
     const tk = (t, next) => { const d = t && S.cards.tasks.find(x => x.name === t);
-      return `<div class="az2task ${next ? 'next' : ''}">${!t ? '<span class="small muted">—</span>' : artOn() && artTile(t) ? `<div class="cn" data-card="${esc(t)}">${artHTML(t)}</div>` : `<div class="az2tname"><span class="cn" data-card="${esc(t)}">${esc(t)}</span>${d ? ` <b>${d.value}</b>` : ''}</div>`}${next ? '<span class="small muted">Next up</span>' : ''}</div>`; };
-    $('#azTasks').innerHTML = `<div class="az2th"><b>Tasks</b><span class="small muted">on offer, and the next one to come up</span></div><div class="az2tl">${[0, 1, 2].map(k => tk(CK.offer[k])).join('')}${tk(CK.next, true)}</div>`;
+      return `<div class="az2task ${next ? 'next' : ''}">${!t ? '<span class="small muted">—</span>' : artOn() && artTile(t) ? `<div class="cn" data-card="${esc(t)}">${artHTML(t)}</div>` : `<div class="az2tname"><span class="cn" data-card="${esc(t)}">${esc(t)}</span>${d ? ` <b>${d.value}</b>` : ''}</div>`}</div>`; };
+    $('#azTasks').innerHTML = `<div class="az2th"><b>Tasks on offer</b></div><div class="az2tl">${[0, 1, 2].map(k => tk(CK.offer[k])).join('')}${tk(CK.next, true)}<div class="az2tnote small muted"><b>Next up</b>: comes on offer when a task is claimed; it can't be claimed this turn.</div></div>`;
     $('#azOptsWin').classList.toggle('azlocked', !!R.playing);
     const fs = ckFlareState();
     $('#azOptsSum').textContent = `· ${fs ? `Flare #${CK.flare + 1} ${fs.up && fs.low ? 'both halves usable' : fs.up ? 'upper half usable' : fs.low ? 'lower half usable' : 'not usable yet'}` : 'no flare'} · ${CK.actions} action${CK.actions === 1 ? '' : 's'}${CK.lastTurn ? ' · last turn' : ''}`;
@@ -1851,7 +1850,7 @@ function route() {
   if (['add', 'import', 'settings'].includes(page) && !adminUnlocked()) return pageLocked();
   // Old addresses (the Games list, Game page, Task checker and the test page) lead to the Replay page / Stats → Games.
   const to = h => location.replace(h);
-  ({ stats: pageStats, analysis: pageAnalysis, games: () => to('#/stats/games'), game: () => to('#/replay/' + (arg || '')), replay: () => pageAnalyze(arg, arg2, arg3), replay2: () => pageAnalyze(arg, arg2, arg3, true), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker,
+  ({ stats: pageStats, analysis: pageAnalysis, games: () => to('#/stats/games'), game: () => to('#/replay/' + (arg || '')), replay: () => pageAnalyze(arg, arg2, arg3, true), replay2: () => to('#/replay' + (arg ? '/' + arg + (arg2 ? '/' + arg2 : '') : '')), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker,
     checker: () => to('#/replay' + (arg && arg2 ? `/${arg}/${arg2}${arg3 ? '/' + arg3 : ''}` : '')), analyze: () => to('#/replay' + (arg ? '/' + arg + (arg2 ? '/' + arg2 : '') : '')), add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
 }
 /* ---------- hover cards: any card, legend or task name on the page shows the card ---------- */
