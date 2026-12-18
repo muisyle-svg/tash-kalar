@@ -997,7 +997,7 @@ const SV = (() => {
     for (let h = 0; h < dq.length; h++) { const i = dq[h]; for (const j of NEI[i]) { const v = b[j] * sg; if (v < 0) continue; const nd = d[i] + (v > 0 ? 0 : 1); if (nd < d[j]) { d[j] = nd; dq.push(j); } } }
     let best = 99; for (const i of B) best = Math.min(best, d[i]); return best;
   }
-  function placementsFor(b, sg, task, cap = 4) {
+  function placementsFor(b, sg, task, cap = KCAP) {
     switch (task) {
       case 'Red Conquest': return fill(b, sg, RED_SQ, 3, 2, cap);
       case 'Green Conquest': return fill(b, sg, GREEN_SQ, 3, 2, cap);
@@ -1046,7 +1046,10 @@ const SV = (() => {
   }
   const summonWhy = (b, sg, t, held) => { const k = summonKey(b, sg, t, held), w = ['no', 'perhaps one', 'one', 'two or more'];
     return t === 'Colored Summoning' ? `${w[+k[1]]} being${k[1] === '3' ? 's' : ''} ready to summon on a coloured square` : `${w[+k[1]]} ready on a ${t[0] === 'R' ? 'red' : 'green'} square${k[2] ? ', two or more ready in all' : ''}`; };
-  const summonP = (b, sg, t, held, real) => { const k = summonKey(b, sg, t, held); return SUMMON_P[(real ? 'k' : 'g') + k] ?? SUMMON_P['g' + k] ?? .05; };
+  // 2026-12-18 (Alex: Green Summoning showed 2% for a player with no pieces on the board): with at most 1 own piece on the board
+  // and no being near its pattern, two summons in one turn came true 1 time in 233 real cases (vs 1.5–2.5% for the key overall).
+  const summonP = (b, sg, t, held, real) => { const k = summonKey(b, sg, t, held); if (k[1] === '0') { let n = 0; for (const v of b) if (v * sg > 0) n++; if (n <= 1) return .004; }
+    return SUMMON_P[(real ? 'k' : 'g') + k] ?? SUMMON_P['g' + k] ?? .05; };
   // What the distance means, for the panel.
   function colorWhy(b, sg, t) {
     const k = colorKey(b, sg, t); if (k == null) return '';
@@ -1058,7 +1061,15 @@ const SV = (() => {
   }
 
   // Chance to claim a board task needing k more common placements (measured on real turns, 2026-12-08; pf = flare usable).
-  const pTask = (k, pf) => k === 0 ? .7 : k === 1 ? .6 : k === 2 ? .5 : k === 3 ? .065 + .34 * pf : .011 + .03 * pf;
+  // 2026-12-18 (Alex: Corner Chain on turn 2 showed ~1%, though it can't be done from there): k used to be capped at 4, so every
+  // far-off task got the 4-placement rate. Measured again by exact distance on 5,016 real turns (k = KCAP: blocked by enemy
+  // pieces, needs beings): k 4: 1.8% (15% with a usable flare); 5–6: under 1% (2–5% with a flare), chains never (0 of 1,422);
+  // 7+: never (0 of 513); blocked: 4% (chains can't be blocked short of the whole board).
+  const KCAP = 20, CHAIN_T = { 'Corner Chain': 1, 'Side Chain': 1 };
+  const pTask = (k, pf, t) => k === 0 ? .7 : k === 1 ? .6 : k === 2 ? .5 : k === 3 ? .065 + .34 * pf : k === 4 ? .018 + .135 * pf
+    : k >= KCAP ? (CHAIN_T[t] ? 0 : .04) : k >= 7 || CHAIN_T[t] ? 0 : k === 5 ? .005 + .015 * pf : .005 + .02 * pf;
+  // Two-turn tables by k: 0–7 measured, 8 = blocked (needs beings); 8+ placements away never came true in two turns (0 of 132).
+  const t2k = (T, k) => k >= KCAP ? T[8] : k >= 8 ? 0 : T[k];
   // Two turns ahead ("plans"): the chance a set-up turns into points on a player's SECOND turn from now (not the next one),
   // measured on 4,920 real turns (2026-12-09, tools/tune-bestmove/calibrate2.js). Board tasks by common placements needed
   // now (0..8, 8 = 8+ or not by commons), for the opponent (their turn after next) and for you (your turn after next);
@@ -1136,8 +1147,8 @@ const SV = (() => {
     const oppTaskQuick = (b, claim, pf) => { const l1 = [], l2 = [];
       for (const t of claim ? [...offer.filter(t => t !== claim), ...(next ? [next] : [])] : offer) {
         const v = VAL[t] || 0; if (COLOR_T[t]) { l1.push({ p: colorP(b, -1, t, 't1'), v }); l2.push({ p: colorP(b, -1, t, 'o2'), v }); continue; }
-        const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t, 8);
-        l1.push({ p: k == null ? condP(t, pSum0) : pTask(Math.min(4, k), pf), v }); l2.push({ p: k == null ? T2C[0] : T2O[k], v }); }
+        const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t);
+        l1.push({ p: k == null ? condP(t, pSum0) : pTask(k, pf, t), v }); l2.push({ p: k == null ? T2C[0] : t2k(T2O, k), v }); }
       return bestOf(l1) + W.hT * (bestOf(l2) - H2BAR.eo); };
     const quick = (s, c, claim) => { const e = endOf(s, c, claim), pf = flareOpp(c); const w = win(e.me - e.op + matOf(c), tbOf(c), e, .7, (s.al ? AL_F.b : 1) * .9 + .5 * pf); return w.P + .002 * w.m; };
 
@@ -1196,7 +1207,7 @@ const SV = (() => {
       const oppHeld = [...oppB, ...oppL, ...(info.oppPend ? [[info.oppPend, 1]] : [])];
       const oppTasks = offerAfter.map(t => { if (COLOR_T[t]) return { t, k: null, p: colorP(b, -1, t, 't1'), v: VAL[t] || 0, why: colorWhy(b, -1, t) };
         if (SUMMON_T[t]) return { t, k: null, p: summonP(b, -1, t, oppHeld, false), v: VAL[t] || 0, why: summonWhy(b, -1, t, oppHeld) };
-        const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t); let p = k == null ? condP(t, pSum) : pTask(k, pf);
+        const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t); let p = k == null ? condP(t, pSum) : pTask(k, pf, t);
         if (t === 'End of Legends') p = c.mL ? condP(t, pSum) : c.mu >= 2 ? .3 * condP(t, pSum) : 0; if (t === 'Legendary Summoning') p = Math.min(.9, .8 * pLeg); return { t, k, p, v: VAL[t] || 0 }; });
       const eTask0 = calib(bestOf(oppTasks), CAL.oTask), eTask = pv ? Math.max(0, PV.o[0] + PV.o[1] * eTask0 + PV.o[2] * pv.op.pT + PV.o[3] * pv.op.eT + PV.o[4] * pv.op.pK) : eTask0, pendP = pend ? pend.p : 0;
       // Threats to your pieces (2026-12-16, Alex: worst cases count a little, since they may not hold the card): from the
@@ -1262,13 +1273,13 @@ const SV = (() => {
       const mySum = 1 - mine.reduce((m, k) => m * (1 - k.p), 1);
       const myHeld = mine.map(k => [k.n, k.ph]);
       const myTasks = offerAfter.map(t => { const k = COLOR_T[t] || SUMMON_T[t] || BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t); const o = oppTasks.find(z => z.t === t);
-        const p0 = COLOR_T[t] ? colorP(b, 1, t, 't1') : SUMMON_T[t] ? summonP(b, 1, t, myHeld, true) : k == null ? condP(t, mySum) : pTask(k, myFl * .8);
+        const p0 = COLOR_T[t] ? colorP(b, 1, t, 't1') : SUMMON_T[t] ? summonP(b, 1, t, myHeld, true) : k == null ? condP(t, mySum) : pTask(k, myFl * .8, t);
         return { t, k, p: p0 * .7 * (1 - .8 * o.p), v: VAL[t] || 0, why: COLOR_T[t] ? colorWhy(b, 1, t) : SUMMON_T[t] ? summonWhy(b, 1, t, myHeld) : '' }; });
       const eTaskMe0 = calib(bestOf(myTasks), CAL.meTask), eTaskMe = pv ? Math.max(0, PV.m[0] + PV.m[1] * eTaskMe0 + PV.m[2] * pv.me.task + PV.m[3] * pv.me.kill + PV.m[4] * pv.me.leg) : eTaskMe0, meNext = W.meS * (eBeing + W.meTask * eTaskMe) + W.meFl * myFlP + (s.flare >= 0 || (newFl && flPool.length) ? W.meHold : 0);
       // Two turns ahead: tasks each side is building toward (or that you just broke up), legends taking shape.
-      const tk = t => BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t, 8);
-      const plansO = offerAfter.map(t => { if (COLOR_T[t]) return { t, k: null, p: colorP(b, -1, t, 'o2'), v: VAL[t] || 0, why: colorWhy(b, -1, t) }; const k = tk(t); return { t, k, p: k == null ? T2C[0] : T2O[k], v: VAL[t] || 0 }; });
-      const plansM = offerAfter.map(t => { if (COLOR_T[t]) return { t, k: null, p: colorP(b, 1, t, 'm2'), v: VAL[t] || 0, why: colorWhy(b, 1, t) }; const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t, 8); return { t, k, p: k == null ? T2C[1] : T2M[k], v: VAL[t] || 0 }; });
+      const tk = t => BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, -1, t);
+      const plansO = offerAfter.map(t => { if (COLOR_T[t]) return { t, k: null, p: colorP(b, -1, t, 'o2'), v: VAL[t] || 0, why: colorWhy(b, -1, t) }; const k = tk(t); return { t, k, p: k == null ? T2C[0] : t2k(T2O, k), v: VAL[t] || 0 }; });
+      const plansM = offerAfter.map(t => { if (COLOR_T[t]) return { t, k: null, p: colorP(b, 1, t, 'm2'), v: VAL[t] || 0, why: colorWhy(b, 1, t) }; const k = BM_BASE[t] != null && !/Isolation|Rainbow|Red Legends|Green Legends/.test(t) ? null : placementsFor(b, 1, t); return { t, k, p: k == null ? T2C[1] : t2k(T2M, k), v: VAL[t] || 0 }; });
       const e2o = bestOf(plansO), e2m = bestOf(plansM);
       const l2o = 1 - legs.reduce((m, l) => m * (1 - l.ph * LG2O[gapKey(l.gap)[1]]), 1);
       const myLegs = kept.filter(k => CARD[k.n].legend).map(k => ({ n: k.n, cost: readyCost(b, 1, k.n), gap: patternGap(b, 1, k.n) }));

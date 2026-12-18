@@ -375,7 +375,7 @@ function bmResultHTML(r, info, actual) {
   bmW = r.W || {};
   const b = r.best, f = b.f, me = CK.me || 'You', op = CK.opp || 'the opponent';
   const confWord = r.conf >= .8 ? 'high' : r.conf >= .6 ? 'medium' : 'low';
-  const task = t => `${bmCard(t.t)} ${t.why ? `(${t.why}: ${bmPct(t.p)})` : t.k == null ? `<span class="muted">(needs beings or upgrades: about ${bmPct(t.p)})</span>` : t.k === 0 ? '(already met on the board)' : t.k <= 3 ? `(${t.k} placement${t.k === 1 ? '' : 's'} away: ${bmPct(t.p)})` : `(more than 3 placements away: ${bmPct(t.p)})`}`;
+  const task = t => `${bmCard(t.t)} ${t.why ? `(${t.why}: ${bmPct(t.p)})` : t.k == null ? `<span class="muted">(needs beings or upgrades: about ${bmPct(t.p)})</span>` : t.k === 0 ? '(already met on the board)' : t.k <= 3 ? `(${t.k} placement${t.k === 1 ? '' : 's'} away: ${bmPct(t.p)})` : t.k >= 20 ? `(blocked by enemy pieces, needs beings: ${bmPct(t.p)})` : `(${t.k} placements away: ${bmPct(t.p)})`}`;
   const away = c => c <= 0 ? 'ready' : `about ${Math.ceil(c)} action${Math.ceil(c) === 1 ? '' : 's'} away`;
   // A legend's pattern by what it still lacks on the board (upgraded pieces can't come from a placement action).
   const gapTxt = q => { const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, n = q.e + q.x, a = [q.hu ? `${pl(q.hu, 'piece')} upgraded` : '', q.h - q.hu ? pl(q.h - q.hu, 'more upgraded piece') : '', n ? pl(n, 'more piece') : ''].filter(Boolean);
