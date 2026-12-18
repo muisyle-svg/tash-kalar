@@ -1460,6 +1460,7 @@ async function pageAnalyze(n, t, card, v2 = false) {
     <div id="azTop"></div>
     <div class="ckgrid azgrid ${v2 ? 'az2' : ''}"><div class="azleft"><div class="panel azwin"><div class="azhead"><div id="azTurn"></div><button class="ghost small" id="azWide"></button></div><div id="azIn"><div id="azCtl"><p class="muted">Loading…</p></div></div><p id="azNote" class="small muted aznote"></p><div id="azBoard"></div></div><div id="azLog"></div><details class="panel logacc" id="azFull"><summary><b>Whole game log</b></summary><div class="log" id="azFullLog"><p class="muted small">Loading…</p></div></details></div>${v2
       ? `<div class="az2right"><div id="azHands" class="azhands az2hands"></div>
+        <div class="panel az2tasks" id="azTasks"></div>
         <details class="panel az2opts" id="azOptsWin"><summary><b>Flare details, score and options</b> <span id="azOptsSum" class="small muted"></span></summary><div id="azOpts"></div></details>
         <div class="panel az2tools"><div class="az2tabs" role="tablist"><button class="ghost" data-tool="bm" role="tab">Best move suggestion</button><button class="ghost" data-tool="ck" role="tab">Check this turn</button></div><div id="azCol"></div></div></div>`
       : `<div class="ckright"><div id="azHands" class="azhands"></div><div id="azCol"></div><div id="azAssume"></div></div>`}</div>`;
@@ -1523,6 +1524,10 @@ async function pageAnalyze(n, t, card, v2 = false) {
     $('#azHands').innerHTML = frame(CK.me, 'you', ckScoreSideHTML('me'), `${c.mn} pieces on the board (${c.mu} upgraded)`, parts.slotsHTML, true)
       + frame(op, 'opponent', ckScoreSideHTML('opp'), `${c.on} pieces on the board (${c.ou} upgraded)`, oppCards || '<span class="small muted">no cards</span>', false);
     $('#azOpts').innerHTML = parts.cardsExtra;
+    // The tasks on offer and the next one, always in view (the checker's tick boxes stay in its own tab).
+    const tk = (t, next) => { const d = t && S.cards.tasks.find(x => x.name === t);
+      return `<div class="az2task ${next ? 'next' : ''}">${!t ? '<span class="small muted">—</span>' : artOn() && artTile(t) ? `<div class="cn" data-card="${esc(t)}">${artHTML(t)}</div>` : `<div class="az2tname"><span class="cn" data-card="${esc(t)}">${esc(t)}</span>${d ? ` <b>${d.value}</b>` : ''}</div>`}${next ? '<span class="small muted">Next up</span>' : ''}</div>`; };
+    $('#azTasks').innerHTML = `<div class="az2th"><b>Tasks</b><span class="small muted">on offer, and the next one to come up</span></div><div class="az2tl">${[0, 1, 2].map(k => tk(CK.offer[k])).join('')}${tk(CK.next, true)}</div>`;
     $('#azOptsWin').classList.toggle('azlocked', !!R.playing);
     const fs = ckFlareState();
     $('#azOptsSum').textContent = `· ${fs ? `Flare #${CK.flare + 1} ${fs.up && fs.low ? 'both halves usable' : fs.up ? 'upper half usable' : fs.low ? 'lower half usable' : 'not usable yet'}` : 'no flare'} · ${CK.actions} action${CK.actions === 1 ? '' : 's'}${CK.lastTurn ? ' · last turn' : ''}`;
