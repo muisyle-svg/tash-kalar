@@ -329,3 +329,25 @@ h3 .ckh{color:var(--ink)}
 .azhands .ckmine h3{display:flex;align-items:center;flex-wrap:wrap}.azhands .ckmine h3 .ckyou{margin-left:6px}
 .bmmid{border-left:4px solid var(--furf);background:rgba(192,83,42,.07);padding:8px 12px;margin:0 0 10px;border-radius:6px}.bmmid ol{margin:4px 0 6px;padding-left:20px}
 .azinfo{flex-basis:100%;margin-top:2px}
+/* Replay layout test page (#/replay2): hands side by side, options window, one tool at a time, end positions compared */
+.az2right{min-width:0}
+.az2hands{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 14px;align-items:start}
+.az2hands .ckslots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.az2opts{margin-bottom:12px}.az2opts>summary{cursor:pointer}.az2opts[open]>summary{margin-bottom:8px}
+.az2opts #azOpts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 20px;align-items:start}
+.az2opts #azOpts>h3{grid-column:2;grid-row:1;margin-top:0}.az2opts #azOpts>.ckform:last-child{grid-column:2;grid-row:2}
+.az2opts #azOpts>.ckform:first-child{grid-row:1/3}
+.az2tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin:-4px 0 12px;padding-bottom:8px}
+.az2tabs button{font-weight:600}.az2tabs button.on{background:#7a4a1c;color:#fff;border-color:#7a4a1c}
+.az2tools #azCol .panel{border:0;padding:0;margin:0;background:none;box-shadow:none}
+.az2tools #azCol .panel>h3:first-child{display:none}
+.az2tools #azCol details.panel{margin-top:12px}
+.bmcmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;margin:4px 0 4px}
+.bmcmpc{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;min-width:0}
+.bmcmpc.sug{border-top:4px solid #2f8a48}.bmcmpc.act{border-top:4px solid #8a6d3b}
+.bmcmph{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.bmcmpp{font-size:26px;font-weight:700}
+.bmcmpt{margin:4px 0 8px;font-size:14px;min-height:2.6em}.bmcmpb{max-width:460px;width:100%;margin:auto auto 0}.bmcmpb svg{width:100%;height:auto;display:block}
+.bmcmpk{margin:2px 0 14px}.bmcav{margin-top:12px}.bmcav summary{cursor:pointer}
+@media (max-width:1100px){.az2opts #azOpts{grid-template-columns:1fr}.az2opts #azOpts>*{grid-column:auto!important;grid-row:auto!important}}
+@media (max-width:700px){.az2hands,.bmcmp{grid-template-columns:1fr}}
+.bmconf.bmconfs{display:inline-block;min-width:0;padding:1px 8px;border-radius:6px;margin-right:4px}

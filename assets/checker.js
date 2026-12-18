@@ -204,7 +204,7 @@ function ckRender() {
     : `<div class="ckoffer simple">${[0, 1, 2].map(i => `<label class="ckoff"><input type="checkbox" data-offtick="${i}" ${CK.offer[i] && CK.tasks.includes(CK.offer[i]) ? 'checked' : ''} ${CK.offer[i] ? '' : 'disabled'} aria-label="Check this task">${sel('ckOffer' + i, taskOpts, CK.offer[i])}</label>`).join('')}
         <label class="ckoff next"><span class="cksp"></span>${sel('ckNext', taskOpts, CK.next)}<span class="small muted">next up (not on offer yet)</span></label></div>`;
   const otherTasks = Object.entries(groups).map(([type, ts]) => [type, ts.filter(t => !CK.offer.includes(t.name))]).filter(([, ts]) => ts.length);
-  const colHTML = `      <div class="ckcol"><div class="panel">
+  const checkHTML = `<div class="panel">
         <h3 style="margin-top:0">Check this turn</h3>
         <div class="small muted" style="margin-bottom:4px">Tasks on offer: tick the ones to check</div>
         ${offerHTML}
@@ -217,26 +217,26 @@ function ckRender() {
         <div class="controls" style="margin:10px 0 0"><button id="ckGo">Check</button><button class="ghost" id="ckStop" hidden>Stop</button>
           <label class="small">Search ${sel('ckLimit', CK_LIMITS.map(([l, n]) => [n, `${l} (${n / 1e6}M positions)`]), CK.limit, null)}</label></div>
         <div id="ckOut"></div>
-      </div>
+      </div>`;
+  const colHTML = `      <div class="ckcol">${checkHTML}
       ${bmPanelHTML()}</div>`;
   const boardPanel = `<div class="panel">
         ${ckBrushesHTML()}
         <div id="ckBoard">${CK.art ? ckBoardArtSVG() : ckBoardSVG()}</div>
         <div class="ckbinfo small muted"><span>Click a square to put the chosen piece there (again to clear it). ${CK.art ? `${esc(ckMeName())}${CK.me ? "'s" : 'r'} pieces are ${ckMySkin()}, ${esc(CK.opp ? CK.opp + "'s" : "the opponent's")} ${ckOppSkin()}.` : ''} Pieces on the board: <b class="${ckMeCls()}">${esc(ckMeName())}</b> ${c.mn} (${c.mu} upgraded), <b class="${ckOppCls()}">${esc(ckOppName())}</b> ${c.on} (${c.ou} upgraded).</span><span class="ckbtns">${CK.game != null ? '<button class="ghost" id="ckResetBd" title="Put the position back as it was in the game at this point">Reset</button>' : ''}<button class="ghost" id="ckClear">Clear board</button></span></div>
       </div>`;
-  const cardsPanel = `<div class="panel ckmine ${ckMeCls()}">
-        <h3 style="margin-top:0">${CK.me ? `${ckMeHTML(false)}<span class="ckh">'s cards</span> <span class="ckyou ${ckMeCls()}">you</span>` : 'Your cards'}${CK_EMBED ? ckScoreSideHTML('me') : ''}</h3>
-        <div class="ckform">
-          <label>School ${sel('ckSchool', CK_SCHOOLS, CK.school, null)}${CK.art && CK.school === 'Imperial' ? ` <span class="small muted">art</span> ${sel('ckMySkin', [['Northern', 'Northern'], ['Southern', 'Southern']], ckMySkin(), null)}` : ''}${CK.art ? ` <span class="small muted">${CK.opp ? esc(CK.opp) + "'s" : "opponent's"} pieces</span> ${sel('ckOppSkin', CK_SKINS.filter(k => k !== ckMySkin()), ckOppSkin(), null)}` : ''}</label>
-          ${CK.art ? `<div><div class="ckslots">${ckIdx(CK.hand, 3).map(i => ckSlot('hand', i, CK.hand[i], 'Hand card')).join('')}${ckIdx(CK.legends, 2).map(i => ckSlot('leg', i, CK.legends[i], 'Legend')).join('')}${CK.school === 'Etherweave' ? ckSlot('pend', 0, CK.pending, 'Pending being') : ''}${CK.school === 'Everfrost' ? ckSlot('frozen', 0, CK.frozen, 'Frozen effect') : ''}${ckFlareSlot()}</div><span class="small muted">Click a card to change it.</span></div>` : `<label>Hand ${ckIdx(CK.hand, 3).map(i => sel('ckHand' + i, cards, CK.hand[i])).join(' ')}</label>
+  // The cards panel in parts: the cards themselves, and the rest (school, flare details, discard pile, turn and score), which the
+  // replay test page puts in its own window.
+  const cardsHead = `<h3 style="margin-top:0">${CK.me ? `${ckMeHTML(false)}<span class="ckh">'s cards</span> <span class="ckyou ${ckMeCls()}">you</span>` : 'Your cards'}${CK_EMBED ? ckScoreSideHTML('me') : ''}</h3>`;
+  const schoolHTML = `<label>School ${sel('ckSchool', CK_SCHOOLS, CK.school, null)}${CK.art && CK.school === 'Imperial' ? ` <span class="small muted">art</span> ${sel('ckMySkin', [['Northern', 'Northern'], ['Southern', 'Southern']], ckMySkin(), null)}` : ''}${CK.art ? ` <span class="small muted">${CK.opp ? esc(CK.opp) + "'s" : "opponent's"} pieces</span> ${sel('ckOppSkin', CK_SKINS.filter(k => k !== ckMySkin()), ckOppSkin(), null)}` : ''}</label>`;
+  const slotsHTML = `${CK.art ? `<div><div class="ckslots">${ckIdx(CK.hand, 3).map(i => ckSlot('hand', i, CK.hand[i], 'Hand card')).join('')}${ckIdx(CK.legends, 2).map(i => ckSlot('leg', i, CK.legends[i], 'Legend')).join('')}${CK.school === 'Etherweave' ? ckSlot('pend', 0, CK.pending, 'Pending being') : ''}${CK.school === 'Everfrost' ? ckSlot('frozen', 0, CK.frozen, 'Frozen effect') : ''}${ckFlareSlot()}</div><span class="small muted">Click a card to change it.</span></div>` : `<label>Hand ${ckIdx(CK.hand, 3).map(i => sel('ckHand' + i, cards, CK.hand[i])).join(' ')}</label>
           <label>Legends ${ckIdx(CK.legends, 2).map(i => sel('ckLeg' + i, legends, CK.legends[i])).join(' ')}</label>
           ${CK.school === 'Etherweave' ? `<label>Pending being ${sel('ckPend', cards.filter(n => /🌀/.test((allCards().find(x => x.name === n) || {}).effect || '')), CK.pending)}</label>` : ''}
           ${CK.school === 'Everfrost' ? `<label>Frozen effect in play ${sel('ckFrozen', cards.filter(n => /❄/.test((allCards().find(x => x.name === n) || {}).effect || '')), CK.frozen)}</label>` : ''}
-          <label>Flare ${sel('ckFlare', S.cards.flares.map((f, i) => [i, `Flare #${i + 1}`]), CK.flare < 0 ? '' : CK.flare, 'none')}</label>`}
-          <div class="small ckflare" id="ckFlareLine">${ckFlareLine()}</div>
-          ${discOpts.length ? `<details class="ckdisc" ${CK.discard.length ? 'open' : ''}><summary class="small">Discard pile${CK.discard.length ? ` (${CK.discard.length})` : ''} <span class="muted">· only cards that matter to effects</span></summary><div class="ckchecks">${discOpts.map(n => `<label><input type="checkbox" data-disc="${esc(n)}" ${CK.discard.includes(n) ? 'checked' : ''}>${esc(n)}</label>`).join('')}</div></details>` : ''}
-        </div>
-        <h3>Turn and score</h3>
+          <label>Flare ${sel('ckFlare', S.cards.flares.map((f, i) => [i, `Flare #${i + 1}`]), CK.flare < 0 ? '' : CK.flare, 'none')}</label>`}`;
+  const flareHTML = `<div class="small ckflare" id="ckFlareLine">${ckFlareLine()}</div>`;
+  const discHTML = `${discOpts.length ? `<details class="ckdisc" ${CK.discard.length ? 'open' : ''}><summary class="small">Discard pile${CK.discard.length ? ` (${CK.discard.length})` : ''} <span class="muted">· only cards that matter to effects</span></summary><div class="ckchecks">${discOpts.map(n => `<label><input type="checkbox" data-disc="${esc(n)}" ${CK.discard.includes(n) ? 'checked' : ''}>${esc(n)}</label>`).join('')}</div></details>` : ''}`;
+  const scoreHTML = `<h3>Turn and score</h3>
         <div class="ckform">
           <div class="cknum"><span></span><b class="small ${ckMeCls()}">${esc(ckMeName())}${CK.me ? ' (you)' : ''}</b><b class="small ${ckOppCls()}">${esc(ckOppName())}</b>
             <span>Points from tasks</span><input id="ckMyPts" type="number" min="0" max="30" value="${CK.myPoints}" aria-label="Your points from tasks"><input id="ckOppPts" type="number" min="0" max="30" value="${CK.oppPoints}" aria-label="Opponent's points from tasks">
@@ -246,8 +246,20 @@ function ckRender() {
             <label title="A tie in points goes to more upgraded pieces, then to more pieces on the board"><input type="checkbox" id="ckLast" ${CK.lastTurn ? 'checked' : ''}> Last turn of the game</label>
             <label><input type="checkbox" id="ckOppPend" ${CK.oppPending ? 'checked' : ''}> ${CK.opp ? `<b class="${ckOppCls()}">${esc(CK.opp)}</b>` : 'Opponent'} has a pending being (−2)</label></div>
           <p class="small muted" style="margin:0">Points on the board (legendary pieces, −2 for a pending being) come from the position.</p>
+        </div>`;
+  const cardsPanel = `<div class="panel ckmine ${ckMeCls()}">
+        ${cardsHead}
+        <div class="ckform">
+          ${schoolHTML}
+          ${slotsHTML}
+          ${flareHTML}
+          ${discHTML}
         </div>
+        ${scoreHTML}
       </div>`;
+  const fs = ckFlareState();
+  const cardsMain = `<div class="panel ckmine ${ckMeCls()}">${cardsHead}<div class="ckform">${slotsHTML}${CK.art ? '' : `<div class="small">${fs ? `Flare #${CK.flare + 1}: <span class="tag ${fs.up || fs.low ? 'ok' : ''}">${fs.up && fs.low ? 'both halves usable' : fs.up ? 'upper half usable' : fs.low ? 'lower half usable' : 'not usable yet'}</span>` : '<span class="muted">No flare in hand.</span>'}</div>`}</div></div>`;
+  const cardsExtra = `<div class="ckform">${flareHTML}${schoolHTML}${discHTML}</div>${scoreHTML}`;
   const assumeHTML = `<details class="panel small"><summary><b>What the checker assumes</b></summary>
         <ul>
           <li>Only this turn counts: Time Elemental's extra turn and cards drawn at the end of the turn are not used.</li>
@@ -263,7 +275,7 @@ function ckRender() {
       </details>`;
   // The combined game analysis page lays the parts out itself.
   // The Replay page lays the parts out itself (it sets CK_EMBED); with nothing to draw into, do nothing.
-  if (typeof CK_EMBED === 'function') { CK_EMBED({ boardPanel, cardsPanel, colHTML, assumeHTML }); ckWire(); }
+  if (typeof CK_EMBED === 'function') { CK_EMBED({ boardPanel, cardsPanel, colHTML, assumeHTML, cardsMain, cardsExtra, checkHTML }); ckWire(); }
 }
 
 function ckWire() {
