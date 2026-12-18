@@ -312,6 +312,65 @@ function bmCompareHTML(r, info, act) {
     <p class="small muted bmcmpk">Win chances are the engine's estimates${okAct ? `, both with what ${esc(CK.me || 'the player')} could know at the table${$('#bmPeek') && $('#bmPeek').checked ? ' plus the opponent\'s real hand' : ''}` : ''}. Marked squares changed during the turn.</p>
     ${okAct ? bmActualHTML(r, act) : ''}${steps}`;
 }
+// Replay test page: "Why" as stat cards. What decided it (the model's terms, suggestion minus the move played or the next best
+// plan, in points), then one card per question: the opponent's next turn, threats, your next turn, two turns ahead, the end.
+const BM_FLAB = { score: 'Score after the turn', oppTask: "Opponent's tasks next turn", oppLeg: "Opponent's legends", flare: "Opponent's flare", setup: 'Your next turn', plans: 'Set-ups two turns ahead', mat: 'Pieces on the board', lt: 'Cards kept for later', spots: 'Summon spots', flow: 'Cards cycled', threat: 'Threats to your pieces' };
+function bmWhyCards(r, info, actual) {
+  const b = r.best, f = b.f, me = esc(CK.me || 'You'), op = esc(CK.opp || 'the opponent');
+  const meter = (label, p, cls, val) => `<div class="wm ${cls}"><span class="wl">${label}</span><span class="wbar"><i style="width:${Math.max(2, Math.min(100, p * 100))}%"></i></span><b>${val ?? bmPct(p)}</b></div>`;
+  const card = (title, body, cls = '') => `<div class="wcard ${cls}"><div class="wt">${title}</div>${body}</div>`;
+  // What decided it.
+  const act = actual && !actual.error && r.actual ? r.actual : null;
+  const noE = x => String(x || '').replace(/\|E[01]$/, ''), same = act && actual.sig && r.planList && r.planList[0] && noE(actual.sig) === noE(r.planList[0][0]);
+  const vs = act && !same ? { x: { ...act, labs: [] }, name: `what ${me} played` } : r.alts[0] ? { x: r.alts[0], name: 'the next best plan' } : null;
+  let decided = '';
+  if (vs) {
+    const A = bmFactors(f), B = bmFactors(vs.x.f), rows = A.map(([k, v], i) => [k, v - B[i][1]]).filter(x => Math.abs(x[1]) >= .05).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 5);
+    const mx = Math.max(.5, ...rows.map(x => Math.abs(x[1]))), notes = [];
+    if (f.trig !== vs.x.f.trig) notes.push(f.trig ? 'The suggestion ends the game now; the other move plays on.' : 'The suggestion plays on; the other move ends the game.');
+    if (!!f.te !== !!vs.x.f.te) notes.push(f.te ? 'The suggestion summons Time Elemental and gets an extra turn.' : 'The other move summons Time Elemental, but its extra turn is worth less here.');
+    decided = `<div class="wdec"><div class="wt">What decided it <span class="muted">· suggestion against ${vs.name}: ${bmPct(b.P)} against ${bmPct(vs.x.P)}</span></div>
+      ${notes.map(n => `<p class="small" style="margin:2px 0 6px">${n}</p>`).join('')}
+      ${rows.length ? `<div class="wdiv">${rows.map(([k, d]) => `<div class="wdr"><span class="wl">${BM_FLAB[k] || k}</span><span class="wneg">${d < 0 ? `<i style="width:${Math.abs(d) / mx * 100}%"></i>` : ''}</span><span class="wpos">${d > 0 ? `<i style="width:${d / mx * 100}%"></i>` : ''}</span><b class="${d > 0 ? 'ok' : 'bad'}">${bmPts(d)}</b></div>`).join('')}</div>
+      <p class="small muted" style="margin:4px 0 0">Points in the engine's rating. Green: the suggestion is better there; red: ${vs.name} is.</p>` : '<p class="small muted">The two are rated almost the same on every part.</p>'}</div>`;
+  }
+  const cards = [];
+  // The opponent's next turn.
+  if (!CK.lastTurn) {
+    const ts = f.oppTasks.slice().sort((x, y) => y.p * y.v - x.p * x.v).filter(t => t.p >= .01).slice(0, 3);
+    const lg = f.oppLegs.filter(l => l.p >= .01)[0];
+    cards.push(card(`${op}'s next turn`, `${ts.map(t => meter(`${bmCard(t.t)} <small>${t.v} pt</small>`, t.p, 'opp')).join('') || '<p class="small muted">No task on offer within reach.</p>'}
+      ${meter(`A legend${lg ? ` <small>(closest: ${bmCard(lg.n)})</small>` : ''}`, f.pLeg, 'opp')}${meter('Flare usable', f.pf || 0, 'opp')}
+      ${f.oppPend ? `<p class="small">Pending ${bmCard(f.oppPend.n)}: ${f.oppPend.cost <= 0 ? 'ready to summon' : `about ${Math.ceil(f.oppPend.cost)} action(s) away`}.</p>` : ''}${f.al ? '<p class="small ok">1 action less (Everfrost Sentinel).</p>' : ''}`, 'opp'));
+  }
+  // Threats.
+  if (f.thr && !CK.lastTurn) {
+    const t = f.thr, w = t.worst, pLeg = 1 - t.legBy.reduce((m, x) => m * (1 - x.ph), 1);
+    const sev = !w ? 0 : t.kl >= .05 || t.kx >= 1.5 ? 2 : t.kx >= .5 ? 1 : 0;
+    cards.push(card('Threats to your pieces', w ? `<div class="wbig ${sev === 2 ? 'bad' : ''}">${['Low', 'Some', 'High'][sev]}<span class="small muted" style="font-weight:400"> · worst: ${bmCard(w.n)}</span></div><p class="small">${w.ph >= .995 ? 'They hold it' : `${bmPct(w.ph)} chance they hold it`}: could destroy pieces worth ${w.kill}${w.kl ? `, ${w.kl === 1 ? 'a legend' : w.kl + ' legends'} included` : ''}.</p>${pLeg >= .01 ? meter('They can kill a legend', pLeg, 'opp') : ''}`
+      : '<div class="wbig ok">None</div><p class="small">No card they might hold destroys your pieces with one summon.</p>', sev ? 'opp' : ''));
+  }
+  // Your next turn.
+  if (f.Rm === 0) cards.push(card('Your next turn', '<div class="wbig">None</div><p class="small">The game ends after the opponent\'s last turn.</p>'));
+  else {
+    const bs = f.mine.filter(m => m.p >= .05).slice(0, 3), mt = f.myTasks.filter(t => t.p >= .1).slice(0, 2);
+    cards.push(card('Your next turn', `${bs.map(m => meter(`${bmCard(m.n)}${m.src === 'draw' ? ' <small>if drawn</small>' : m.src === 'pending' ? ' <small>pending</small>' : ''}`, m.p, 'me')).join('') || '<p class="small muted">No being close to its pattern.</p>'}
+      ${mt.map(t => meter(`${bmCard(t.t)} <small>${t.v} pt</small>`, t.p, 'me')).join('')}${f.pv && f.pv.me && (f.pv.me.task || f.pv.me.kill) ? `<p class="small">${f.pv.me.task ? `${bmCard(f.pv.me.taskBy)} could meet a ${f.pv.me.task}-point task` : `${bmCard(f.pv.me.killBy)} could destroy pieces worth ${f.pv.me.kill}`} from this board.</p>` : ''}`, 'me'));
+  }
+  // Two turns ahead.
+  if (f.h && f.Ro >= 2) {
+    const top = l => l.filter(t => (t.k != null && t.k <= 6) || (t.why && t.p >= .06)).sort((a, b) => b.p * b.v - a.p * a.v)[0];
+    const row = (who, d, t, cls) => `<div class="wrow"><span class="warr ${d > .08 ? cls[0] : d < -.08 ? cls[1] : ''}">${d > .08 ? '▲' : d < -.08 ? '▼' : '•'}</span><span><b>${who}</b> ${d > .08 ? 'better set up than usual' : d < -.08 ? 'worse set up than usual' : 'set up as usual'}${t ? `<br><small>closest: ${bmCard(t.t)} (${t.why || (t.k === 0 ? 'met' : `${t.k} placement${t.k === 1 ? '' : 's'} away`)})</small>` : ''}</span></div>`;
+    cards.push(card('Two turns ahead', row(op, f.h.o, top(f.plansO), ['bad', 'ok']) + row(me, f.h.m, top(f.plansM), ['ok', 'bad'])));
+  }
+  // The end of the game, and summon spots.
+  cards.push(card('End of the game', CK.lastTurn ? '<div class="wbig">Last turn</div><p class="small">Only the final score counts.</p>'
+    : info.endTrig ? `<div class="wbig">Already triggered</div><p class="small">${op} plays the last turn after this one.</p>`
+    : f.trig ? `<div class="wbig">Triggered now</div><p class="small">${f.deckOut ? 'You draw your last card. ' : ''}${op} gets one last turn, then you get one more.</p>`
+    : `<div class="wbig">${f.Rm} more turn${f.Rm === 1 ? '' : 's'}</div><p class="small">for you, ${f.Ro} for ${op} (estimate).</p>`));
+  if (f.spMn != null && !CK.lastTurn && f.Rm !== 0) cards.push(card('Summon spots', `<div class="wvs"><div><span class="wbig">${f.spMn}</span><small>${me}</small></div><span class="muted">vs</span><div><span class="wbig">${Math.round(f.spOn * 10) / 10}</span><small>${op} (weighted)</small></div></div><p class="small">Places your cards could be summoned from now, against the cards they might hold.</p>`));
+  return `${decided}<div class="wgrid">${cards.join('')}</div>`;
+}
 function bmResultHTML(r, info, actual) {
   bmW = r.W || {};
   const b = r.best, f = b.f, me = CK.me || 'You', op = CK.opp || 'the opponent';
@@ -364,7 +423,7 @@ function bmResultHTML(r, info, actual) {
     ${BM_V2 ? '' : `<details class="cksolw" open><summary>Steps</summary>${ckSolutionHTML(b.trace, {})}</details>`}
     ${f.te && !BM_V2 ? `<details class="cksolw" open><summary>Extra turn (Time Elemental)</summary><p class="small muted">${f.te.known ? 'All the cards you will hold are known (the draws empty your deck), so this is the extra turn as it can be played.' : `Played with the cards known to be in your hand; the cards you draw at the end of this turn are unknown, and the chance that they can be summoned straight away adds about ${bmPts(f.te.drawBonus)} pt.`}</p>${ckSolutionHTML(f.te.trace, {})}</details>` : ''}
     ${BM_V2 ? '' : bmActualHTML(r, actual)}
-    <h4>Why</h4><ul class="small">${facts.join('')}</ul>
+    ${BM_V2 ? `<h4>Why</h4>${bmWhyCards(r, info, actual)}<details class="cksolw"><summary>All the details</summary><ul class="small">${facts.join('')}</ul></details>` : `<h4>Why</h4><ul class="small">${facts.join('')}</ul>`}
     ${alts.length ? `<h4>Compared with other plans</h4><ol class="bmalts">${altHTML}</ol>` : ''}
     ${BM_V2 ? `<details class="bmcav"><summary><b>Things that could make it not the best move</b></summary><ul class="small">${cav.map(c => `<li>${c}</li>`).join('')}</ul></details>` : `<h4>Things that could make it not the best move</h4><ul class="small">${cav.map(c => `<li>${c}</li>`).join('')}</ul>`}
   </div>`;

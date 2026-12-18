@@ -381,3 +381,20 @@ h3 .ckh{color:var(--ink)}
 .az2task{display:flex;flex-direction:column;gap:2px;text-align:center;min-width:0}.az2task.next>.cn{opacity:.75}
 .az2tname{border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:13px;text-align:left}
 .az2task>.cn{border-bottom:0;text-decoration:none}
+/* replay2: "Why" as stat cards */
+.wdec{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;margin:0 0 12px}
+.wt{font-weight:700;font-size:14px;margin-bottom:6px}.wt .muted{font-weight:400}
+.wdiv{display:grid;gap:5px}.wdr{display:grid;grid-template-columns:minmax(120px,1.3fr) 1fr 1fr 52px;align-items:center;gap:0;font-size:13px}
+.wdr .wl{padding-right:8px}.wdr b{text-align:right}
+.wneg,.wpos{height:12px;display:flex;background:#f4f1ea}.wneg{justify-content:flex-end;border-right:1px solid #999}
+.wneg i{background:var(--loss);display:block;height:100%;border-radius:3px 0 0 3px}.wpos i{background:var(--win);display:block;height:100%;border-radius:0 3px 3px 0}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-bottom:8px}
+.wcard{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;border-top:4px solid #b8b2a5;min-width:0}
+.wcard.opp{border-top-color:var(--furf)}.wcard.me{border-top-color:var(--alex)}
+.wcard p{margin:4px 0 0}.wbig{font-size:22px;font-weight:700;line-height:1.2}.wbig .cn{border-bottom:0}
+.wm{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(40px,.8fr) 38px;gap:6px;align-items:center;font-size:13px;margin:3px 0}
+.wm .wl{min-width:0;line-height:1.25}.wm small{color:var(--muted)}.wm b{text-align:right}
+.wbar{height:8px;background:#eee9df;border-radius:4px;overflow:hidden}.wbar i{display:block;height:100%;background:#8a8478}
+.wm.opp .wbar i{background:var(--furf)}.wm.me .wbar i{background:var(--alex)}
+.wrow{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin:4px 0}.warr{font-size:14px;width:14px;color:var(--muted)}.warr.ok{color:var(--win)}.warr.bad{color:var(--loss)}
+.wvs{display:flex;align-items:center;gap:14px}.wvs>div{display:flex;flex-direction:column}.wvs small{color:var(--muted);font-size:12px}
