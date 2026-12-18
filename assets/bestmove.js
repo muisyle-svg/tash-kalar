@@ -305,7 +305,7 @@ function bmCompareHTML(r, info, act) {
     <p class="bmcmpt">${esc(CK.me || 'The player')} ${bmPlayedText(act)}.</p>
     <div class="bmcmpb">${bmEndBoard(bmArr(act.pos.board))}</div>${score(r.actual.end)}`;
   const okAct = act && !act.error && r.actual;
-  const steps = `<details class="cksolw bmsteps2"><summary>Steps of both moves</summary><div class="bmcmp">
+  const steps = `<details class="cksolw bmsteps2"><summary>Show the steps of both moves</summary><div class="bmcmp">
     <div class="bmstepc"><h4>Suggested</h4>${ckSolutionHTML(b.trace, {})}${f.te ? `<h4>Extra turn (Time Elemental)</h4><p class="small muted">${f.te.known ? 'All the cards you will hold are known (the draws empty your deck), so this is the extra turn as it can be played.' : `Played with the cards known to be in your hand; the cards you draw at the end of this turn are unknown, and the chance that they can be summoned straight away adds about ${bmPts(f.te.drawBonus)} pt.`}</p>${ckSolutionHTML(f.te.trace, {})}` : ''}</div>
     <div class="bmstepc"><h4>Actually played</h4>${okAct && act.groups && act.groups.length ? bmActualSteps(r, act) : '<p class="small muted">Not available.</p>'}</div></div></details>`;
   return `<div class="bmcmp">${sug}<div class="bmcmpc act">${actH}</div></div>

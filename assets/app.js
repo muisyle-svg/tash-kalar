@@ -1498,7 +1498,7 @@ async function pageAnalyze(n, t, card, v2 = false) {
   const prevOk = v => { let k = v; while (k > 0 && !['start', 'mid'].includes(kindAt(k))) k--; return k; };
   // The editors always show the step on screen: every step is loaded into the checker as soon as it is shown (no delay, nothing
   // swapped out), also while the replay plays (locked then). Checks only make sense at a start or between actions; elsewhere they are dimmed.
-  let si = 0, R = null, parts = null, tok = 0, loadedAt = -1;
+  let si = 0, R = null, SI = null, parts = null, tok = 0, loadedAt = -1;
   const place = () => {
     if (!R || !parts || !$('#azBoard')) return;
     const kind = kindAt(si), ok = kind === 'start' || kind === 'mid', dim = (!ok && ckPristine()) || R.playing;
@@ -1512,7 +1512,16 @@ async function pageAnalyze(n, t, card, v2 = false) {
     $('#azTurn').innerHTML = ckTurnLineHTML();
     $('#azBoard').innerHTML = parts.boardPanel;
     if (!v2) { $('#azHands').innerHTML = parts.cardsPanel + R.playerHTML(CK.opp, { head: ckScoreSideHTML('opp'), noTag: true }); return; }
-    $('#azHands').innerHTML = parts.cardsMain + R.playerHTML(CK.opp, { head: ckScoreSideHTML('opp'), noTag: true });
+    // Both hands in the same frame: name, role, score and deck; pieces on the board; the cards (4 per row, the same size).
+    const c = ckCounts(), st = SI || {}, ord = x => /^Flare/.test(x) ? 2 : S.cards.legends.some(l => l.name === x) ? 1 : 0;
+    const icon = p => artOn() && R.decks ? `<svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true">${artPieceSVG(13, 13, 26, R.decks[p], 0)}</svg>` : '';
+    const frame = (p, role, score, line, cards, turn) => `<div class="panel az2hand ${turn ? 'turn' : ''}" style="--c:var(--${p === 'Alex' ? 'alex' : 'furf'})"><div class="az2hh">${icon(p)}<b class="p-${p}">${esc(p)}</b><span class="ckyou ${role === 'you' ? '' : 'opp'}">${role}</span>${score}</div>
+      <p class="small muted az2line">${line}</p><div class="az2cards" data-nocard>${cards}</div></div>`;
+    const op = CK.opp, cap = (h, t) => `<div class="az2cap">${h}<span class="small muted">${t}</span></div>`;
+    const oppCards = (st.hand && st.hand[op] || []).map((x, k) => [ord(x), k, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => R.cardBox(x[2], op)).join('')
+      + (st.pending && st.pending[op] ? cap(R.cardBox(st.pending[op], op), 'pending (−2)') : '') + (st.frozen && st.frozen[op] || []).map(x => cap(R.cardBox(x, op, true), 'frozen effect')).join('');
+    $('#azHands').innerHTML = frame(CK.me, 'you', ckScoreSideHTML('me'), `${c.mn} pieces on the board (${c.mu} upgraded)`, parts.slotsHTML, true)
+      + frame(op, 'opponent', ckScoreSideHTML('opp'), `${c.on} pieces on the board (${c.ou} upgraded)`, oppCards || '<span class="small muted">no cards</span>', false);
     $('#azOpts').innerHTML = parts.cardsExtra;
     $('#azOptsWin').classList.toggle('azlocked', !!R.playing);
     const fs = ckFlareState();
@@ -1542,7 +1551,7 @@ async function pageAnalyze(n, t, card, v2 = false) {
   if (t) { const v = vmap.findIndex(m => m.start === +t); if (v >= 0) sessionStorage.setItem(key, v); history.replaceState(null, '', base + g.n); }
   { const k0 = +(sessionStorage.getItem(key) || 0); if (!(k0 < vsteps.length)) sessionStorage.setItem(key, starts[0] || 0); else if (!starts.includes(k0) && kindAt(k0) !== 'mid') { let b = starts[0] || 0; for (const k of starts) if (k <= k0) b = k; sessionStorage.setItem(key, b); } }
   const rp = mountReplay($('#azCtl'), g, vsteps, { bare: true, starts, storeKey: key, onStep: (s, i, r) => {
-    si = i; R = r;
+    si = i; R = r; SI = s;
     $('#azLog').innerHTML = r.logHTML;
     const on = document.querySelector('#azLog .rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
     if (i !== loadedAt) { loadedAt = i; load(i); return; }

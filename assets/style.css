@@ -362,3 +362,17 @@ h3 .ckh{color:var(--ink)}
 .bmstepc .cksol{padding-left:18px}.bmstepc .cksol>li{grid-template-columns:minmax(0,1fr) 150px;gap:8px}
 .bmstepc .ckend{grid-template-columns:1fr}.bmstepc .cksolb.end{max-width:260px}
 .bmstepc .cksol>li.end{display:none}
+/* replay2, round 3: both hands in the same frame */
+.az2hand{border-top:4px solid var(--c)}.az2hand.turn{box-shadow:0 0 0 2px var(--c)}
+.az2hh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.az2hh>b{font-size:18px}.az2hh .ckhsc{margin-left:auto}
+.az2line{margin:2px 0 8px;min-height:1.3em}
+.az2cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;align-items:start}
+.az2cards:has(.ckslots),.az2cards:has(>label){display:block}
+.az2cards .ckslots{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:0}
+.az2cards .ckslots+.small{display:none}
+.az2cards:has(.rpcard:not(.rpart)){grid-template-columns:repeat(2,minmax(0,1fr))}
+.az2cards .rpcard.rpart{margin:0}.az2cap{display:flex;flex-direction:column;gap:2px;text-align:center}
+.azlocked .az2hand{pointer-events:none}
+.bmsteps2>summary{display:inline-flex;align-items:center;gap:6px;padding:7px 16px;border:1px solid #7a4a1c;border-radius:8px;background:#fbf8f1;color:#7a4a1c;font-weight:700;list-style:none}
+.bmsteps2>summary::-webkit-details-marker{display:none}.bmsteps2>summary::before{content:'▸';font-size:13px}.bmsteps2[open]>summary::before{content:'▾'}
+.bmsteps2>summary:hover{background:#f3e7c4}.bmsteps2{margin:10px 0 16px}

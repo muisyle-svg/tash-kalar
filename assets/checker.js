@@ -275,7 +275,7 @@ function ckRender() {
       </details>`;
   // The combined game analysis page lays the parts out itself.
   // The Replay page lays the parts out itself (it sets CK_EMBED); with nothing to draw into, do nothing.
-  if (typeof CK_EMBED === 'function') { CK_EMBED({ boardPanel, cardsPanel, colHTML, assumeHTML, cardsMain, cardsExtra, checkHTML }); ckWire(); }
+  if (typeof CK_EMBED === 'function') { CK_EMBED({ boardPanel, cardsPanel, colHTML, assumeHTML, cardsMain, cardsExtra, checkHTML, slotsHTML }); ckWire(); }
 }
 
 function ckWire() {
