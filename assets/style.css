@@ -338,7 +338,6 @@ h3 .ckh{color:var(--ink)}
 .az2opts #azOpts>h3{grid-column:2;grid-row:1;margin-top:0}.az2opts #azOpts>.ckform:last-child{grid-column:2;grid-row:2}
 .az2opts #azOpts>.ckform:first-child{grid-row:1/3}
 .az2tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin:-4px 0 12px;padding-bottom:8px}
-.az2tabs button{font-weight:600}.az2tabs button.on{background:#7a4a1c;color:#fff;border-color:#7a4a1c}
 .az2tools #azCol .panel{border:0;padding:0;margin:0;background:none;box-shadow:none}
 .az2tools #azCol .panel>h3:first-child{display:none}
 .az2tools #azCol details.panel{margin-top:12px}
@@ -351,3 +350,15 @@ h3 .ckh{color:var(--ink)}
 @media (max-width:1100px){.az2opts #azOpts{grid-template-columns:1fr}.az2opts #azOpts>*{grid-column:auto!important;grid-row:auto!important}}
 @media (max-width:700px){.az2hands,.bmcmp{grid-template-columns:1fr}}
 .bmconf.bmconfs{display:inline-block;min-width:0;padding:1px 8px;border-radius:6px;margin-right:4px}
+/* replay2, round 2: equal hand cards (4 per row, room for extra draws), tab look, both moves' steps side by side */
+.az2hands{align-items:stretch}.az2hands>.panel{display:flex;flex-direction:column}
+.az2hands .ckslots,.az2hands .rpcards:has(.rpart){grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.az2tabs{gap:0;margin:-6px 0 14px;padding-bottom:0}
+.az2tabs button.ghost{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--muted);padding:6px 14px 7px;margin-bottom:-1px;font-weight:600;box-shadow:none}
+.az2tabs button.ghost:hover{color:var(--ink);background:none}
+.az2tabs button.ghost.on{color:var(--ink);border-bottom-color:#7a4a1c;background:none}
+.bmverd{margin:0 0 6px}.bmverd p{margin:4px 0}.bmverd ul{margin:2px 0 6px;padding-left:20px}
+.bmsteps2{margin:6px 0 14px}.bmsteps2>.bmcmp{margin-top:8px}.bmstepc{min-width:0}.bmstepc h4{margin:4px 0 0}
+.bmstepc .cksol{padding-left:18px}.bmstepc .cksol>li{grid-template-columns:minmax(0,1fr) 150px;gap:8px}
+.bmstepc .ckend{grid-template-columns:1fr}.bmstepc .cksolb.end{max-width:260px}
+.bmstepc .cksol>li.end{display:none}

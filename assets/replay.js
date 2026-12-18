@@ -219,8 +219,26 @@ function buildReplay(g, raw, log) {
       const s = steps[steps.length - 1]; s.hand = { Alex: [...hand.Alex], Furf: [...hand.Furf] }; s.deckLeft = { ...deckLeft }; s.tasks = [...tasks]; s.nextTask = nextTask; s.gateway = gateway; s.board = new Map([...board].map(([k, v]) => [k, { ...v }])); s.score = rpScore(score, board, pending); s.pending = { ...pending }; s.frozen = { Alex: [...frozen.Alex], Furf: [...frozen.Furf] }; s.discPile = { Alex: [...discPile.Alex], Furf: [...discPile.Furf] }; s.stasis = { ...stasisP }; s.supply = { Alex: supply.Alex && [...supply.Alex], Furf: supply.Furf && [...supply.Furf] }; s.removed = { Alex: [...removed.Alex], Furf: [...removed.Furf] }; s.marks.push(...marks); s.desc = s.desc.concat(items); s.ev = (s.ev || []).concat(ev);
     }
   }
+  // Cards are drawn at the end of the turn, but BGA files the private draw ahead of the move's public lines (the claim, extra draws):
+  // put the draws after the claim, behind an "ended their turn" line, and fold BGA's "drew 1 extra card…" lines into them.
+  for (const st of steps) st.desc = rpEndTurn(st.desc);
+  for (const [k, v] of descByMove) descByMove.set(k, { ...v, items: rpEndTurn(v.items) });
   steps.descByMove = descByMove; steps.school = school; steps.tally = tally;
   return steps;
+}
+function rpEndTurn(items) {
+  if (!items || items.some(it => / ended their turn$/.test(it.text))) return items;
+  const isDraw = it => it.p && it.text.startsWith(it.p + ' drew ') && !/drew their starting hand/.test(it.text);
+  const draws = items.filter(isDraw); if (!draws.length) return items;
+  const p = draws[0].p, rest = items.filter(it => !isDraw(it));
+  const extra = draws.filter(it => /^\S+ drew \d+ extra card/.test(it.text)).map(it => it.text.replace(/^\S+ drew /, '').replace(/\b(his|her) deck/, 'their deck'));
+  const named = draws.filter(it => !/^\S+ drew \d+ extra card/.test(it.text)).map(it => it.text.replace(/^\S+ drew /, ''));
+  const and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
+  const out = named.length ? [{ p, text: `${p} drew ${and(named)}${extra.length ? ` (including ${and(extra)})` : ''}`, how: '' }]
+    : [{ p, text: `${p} drew ${and(extra)}`, how: '' }];
+  // After everything the player did (the claim included), before the end-of-game and extra-turn notices.
+  let at = rest.findIndex(it => /end of the game has been triggered|takes an extra turn|^End of game/i.test(it.text)); if (at < 0) at = rest.length;
+  return [...rest.slice(0, at), { p, text: `${p} ended their turn`, how: '' }, ...out, ...rest.slice(at)];
 }
 
 /* One log entry: the action, then what it was part of (a placement action, a card's effect, a flare…). */
