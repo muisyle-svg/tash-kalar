@@ -108,7 +108,7 @@ function bmActual(g, steps, i, pos, at = null) {
     if (h === 'placement action' && /^placed /.test(tx)) nPl++;
     else if (h === 'discard action' && (m = /^discarded (.+?)(?: and put |$)/.exec(tx)) && m[1] !== 'a card') { sg.push('discard:' + m[1].split(/, | and /)[0]);
       // Beings put back at the bottom of the deck are drawn again from a deck that much bigger (for the deck running out).
-      const bk = /and put (.+) back at the bottom/.exec(tx); if (bk) retB += bk[1].split(/, | and /).filter(n => !/^Flare/.test(n) && !cards.legends.some(l => l.name === n)).length; }
+      const bk = /and put (.+) back at the bottom/.exec(tx); if (bk) retB += bk[1].split(/, | and /).filter(n => !/^Flare/.test(n) && !S.cards.legends.some(l => l.name === n)).length; }
     else if ((m = /^played (.+)'s warp effect/.exec(tx))) sg.push('warp:' + m[1]);
     else if ((m = /^thawed (.+)'s frozen effect/.exec(tx))) sg.push('thaw:' + m[1]);
     else if (/^played Flare #/.test(tx)) sg.push('flare');
