@@ -12,8 +12,10 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 ## Playing a turn (`assets/puzzle.js`)
 
 - `PZE` (top half, also runs in Node) is the engine. Every choice comes from `SV.choices(state)` = the solver's own `successors`, so play and search follow the same rules. In that mode the solver notes each board change in `state.ops`; searches leave it off.
-- `clickable` / `narrow` turn the options of an effect into squares to click: in order when a piece moves, in any order otherwise. What clicks cannot settle is offered as buttons. Steps with one option play themselves (`settle`).
-- A summon with several fitting patterns asks only when the difference matters (marked squares, arrows, pattern pieces the effect uses, piece picked up).
+- Effects are played on the board (Alex: not in a submenu). `clickable` turns each option into the squares to click, `narrow` reads the clicks, `soFar` shows the board with the clicks carried out so far. Direction cards (Cannon, Gun Tower, Fire Dragon) show arrows: click one, or any square that way, and everything in that direction resolves (the solver notes `['dir', d]`).
+- The window asks only what the board cannot show: `modes` = the same square could mean two things (move or upgrade, rank of Storm Elemental's piece), either/or cards (`MENU`), stopping early, and options off the board (gain an action, discard).
+- A summon that fits in several ways goes straight to its effect over all ways (`fold`); only a missing piece in the supply asks first which piece to pick up. Steps with one option play themselves (`settle`).
+- The card stays in the hand, marked "resolving", until its effect has finished. Reset also works while the solution is showing.
 - `check` judges the end of the turn with the solver's `judge` (tiebreakers included). solver.js is loaded only on this page.
 - Not supported: Time Elemental's extra turn, so its positions are left out. Cards drawn or returned do not matter within one turn.
 

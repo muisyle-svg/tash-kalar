@@ -92,7 +92,7 @@ const SV = (() => {
   // s: { b, act, hand[], pend, frozen, flare, disc[], gw, sup[myNL,myL,opNL,opL], d[c,h,l], sm[n,red,green,col,leg],
   //      en, poss, vd, mult, du (discard used), bomb, ee, first, mot, q[] (effect steps still to resolve, last = next), hit }
   // While a person plays a puzzle (assets/puzzle.js), REC is on and every state lists what changed on the board since the last choice
-  // (s.ops: ['move', from, to] / ['kill' | 'up' | 'down' | 'take', square] / ['place' | 'conv', square, new piece] / ['swap', a, b]). Off during searches.
+  // (s.ops: ['move', from, to] / ['kill' | 'up' | 'down' | 'take', square] / ['place' | 'conv', square, new piece] / ['swap', a, b] / ['dir', direction] first). Off during searches.
   let REC = false;
   const note = (s, ...op) => { if (REC) s.ops = [...(s.ops || []), op]; };
   const quiet = f => { const r = REC; REC = false; try { return f(); } finally { REC = r; } };
@@ -309,7 +309,7 @@ const SV = (() => {
     }
     return out;
   };
-  E['Cannon'] = (s, st, v) => opt(s, v.arrows.map(d => { const t = clone(s); for (const j of ray(st.sq, d)) if (R(t.b[j]) === 1) kill(t, j); return t; }));
+  E['Cannon'] = (s, st, v) => opt(s, v.arrows.map(d => { const t = clone(s); note(t, 'dir', d); for (const j of ray(st.sq, d)) if (R(t.b[j]) === 1) kill(t, j); return t; }));
   E['Champion'] = (s, st) => opt(s, each(NEI[st.sq].filter(j => s.b[j] < 0), j => withT(s, t => { const L = t.b[j] === -3; kill(t, j); if (L) { kill(t, st.sq); t.act++; } })));
   E['Infantry Captain'] = (s, st) => H.G(s, { k: 'G', n: 2, m: 'c', p: -1, x: st.sq });
   E['Cavalry Captain'] = (s, st) => opt(s, myPieces(s, (r, i) => i !== st.sq).map(p => push(clone(s), { k: 'cav', p, c: 1, m: 2 })));
@@ -324,7 +324,7 @@ const SV = (() => {
     for (const a of st.u) if (s.b[a] > 0 && s.b[a] < 3) for (const b of NEI[a]) if (canCmb(s, a, b)) { const t = clone(s); moveP(t, a, b); nx(t, b === st.m ? -1 : st.m, st.u.filter(j => j !== b).map(j => j === a ? b : j)); }
     return out;
   };
-  E['Gun Tower'] = (s, st, v) => opt(s, v.arrows.map(d => { const t = clone(s); let k = 0; for (const j of ray(st.sq, d)) { if (!t.b[j]) continue; if (R(t.b[j]) === 3) break; kill(t, j); if (++k === 2) break; } return t; }));
+  E['Gun Tower'] = (s, st, v) => opt(s, v.arrows.map(d => { const t = clone(s); note(t, 'dir', d); let k = 0; for (const j of ray(st.sq, d)) { if (!t.b[j]) continue; if (R(t.b[j]) === 3) break; kill(t, j); if (++k === 2) break; } return t; }));
 
   // Highland
   E['Wild Eagle'] = E['Eagle Lord'] = (s, st) => opt(s, leaps(s, st.sq, 'c'));
@@ -529,7 +529,7 @@ const SV = (() => {
   E['Ziggurat Sentinel'] = (s, st, v) => [...H.zig(clone(s), { n: 3, p: st.sq, d: v.arrows[0] }), ...[...new Set(s.disc)].filter(c => W[c] && c !== 'Merchant of Time').flatMap(c => W[c](clone(s), {}))];
 
   // Legends
-  E['Fire Dragon'] = (s, st, v) => v.arrows.map(d => { const t = clone(s); for (const dd of [(d + 7) % 8, d, (d + 1) % 8]) for (const j of ray(st.sq, dd).slice(0, 2)) if (t.b[j] && R(t.b[j]) < 3) kill(t, j); return t; });
+  E['Fire Dragon'] = (s, st, v) => v.arrows.map(d => { const t = clone(s); note(t, 'dir', d); for (const dd of [(d + 7) % 8, d, (d + 1) % 8]) for (const j of ray(st.sq, dd).slice(0, 2)) if (t.b[j] && R(t.b[j]) < 3) kill(t, j); return t; });
   E['Hell Bull'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { const t = clone(s); let p = st.sq; for (;;) { const b = STEP[p][d]; if (!canCmb(t, p, b)) break; const L = R(t.b[b]) === 3; moveP(t, p, b); p = b; out.push(clone(t)); if (L) break; } } return out; };
   E['Angel of Death'] = (s, st) => opt(s, allPieces(s, (r, i) => i !== st.sq).flatMap(j => withT(s, t => { if (!upg(t, j)) return false; moveP(t, st.sq, j); })));
   E['The Eldest Tree'] = (s, st) => { const c = NEI[st.sq].filter(j => (s.b[j] < 0 && s.b[j] > -3) || s.b[j] === 1 || !s.b[j]); return subsets(c, 0, 3).map(set => { const t = clone(s); for (const j of set) { if (t.b[j] < 0) kill(t, j); else if (t.b[j] === 1) upg(t, j); else place(t, j, 1, 1); } return t; }); };
