@@ -8,8 +8,9 @@ Pass 1 limits placements/last moves to squares that complete hand patterns or ma
 Checked against every real turn of all full-data games (each task claimed and being summoned must come out possible). Etherweave review 2026-12-09 (Alex asked): every card's warp/effect checked against its text;
 Reality Patch's "discard one card of any type from your hand" added; Time Traveler's "top card of the discard pile on top of your deck" not modelled (only matters for draws).
 Re-check of all 507 real Etherweave turns with real discard piles (755 summons + claims): every one possible except a few very deep turns that fill the search table (no "not possible").
-Seed searches in bestMove may use up to 70% of the position limit (`seedLimit`). Interpretations: distance = Chebyshev; Bomb explodes at your next action; Centaur Spearman hits the first piece beyond him;
+Seed searches in bestMove may use up to 70% of the position limit (`seedLimit`). Royal Reindeer: summoning it onto your own piece also counts as destroying a piece, so no upgrade (real turns: 24 of 24 upgraded with nothing destroyed, 0 of 2 with an own piece destroyed). Interpretations: distance = Chebyshev; Bomb explodes at your next action; Centaur Spearman hits the first piece beyond him;
 Time Elemental's extra turn ignored by `solve` (the checker's goals); `bestMove` handles it (see bestmove.js).
+`choices(s)` = successors with every board change noted in `s.ops` (`REC`), for playing a turn by hand (docs/puzzles.md); `judge(pos, goal)` = scores, end trigger and who is ahead for an end position. Both checked 2026-12-21: `solve` gives the same answers and node counts as before.
 
 ## Self-play
 

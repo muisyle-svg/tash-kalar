@@ -1,0 +1,15 @@
+[
+{"n":54,"turn":20,"level":1,"goals":[{"task":"Heroic Destruction"}]},
+{"n":51,"turn":27,"level":1,"goals":["win"]},
+{"n":30,"turn":24,"level":1,"goals":["legend",{"task":"Side Chain"}]},
+{"n":191,"turn":27,"level":1,"goals":[{"task":"Heroic Devastation"}]},
+{"n":28,"turn":16,"level":2,"goals":[{"task":"Color Conquest"}]},
+{"n":22,"turn":29,"level":2,"goals":["win"]},
+{"n":149,"turn":27,"level":2,"goals":["legend",{"task":"Devastation"}]},
+{"n":42,"turn":13,"level":2,"goals":[{"task":"Destruction"}]},
+{"n":55,"turn":25,"level":3,"goals":["legend",{"task":"End of Legends"}]},
+{"n":64,"turn":25,"level":3,"goals":["legend","kill"]},
+{"n":23,"turn":13,"level":3,"goals":["legend","kill",{"task":"Devastation"}]},
+{"n":111,"turn":8,"level":3,"goals":["legend",{"task":"Rainbow Dominance"}]},
+{"n":153,"turn":18,"level":3,"goals":[{"task":"Green Legends"}]}
+]

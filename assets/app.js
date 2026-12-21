@@ -1843,7 +1843,7 @@ function route() {
   if (['add', 'import', 'settings'].includes(page) && !adminUnlocked()) return pageLocked();
   // Old addresses (the Games list, Game page, Task checker and the test page) lead to the Replay page / Stats → Games.
   const to = h => location.replace(h);
-  ({ stats: pageStats, analysis: pageAnalysis, games: () => to('#/stats/games'), game: () => to('#/replay/' + (arg || '')), replay: () => pageAnalyze(arg, arg2, arg3), replay2: () => to('#/replay' + (arg ? '/' + arg + (arg2 ? '/' + arg2 : '') : '')), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker,
+  ({ stats: pageStats, analysis: pageAnalysis, games: () => to('#/stats/games'), game: () => to('#/replay/' + (arg || '')), replay: () => pageAnalyze(arg, arg2, arg3), replay2: () => to('#/replay' + (arg ? '/' + arg + (arg2 ? '/' + arg2 : '') : '')), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, puzzles: () => pagePuzzles(arg),
     checker: () => to('#/replay' + (arg && arg2 ? `/${arg}/${arg2}${arg3 ? '/' + arg3 : ''}` : '')), analyze: () => to('#/replay' + (arg ? '/' + arg + (arg2 ? '/' + arg2 : '') : '')), add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
 }
 /* ---------- hover cards: any card, legend or task name on the page shows the card ---------- */

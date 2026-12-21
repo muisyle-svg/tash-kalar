@@ -91,7 +91,13 @@ const SV = (() => {
   /* ---------- state ---------- */
   // s: { b, act, hand[], pend, frozen, flare, disc[], gw, sup[myNL,myL,opNL,opL], d[c,h,l], sm[n,red,green,col,leg],
   //      en, poss, vd, mult, du (discard used), bomb, ee, first, mot, q[] (effect steps still to resolve, last = next), hit }
-  const clone = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
+  // While a person plays a puzzle (assets/puzzle.js), REC is on and every state lists what changed on the board since the last choice
+  // (s.ops: ['move', from, to] / ['kill' | 'up' | 'down' | 'take', square] / ['place' | 'conv', square, new piece] / ['swap', a, b]). Off during searches.
+  let REC = false;
+  const note = (s, ...op) => { if (REC) s.ops = [...(s.ops || []), op]; };
+  const quiet = f => { const r = REC; REC = false; try { return f(); } finally { REC = r; } };
+  const clone = s => { const t = clone0(s); if (REC) t.ops = s.ops; return t; };
+  const clone0 = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
     en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al });
   // Boards are copied for every position looked at. Chrome's engine copies a plain array much faster than an Int8Array (short turns
   // took about half the time, 2026-12-21); Safari's (every iPhone browser) is the other way round. Same results either way.
@@ -121,33 +127,34 @@ const SV = (() => {
 
   // Destroy the piece on square i (enemy pieces count for destruction tasks unless `free`; `x` = how many it counts as).
   function kill(s, i, free = false, x = 1, removed = false) {
-    const v = s.b[i]; if (!v) return;
+    const v = s.b[i]; if (!v) return; note(s, 'kill', i);
     if (v < 0 && !free) s.d[R(v) - 1] += x * s.mult;
     if (!removed) s.sup[(v > 0 ? 0 : 2) + (R(v) === 3 ? 1 : 0)]++;
     if (s.gw === i) s.gw = -1;
     s.b[i] = 0;
   }
   // s.mv: the last move made in this state (not cloned, not hashed): lets the step-by-step text name moves onto your own pieces.
-  function moveP(s, a, b) { s.mv = [a, b, s.b[b]]; if (s.b[b]) kill(s, b); s.b[b] = s.b[a]; s.b[a] = 0; if (s.gw === a) s.gw = b; }
+  function moveP(s, a, b) { s.mv = [a, b, s.b[b]]; note(s, 'move', a, b); if (s.b[b]) { if (REC) quiet(() => kill(s, b)); else kill(s, b); } s.b[b] = s.b[a]; s.b[a] = 0; if (s.gw === a) s.gw = b; }
   // Put a new piece of `owner` (+1 / −1) and rank r on empty square i, if the supply has one.
   function place(s, i, owner, r) {
     const k = (owner > 0 ? 0 : 2) + (r === 3 ? 1 : 0); if (s.sup[k] <= 0 || s.b[i]) return false;
-    s.sup[k]--; s.b[i] = owner * r; return true;
+    s.sup[k]--; s.b[i] = owner * r; note(s, 'place', i, s.b[i]); return true;
   }
   function upg(s, i) {
     const v = s.b[i], r = R(v), o = v > 0 ? 0 : 2; if (!v || r === 3) return false;
     if (r === 2) { if (s.sup[o + 1] <= 0) return false; s.sup[o + 1]--; s.sup[o]++; if (s.gw === i) s.gw = -1; }
-    s.b[i] = Math.sign(v) * (r + 1); return true;
+    s.b[i] = Math.sign(v) * (r + 1); note(s, 'up', i); return true;
   }
   function downg(s, i) {
     const v = s.b[i], r = R(v), o = v > 0 ? 0 : 2; if (r < 2) return false;
     if (r === 3) { if (s.sup[o] <= 0) return false; s.sup[o]--; s.sup[o + 1]++; }
-    s.b[i] = Math.sign(v) * (r - 1); return true;
+    s.b[i] = Math.sign(v) * (r - 1); note(s, 'down', i); return true;
   }
   // Convert: the old piece is destroyed (counts if it was an enemy), a new piece of the other side takes its place.
   function convert(s, i, owner, r) {
     const k = (owner > 0 ? 0 : 2) + (r === 3 ? 1 : 0); if (s.sup[k] <= 0) return false;
-    kill(s, i); place(s, i, owner, r); return true;
+    if (REC) { note(s, 'conv', i, owner * r); quiet(() => { kill(s, i); place(s, i, owner, r); }); } else { kill(s, i); place(s, i, owner, r); }
+    return true;
   }
   const canStd = (s, a, b) => b >= 0 && b !== a && R(s.b[b]) < R(s.b[a]);
   const canCmb = (s, a, b) => b >= 0 && b !== a && R(s.b[b]) <= R(s.b[a]);
@@ -253,7 +260,7 @@ const SV = (() => {
     t.act--;
     if (t.pend === name) t.pend = null; else { const h = t.hand.slice(); h.splice(h.indexOf(name), 1); t.hand = h; }
     t.en = 0; t.poss = 0; t.vd = 0;
-    const des = t.b[sq] < 0, kd0 = t.d[2];
+    const des = t.b[sq] < 0, own = t.b[sq] > 0, kd0 = t.d[2];
     if (t.b[sq]) kill(t, sq);
     const r = c.rank, k = r === 3 ? 1 : 0;
     // No piece of that type left in the supply: one of yours outside the pattern is picked up and used (one state per choice).
@@ -270,7 +277,7 @@ const SV = (() => {
     t.lab = ['summon', name, sq];
     // After the effect: the card goes to the discard pile, or its frozen effect is put into play.
     t.q.push(c.frozen ? { k: 'frz', c: name, ...(kl ? { kd: kd0 } : {}) } : { k: 'disc', c: name, ...(kl ? { kd: kd0 } : {}) });
-    t.q.push({ k: '@' + name, sq, v: vi, u: used, des: des ? 1 : 0 });
+    t.q.push({ k: '@' + name, sq, v: vi, u: used, des: des ? 1 : 0, ...(own ? { own: 1 } : {}) }); // des / own: an enemy / own piece was destroyed by the summoning
     if (!picks) return [t];
     return picks.map(i => { const u = clone(t); u.b[i] = 0; if (u.gw === i) u.gw = c.deck === 'Nethervoid' && r < 3 ? sq : -1; u.lab = ['summon', name, sq, i]; return u; });
   }
@@ -417,7 +424,7 @@ const SV = (() => {
   F['Ice Wyvern'] = s => opt(s, empties(s, i => NEI[i].some(j => s.b[j] === 2)).map(i => { const t = clone(s); place(t, i, 1, 1); return t; }));
   E['Polar Bear'] = (s, st) => H.polar(s, { p: st.sq, n: 0 });
   H.polar = (s, st) => { const out = [s]; for (const b of NEI[st.p]) { const ok = st.n === 0 ? canCmb(s, st.p, b) : st.n === 1 ? canStd(s, st.p, b) : b >= 0 && !s.b[b]; if (!ok) continue; const t = clone(s); const hit = !!t.b[b]; moveP(t, st.p, b); if (hit && st.n < 2) push(t, { k: 'polar', p: b, n: st.n + 1 }); out.push(t); } return out; };
-  E['Royal Reindeer'] = (s, st) => { const out = [withT(s, t => { if (!st.des) upg(t, st.sq); })[0]]; for (const b of SQS) if (dist(st.sq, b) === 2 && canCmb(s, st.sq, b)) { const t = clone(s); const hit = !!t.b[b]; moveP(t, st.sq, b); if (!hit && !st.des) upg(t, b); out.push(t); } return out; };
+  E['Royal Reindeer'] = (s, st) => { const out = [withT(s, t => { if (!st.des && !st.own) upg(t, st.sq); })[0]]; for (const b of SQS) if (dist(st.sq, b) === 2 && canCmb(s, st.sq, b)) { const t = clone(s); const hit = !!t.b[b]; moveP(t, st.sq, b); if (!hit && !st.des && !st.own) upg(t, b); out.push(t); } return out; };
   E['Snow Fox'] = (s, st) => H.G(s, { k: 'G', n: 2, m: 's', p: st.sq });
   E['Snow Monster'] = (s, st) => { const c = enPieces(s, (r, i) => r === 1 && dist(i, st.sq) <= 2 && NEI[i].some(j => s.b[j] > 0)); for (const j of c) kill(s, j); return [s]; };
   E['War Sled'] = (s, st, v) => H.sled(s, { p: st.sq, n: 3, d: -1, a: v.arrows });
@@ -490,10 +497,10 @@ const SV = (() => {
   E['Greater Shadow Twin'] = s => s.disc.includes('Lesser Shadow Twin') ? opt(s, allPieces(s, (r, i) => r === 2 && NEI[i].filter(j => s.b[j] > 0).length >= 2).map(j => withT(s, t => kill(t, j))[0])) : [s];
   E['Lesser Shadow Twin'] = s => { if (!s.disc.includes('Greater Shadow Twin')) return [s]; const out = [s]; for (const p of myPieces(s)) for (const set of subsets(NEI[p].filter(j => R(s.b[j]) === 1), 1, 2)) { const t = clone(s); for (const j of set) kill(t, j); out.push(t); } return out; };
   E['Iris of Eternity'] = (s, st) => opt(s, NEI[st.sq].filter(j => R(s.b[j]) === 3).map(j => withT(s, t => kill(t, j))[0]), withT(s, t => { if (!upg(t, st.sq)) return false; if (t.b[st.sq] === 3) { t.sm[4]++; t.hand = t.hand.filter(c => !CARD[c].legend); } }));
-  W['Merchant of Time'] = s => { const c = allPieces(s, (r, i) => !RED[i] && !GREEN[i]); if (!c.length) return [s]; return c.map(i => { const t = clone(s); t.mot = t.b[i]; if (t.gw === i) t.gw = -1; t.b[i] = 0; return t; }); };
-  E['Merchant of Time'] = s => { if (!s.mot) return [s]; const r = R(s.mot), out = []; for (const b of SQS) if (!RED[b] && !GREEN[b] && R(s.b[b]) < r) { const t = clone(s); if (t.b[b]) kill(t, b); t.b[b] = t.mot; t.mot = 0; out.push(t); } return out.length ? out : [s]; };
+  W['Merchant of Time'] = s => { const c = allPieces(s, (r, i) => !RED[i] && !GREEN[i]); if (!c.length) return [s]; return c.map(i => { const t = clone(s); t.mot = t.b[i]; if (t.gw === i) t.gw = -1; t.b[i] = 0; note(t, 'take', i); return t; }); };
+  E['Merchant of Time'] = s => { if (!s.mot) return [s]; const r = R(s.mot), out = []; for (const b of SQS) if (!RED[b] && !GREEN[b] && R(s.b[b]) < r) { const t = clone(s); if (t.b[b]) kill(t, b); t.b[b] = t.mot; t.mot = 0; note(t, 'place', b, t.b[b]); out.push(t); } return out.length ? out : [s]; };
   W['Paradox Worm'] = s => { const c = enPieces(s, r => r === 1); const base = c.length ? c.map(j => withT(s, t => upg(t, j))[0]) : [s]; return each(base, t => t.pend && t.pend !== 'Merchant of Time' ? [t, withT(t, u => { u.disc = addDisc(u.disc, u.pend); u.pend = null; })[0]] : [t]); };
-  E['Paradox Worm'] = s => { const out = [s]; for (const a of myPieces(s, r => r < 3)) for (const b of enPieces(s, r => r === R(s.b[a]))) { const t = clone(s); const v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; if (t.gw === a) t.gw = b; out.push(t); } return out; };
+  E['Paradox Worm'] = s => { const out = [s]; for (const a of myPieces(s, r => r < 3)) for (const b of enPieces(s, r => r === R(s.b[a]))) { const t = clone(s); const v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; if (t.gw === a) t.gw = b; note(t, 'swap', a, b); out.push(t); } return out; };
   W['Polarity Queen'] = s => { const e = s.sup[0] > 0 ? empties(s, i => NEI[i].some(j => s.b[j] < 0)) : []; return e.length ? e.map(i => withT(s, t => place(t, i, 1, 1))[0]) : [s]; };
   E['Polarity Queen'] = (s, st) => {
     const out = [], ps = myPieces(s, (r, i) => r < 3 && i !== st.sq);
@@ -508,7 +515,7 @@ const SV = (() => {
   W['Translocationist'] = s => { s.act++; return [s]; };
   E['Translocationist'] = s => {
     const out = [s]; const hs = myPieces(s, r => r === 2), cs = myPieces(s, r => r === 1);
-    const swap = (t, a, b) => { const v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; if (t.gw === a) t.gw = b; else if (t.gw === b) t.gw = a; };
+    const swap = (t, a, b) => { const v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; if (t.gw === a) t.gw = b; else if (t.gw === b) t.gw = a; note(t, 'swap', a, b); };
     for (const h of hs) for (const c of cs) { const t = clone(s); swap(t, h, c); out.push(t); for (const h2 of hs) for (const c2 of cs) if (h2 !== h && c2 !== c && h2 > h) { const u = clone(t); swap(u, h2, c2); out.push(u); } }
     return out;
   };
@@ -725,28 +732,8 @@ const SV = (() => {
   function traceOf(trail, goal, end) {
     return { task: end.task, end, steps: trail.map(t => ({ lab: t.lab || null, b: Array.from(t.b), act: t.act, hand: t.hand.slice(), pend: t.pend, frozen: t.frozen, flare: t.flare, mv: t.mv || null, eff: t.q.filter(x => x.k[0] === '@' || x.k[0] === '~' || x.k[0] === '*').map(x => x.k) })) };
   }
-  function solve(pos, goal, opts = {}) {
-    // "Destroy an enemy legend" with no being named: try each being in hand (or pending) in turn, legends first.
-    if (goal.killLeg && !goal.summon) {
-      const t0 = Date.now(), cands = [...new Set([...(pos.hand || []), ...(pos.pending ? [pos.pending] : [])])].filter(c => CARD[c] && (!goal.legend || CARD[c].legend))
-        .sort((a, b) => CARD[b].rank - CARD[a].rank);
-      let nodes = 0, unsure = false;
-      for (const c of cands) {
-        const g = { ...goal, summon: c }; if (CARD[c].legend) delete g.legend; // a legend that kills meets "summon a legend" too
-        const r = solve(pos, g, { ...opts, progress: opts.progress && (n => opts.progress(nodes + n)) }); nodes += r.nodes;
-        if (r.ok) return { ...r, nodes, ms: Date.now() - t0 };
-        if (r.ok === null) unsure = true;
-      }
-      return { ok: unsure ? null : false, nodes, ms: Date.now() - t0 };
-    }
-    const limit = opts.limit || 2e6, t0 = Date.now(), deadline = opts.deadline || 0; let seen, nodes0 = 0, passLimit = 0, timedOut = false;
-    if (goal.sq != null && typeof goal.sq === 'string') { const [x, y] = goal.sq.split(',').map(Number); goal = { ...goal, sq: at(x, y) }; }
-    const taskOk = goal.task ? TASKS[goal.task] : null; if (goal.task && !taskOk) throw new Error('Unknown task ' + goal.task);
-    if (goal.summon && !CARD[goal.summon]) throw new Error('Unknown card ' + goal.summon);
-    if (goal.points != null) goal = { ...goal, points: Number(goal.points) };
-    goal = { ...goal, pure: !!goal.summon && !goal.task && !goal.legend && !goal.endgame && !goal.lead && goal.points == null };
-    DISC_ANY = !!(goal.endgame && pos.deck != null && pos.deck > 0);
-    const s0 = initState(pos);
+  // Scores, end of the game and who is ahead if the turn ended in a given state (used by solve and by the puzzles).
+  function judge(pos, goal) {
     // End of the game (High Form): at the end of this turn either player has 9+ points (tasks + legendary pieces − 2 for a
     // pending being), or you draw the last card of your deck. The task you claim this turn counts toward your points.
     const VAL = {}; for (const t of TASK_LIST) VAL[t.name] = t.value;
@@ -775,6 +762,31 @@ const SV = (() => {
     // On the last turn of the game "take the lead" means winning: a points tie goes to more upgraded pieces on the board, then to more
     // pieces on the board (all 16 tied games in the data follow this; 6 were tied on upgraded pieces). A full tie is not counted as a win.
     const ahead = s => { const [me, op] = scores(s); if (me !== op) return me > op; if (!pos.lastTurn) return false; const c = counts(s); return c.mu !== c.ou ? c.mu > c.ou : c.mn > c.on; };
+    return { scores, endgame, endInfo, ahead };
+  }
+  function solve(pos, goal, opts = {}) {
+    // "Destroy an enemy legend" with no being named: try each being in hand (or pending) in turn, legends first.
+    if (goal.killLeg && !goal.summon) {
+      const t0 = Date.now(), cands = [...new Set([...(pos.hand || []), ...(pos.pending ? [pos.pending] : [])])].filter(c => CARD[c] && (!goal.legend || CARD[c].legend))
+        .sort((a, b) => CARD[b].rank - CARD[a].rank);
+      let nodes = 0, unsure = false;
+      for (const c of cands) {
+        const g = { ...goal, summon: c }; if (CARD[c].legend) delete g.legend; // a legend that kills meets "summon a legend" too
+        const r = solve(pos, g, { ...opts, progress: opts.progress && (n => opts.progress(nodes + n)) }); nodes += r.nodes;
+        if (r.ok) return { ...r, nodes, ms: Date.now() - t0 };
+        if (r.ok === null) unsure = true;
+      }
+      return { ok: unsure ? null : false, nodes, ms: Date.now() - t0 };
+    }
+    const limit = opts.limit || 2e6, t0 = Date.now(), deadline = opts.deadline || 0; let seen, nodes0 = 0, passLimit = 0, timedOut = false;
+    if (goal.sq != null && typeof goal.sq === 'string') { const [x, y] = goal.sq.split(',').map(Number); goal = { ...goal, sq: at(x, y) }; }
+    const taskOk = goal.task ? TASKS[goal.task] : null; if (goal.task && !taskOk) throw new Error('Unknown task ' + goal.task);
+    if (goal.summon && !CARD[goal.summon]) throw new Error('Unknown card ' + goal.summon);
+    if (goal.points != null) goal = { ...goal, points: Number(goal.points) };
+    goal = { ...goal, pure: !!goal.summon && !goal.task && !goal.legend && !goal.endgame && !goal.lead && goal.points == null };
+    DISC_ANY = !!(goal.endgame && pos.deck != null && pos.deck > 0);
+    const s0 = initState(pos);
+    const { scores, endgame, endInfo, ahead } = judge(pos, goal);
     const scoreOk = s => { if (!goal.lead && goal.points == null) return true; const [me] = scores(s); return (!goal.lead || ahead(s)) && (goal.points == null || me >= goal.points); };
     const done = s => (!taskOk || taskOk(s)) && ((!goal.summon && !goal.killLeg) || s.hit) && (!goal.legend || s.sm[4] > 0) && (!goal.endgame || endgame(s)) && scoreOk(s);
     let nodes = 0, trail = null; const LIMIT = {};
@@ -1522,7 +1534,13 @@ const SV = (() => {
   // Which halves of the flare are usable on this board (the same rule the site uses elsewhere).
   function flareReady(pos) { const s = initState(pos), c = counts(s); if (s.flare < 0) return null; const [, , nh, nt] = FLARES[s.flare]; return { upper: c.ou - c.mu >= nh, lower: c.on - c.mn >= nt }; }
   const MODELLED = () => Object.keys(CARD).filter(n => !E[n]);
-  return { persist, setCards, solve, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy, readyCost, patternGap, spotCount, NEI: () => NEI, CENTRAL: () => CENTRAL, placementsFor, RED, GREEN, SQS, colorKey, summonKey, H2BAR } };
+  /* ---------- playing a turn by hand (puzzles) ---------- */
+  // Every legal next state from s, each with s.ops = what it changes on the board (see REC). The discard action is always offered.
+  function choices(s) {
+    const d = DISC_ANY; REL = null; REC = true; DISC_ANY = true;
+    try { const t = clone(s); t.ops = []; t.lab = null; return successors(t, {}); } finally { REC = false; DISC_ANY = d; }
+  }
+  return { persist, setCards, solve, choices, judge, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy, readyCost, patternGap, spotCount, NEI: () => NEI, CENTRAL: () => CENTRAL, placementsFor, RED, GREEN, SQS, colorKey, summonKey, H2BAR } };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SV;
