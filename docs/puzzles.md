@@ -6,7 +6,7 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 
 - One turn per puzzle; any sequence that meets the goals counts. Unlimited undo and reset. "Show solution" is allowed (unlike edited positions in the turn checks).
 - Hard = many possible turns, very few that work, found by chaining extra actions, extra movement or destroying your own pieces to use a flare.
-- Never show that a being can be summoned, or where: no notes, dimmed cards or highlighted squares; a wrong square only says it cannot be summoned there. Whether the flare is usable is shown. Squares for an effect that is already resolving are highlighted.
+- Never show that a being can be summoned, or where: no notes, dimmed cards or highlighted squares; a wrong square only says it cannot be summoned there. The flare status and both sides' piece counts are the first panel beside the board (`pzFlare`; below it on a phone) and update with every change, also while hovering an option: nobody should have to count pieces. Squares for an effect that is already resolving are highlighted.
 - No scores. Only a "solved" mark is kept in the browser (`tk-puzzles`).
 
 ## Playing a turn (`assets/puzzle.js`)

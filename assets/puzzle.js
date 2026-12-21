@@ -144,10 +144,10 @@ const PZE = (() => {
 
 /* ---------- the page ---------- */
 const PZ_LEVEL = { 1: 'Warm-up', 2: 'Tricky', 3: 'Fiendish' };
-let PZ_LIST = null, PZ = null;
+let PZ_LIST = null, PZ = null, PZ_SV = null;
 async function pzLoad() {
   if (!PZ_LIST) PZ_LIST = (await fetch('data/puzzles.json?t=' + Date.now()).then(r => r.json())).puzzles;
-  if (typeof SV === 'undefined') await new Promise((ok, no) => { const el = document.createElement('script'), m = ([...document.scripts].map(s => s.src).find(s => /puzzle\.js\?v=/.test(s)) || '').match(/v=(\d+)/); el.src = 'assets/solver.js?v=' + (m ? m[1] : ''); el.onload = ok; el.onerror = () => no(new Error('solver.js')); document.head.append(el); });
+  if (typeof SV === 'undefined') await (PZ_SV = PZ_SV || new Promise((ok, no) => { const el = document.createElement('script'), m = ([...document.scripts].map(s => s.src).find(s => /puzzle\.js\?v=/.test(s)) || '').match(/v=(\d+)/); el.src = 'assets/solver.js?v=' + (m ? m[1] : ''); el.onload = ok; el.onerror = () => { PZ_SV = null; no(new Error('solver.js')); }; document.head.append(el); }));
   SV.setCards(S.cards);
 }
 const pzSolved = () => store.get('tk-puzzles', []);
@@ -228,7 +228,7 @@ function pzRender() {
     }
   }
   const e = PZE.check(p.pos, p.goals, s), res = PZ.res, used = PZ.hist.length > 1;
-  const fl = p.pos.flare >= 0 ? S.cards.flares[p.pos.flare] : null, n = e.end.counts, canFl = kind('flare'), diff = (d, w) => d > 0 ? `opponent has ${d} more now` : d < 0 ? `you have ${-d} more now` : 'level now';
+  const canFl = kind('flare');
   const card = (name, k, note, on) => `<button type="button" class="ckslot pzc ${PZ.card && PZ.card.name === name && PZ.card.k === k ? 'on' : ''} ${on ? '' : 'dim'}" data-card-k="${k}" data-name="${esc(name)}" ${view || eff ? 'disabled' : ''} title="${esc(name)}">${artOn() ? artHTML(name, p.skins[0]) : `<span class="pztxt" data-nocard><b>${esc(name)}</b>${patternHTML((allCards().find(c => c.name === name) || {}).pattern, 12)}</span>`}<small>${esc(note)}</small></button>`;
   const board = o => pzBoard(o.s || s, p, { ...b, ...o });
   const log = view ? PZ.sol : PZ.hist;
@@ -236,13 +236,13 @@ function pzRender() {
   <div class="ckgrid pz"><div>
     <div class="panel pzgoal"><div class="pzgoals">${p.goals.map((g, i) => `<div class="pzg ${res ? (res.met[i] ? 'yes' : 'no') : ''}">${g.task ? artOn() ? artHTML(g.task, null, 150) : '' : ''}<div><b>${res ? (res.met[i] ? '✓ ' : '✗ ') : ''}${esc(PZE.goalText(g))}</b>${g.task ? `<div class="small">${esc(S.cards.tasks.find(t => t.name === g.task).task)}</div>` : g === 'win' ? '<div class="small">This is the last turn. Points decide, then upgraded pieces, then pieces on the board.</div>' : ''}</div></div>`).join('')}</div>
       ${res ? `<p class="pzres ${res.ok ? 'yes' : 'no'}" role="status">${res.ok ? '<b>Solved!</b> ' : '<b>Not yet.</b> '}${pzResText(res, p)}</p>` : ''}</div>
-    <div class="panel"><div class="pzwho">${[1, -1].map(v => `<span>${pzPiece(v, p)} ${v > 0 ? 'You' : 'Opponent'}</span>`).join('')}</div><div id="pzB">${board({})}</div>
+    <div class="panel"><div id="pzB">${board({})}</div>
       <div class="pzbar"><button class="ghost" id="pzUndo" ${used && !view ? '' : 'disabled'}>Undo</button><button class="ghost" id="pzReset" ${used && !view ? '' : 'disabled'}>Reset</button><button id="pzGo" ${eff || view ? 'disabled' : ''}>Submit turn</button><button class="ghost" id="pzShow" ${view ? 'disabled' : ''}>Show solution</button></div></div>
   </div><div>
+    <div class="panel" id="pzF">${pzFlare(s, p, view)}</div>
     <div class="panel pzprompt" id="pzP">${prompt}</div>
-    <div class="panel"><h3>Your hand</h3><div class="ckslots pzhand">${s.hand.map(c => card(c, 'hand', '', true)).join('')}${s.pend ? card(s.pend, 'pend', 'pending', true) : ''}${s.frozen ? card(s.frozen, 'frozen', 'frozen effect: use it', true) : ''}${s.flare >= 0 ? card(`Flare #${s.flare + 1}`, 'flare', canFl ? 'usable now' : 'not usable now', canFl) : ''}</div>
-      ${fl ? s.flare >= 0 ? `<ul class="small pzfl"><li class="${n.ou - n.mu >= fl.heroic ? 'on' : ''}"><b>Upper</b> needs the opponent ${fl.heroic}+ upgraded pieces ahead (${diff(n.ou - n.mu)}): ${esc(fl.heroic_effect)}</li><li class="${n.on - n.mn >= fl.total ? 'on' : ''}"><b>Lower</b> needs the opponent ${fl.total}+ pieces ahead (${diff(n.on - n.mn)}): ${esc(fl.total_effect)}</li></ul>` : '<p class="small muted">Flare played.</p>' : ''}</div>
-    <div class="panel"><h3>Position</h3><p class="small">You have ${n.mn} pieces (${n.mu} upgraded), the opponent ${n.on} (${n.ou} upgraded). Your supply: ${s.sup[0]} common/heroic, ${s.sup[1]} legendary. This turn: ${s.d[0] + s.d[1] + s.d[2]} enemy piece${s.d[0] + s.d[1] + s.d[2] === 1 ? '' : 's'} destroyed, ${s.sm[0]} being${s.sm[0] === 1 ? '' : 's'} summoned.</p>
+    <div class="panel"><h3>Your hand</h3><div class="ckslots pzhand">${s.hand.map(c => card(c, 'hand', '', true)).join('')}${s.pend ? card(s.pend, 'pend', 'pending', true) : ''}${s.frozen ? card(s.frozen, 'frozen', 'frozen effect: use it', true) : ''}${s.flare >= 0 ? card(`Flare #${s.flare + 1}`, 'flare', canFl ? 'usable now' : 'not usable now', canFl) : ''}</div></div>
+    <div class="panel"><h3>Position</h3><p class="small">Your supply: ${s.sup[0]} common/heroic, ${s.sup[1]} legendary. This turn: ${s.d[0] + s.d[1] + s.d[2]} enemy piece${s.d[0] + s.d[1] + s.d[2] === 1 ? '' : 's'} destroyed, ${s.sm[0]} being${s.sm[0] === 1 ? '' : 's'} summoned.</p>
       ${p.goals.includes('win') ? `<p class="small">Score before this turn's task: you <b>${e.end.me - e.end.claim}</b>, opponent <b>${e.end.op}</b> (task points plus legendary pieces on the board${s.pend ? ', −2 for your pending being' : ''}${p.pos.oppPending ? ', −2 for their pending being' : ''}).</p><p class="small">Tasks on offer (claim one at most):</p><div class="pztasks">${p.pos.offer.map(t => artOn() ? `<div class="cn" data-card="${esc(t)}">${artHTML(t)}</div>` : `<div class="small">${esc(t)}</div>`).join('')}</div>` : ''}</div>
     <div class="panel"><h3>${view ? 'Solution' : 'Your turn so far'}</h3>${log.length > 1 ? `<ol class="pzlog">${log.slice(1).map((x, i) => `<li class="${x.head ? 'head' : 'sub'} ${view && i + 1 === PZ.at ? 'on' : ''}" ${view ? `data-at="${i + 1}"` : ''}>${x.lines.length ? x.lines.map(l => `<div>${esc(l)}</div>`).join('') : '<div class="muted">Did nothing more</div>'}</li>`).join('')}</ol>` : '<p class="muted small">Nothing yet.</p>'}</div>
   </div></div>`;
@@ -254,7 +254,7 @@ function pzRender() {
   document.querySelectorAll('#pzP [data-b]').forEach(el => {
     const x = btns[+el.dataset.b]; el.onclick = x.go; if (!x.prev) return;
     const o = x.prev.b ? { s: x.prev, next: [], sel: [], last: s.b.map((v, i) => v !== x.prev.b[i] ? i : -1).filter(i => i >= 0) } : x.prev;
-    el.onmouseenter = el.onfocus = () => { B.innerHTML = board(o); }; el.onmouseleave = el.onblur = () => { B.innerHTML = board({}); };
+    const F = $('#pzF'); el.onmouseenter = el.onfocus = () => { B.innerHTML = board(o); if (o.s) F.innerHTML = pzFlare(o.s, p, true); }; el.onmouseleave = el.onblur = () => { B.innerHTML = board({}); F.innerHTML = pzFlare(s, p, view); };
   });
   document.querySelectorAll('.pzc').forEach(el => el.onclick = () => {
     const k = el.dataset.cardK, name = el.dataset.name; PZ.sq = null;
@@ -262,11 +262,23 @@ function pzRender() {
     if (k === 'frozen') return pzPlay(kind('thaw'));
     PZ.card = PZ.card && PZ.card.name === name && PZ.card.k === k ? null : { name, k }; pzRender();
   });
+  $('#pzF').onclick = ev => { if (ev.target.closest('#pzFl') && canFl) pzPlay(canFl); };
   document.querySelectorAll('.pzlog [data-at]').forEach(el => el.onclick = () => { PZ.at = +el.dataset.at; pzRender(); });
   $('#pzUndo').onclick = () => { PZ.hist.pop(); PZ.card = PZ.sq = PZ.clicks = PZ.res = null; pzRender(); };
   $('#pzReset').onclick = () => pzOpen(p);
   $('#pzGo').onclick = () => { const r = PZE.check(p.pos, p.goals, s); PZ.card = PZ.sq = null; PZ.res = { ...r, ok: r.met.every(Boolean) }; if (PZ.res.ok && !pzSolved().includes(p.id)) store.set('tk-puzzles', [...pzSolved(), p.id]); pzRender(); };
   $('#pzShow').onclick = () => { const w = PZE.walk(p.pos, p.sol); if (!w) return toast('The stored solution could not be loaded.'); PZ.sol = [PZ.hist[0], ...w.slice(1).map((path, i) => pzStop(w[i][w[i].length - 1], path))]; PZ.at = 1; PZ.res = null; pzRender(); };
+}
+// Piece counts and flare status of a state, shown at the top beside the board (below it on a phone) and redrawn after every change (and for a previewed option).
+function pzFlare(s, p, view) {
+  let mn = 0, mu = 0, on = 0, ou = 0; for (const v of s.b) { if (v > 0) { mn++; if (v > 1) mu++; } else if (v < 0) { on++; if (v < -1) ou++; } }
+  const f = p.pos.flare >= 0 ? S.cards.flares[p.pos.flare] : null, played = f && s.flare < 0, up = f && ou - mu >= f.heroic, low = f && on - mn >= f.total, any = !played && (up || low), busy = s.q.length > 0;
+  const lead = d => d > 0 ? `opponent +${d}` : d < 0 ? `you +${-d}` : 'level';
+  const half = (name, ok, d, need, what, eff) => `<div class="ckfh ${ok ? 'on' : ''}"><div class="ckfh-h"><b>${name}</b><span class="ckfh-s">${ok ? '✓ Usable' : `${need - d} short`}</span></div><div class="ckfh-m"><i style="width:${Math.max(0, Math.min(100, d / need * 100))}%"></i></div><div class="small">Opponent ahead by <b>${Math.max(0, d)}</b> ${what} (needs <b>${need}</b>)</div><div class="ckfh-e">${esc(eff)}</div></div>`;
+  return `<div class="pzcount"><span></span><b>${pzPiece(1, p)} You</b><b>${pzPiece(-1, p)} Opponent</b><b>Lead</b>
+      <span>All pieces</span><i>${mn}</i><i>${on}</i><span>${lead(on - mn)}</span><span>Upgraded</span><i>${mu}</i><i>${ou}</i><span>${lead(ou - mu)}</span></div>
+    ${!f ? '<p class="small muted">No flare in this puzzle.</p>' : played ? `<div class="pzflh"><b>Flare #${p.pos.flare + 1}</b><span class="pzflb">Used this turn</span></div>` : `<div class="pzflh ${any ? 'on' : ''}"><b>Flare #${p.pos.flare + 1}</b><span class="pzflb">${any ? `${up && low ? 'Both halves' : up ? 'Upper half' : 'Lower half'} usable${busy ? ' after this effect' : ' now'}` : 'Not usable yet'}</span>${any && !view ? `<button id="pzFl" ${busy ? 'disabled' : ''}>Play flare</button>` : ''}</div>
+    <div class="ckfh2">${half('Upper', up, ou - mu, f.heroic, 'upgraded pieces', f.heroic_effect)}${half('Lower', low, on - mn, f.total, 'pieces', f.total_effect)}</div>`}`;
 }
 // The card or flare whose effect is resolving, and its text.
 function pzSource() { for (let i = PZ.hist.length - 1; i > 0; i--) { const h = PZ.hist[i]; if (h.head) { const m = /^(?:Summon (.+?) on [A-I]\d|Thaw (.+?)'s|Play (Flare #\d+)|Play (.+?)'s warp)/.exec(h.lines[0]); if (m) return m[1] || m[2] || m[3] || m[4]; } } return ''; }
