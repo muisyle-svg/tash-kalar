@@ -23,13 +23,14 @@ This file is loaded in full by every session: keep it under ~6 KB. Details live 
 | Stats, Analysis, Cards, Tracker, routes, saving | `assets/app.js` (one function per page/section) | docs/stats.md |
 | Replay page, board editor, turn checks, artwork | `pageAnalyze` in app.js, `replay.js`, `checker.js`, `art.js` | docs/replay.md |
 | Best move: search, rating, panel | `bestmove.js`, `bestMove()` in `solver.js` | docs/bestmove.md (one section) |
+| Full game analysis (Replay tab) | `gameanalysis.js`, `data/analysis/`, `tools/game-analysis/` | docs/analysis.md |
 | Card effects, legal moves, "possible?" answers | `solver.js` | docs/solver.md, docs/rules.md |
 | Import, data files, BGA notifications | `bga-import.js`, `derive.js`, `data/` | docs/bga-data.md |
 | Puzzle Mode (`#/puzzles`, not in the menu yet) | `puzzle.js`, `data/puzzles.json`, `tools/puzzles/` | docs/puzzles.md |
 | Scoring, end of game, supply, schools | | docs/rules.md |
 | Tuning, calibration | `tools/tune-bestmove/` | its README.md |
 
-Script order in index.html: help, art, derive, replay, checker, bestmove, puzzle, app. Add game / Import / Settings are editor-only (`adminUnlocked()`: a GitHub token that can push).
+Script order in index.html: help, art, derive, replay, checker, bestmove, puzzle, gameanalysis, app. Add game / Import / Settings are editor-only (`adminUnlocked()`: a GitHub token that can push).
 `.github/workflows/garagegames.yml` tells the garage-games-guide repo to refresh its copy on every push to main (secret `GARAGEGAMES_DEPLOY_TOKEN`).
 Google Sheet log: `1e0MXLjcWXx7ArNL_Vg4X1_vLFbzIDVcovoxzUxP_g68`, tab "Furf" (sheetId 0).
 

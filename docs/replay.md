@@ -9,7 +9,7 @@ The pages it replaced on 2026-12-10 (Games list, Game page, Task checker) are in
 - Top: game picker, unchanged/edited tag (`#ckState`, with reset), game info line (`.azinfo`).
 - Left: board window (`.azwin`): turn line (`ckTurnLineHTML`), timeline (`#azCtl` in `#azIn`; "Expand timeline" moves it to `#azTop`, `tk-az-wide`), note (`#azNote`), board editor; then Tasks panel (`#azTasks`, display only: 3 on offer + the next); "This turn" log; folded "Whole game log" (`gameLogHTML`).
 - Right: both hands side by side in the same frame (`.az2hand`, built in `place()`): name, you/opponent, score + deck (`ckScoreSideHTML`), pieces, then `.az2cards`, 4 per row: your `slotsHTML` from ckRender, or the opponent's step hand via `R.cardBox` (beings → legends → flare, then pending / frozen with a caption).
-- Below: folded "Flare details, score and options" (`#azOptsWin`, `cardsExtra`, `tk-az2-opts-open`), then one tool at a time in tabs (`tk-az2-tool`): Best move (default) or Check this turn + What the checker assumes.
+- Below: folded "Flare details, score and options" (`#azOptsWin`, `cardsExtra`, `tk-az2-opts-open`), then one tool at a time in tabs (`tk-az2-tool`): Best move (default), Check this turn + What the checker assumes, or Full game analysis (docs/analysis.md; its own box `#azGa`, not redrawn when stepping).
 - Best move result: `bmCompareHTML` (suggested and actual end boards side by side, changed squares marked by `bmEndBoard`, verdict from `bmActualHTML`, steps of both), then "Why" cards (`bmWhyCards`: what decided it + stat cards); details, other plans and caveats are folded. Alex wanted the reasons that decided it, not a list of obvious facts.
 
 ## Timeline and loading positions

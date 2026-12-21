@@ -896,6 +896,7 @@ const SV = (() => {
   const persist0 = (R, hz) => hz >= 1 ? R - 1 : (1 - hz ** (R - 1)) / (1 - hz);
   const TE_N = 'Time Elemental';
   // Refit 2026-12-16 with the summon-spots term `spots` (see full()): CV log loss 0.5893 → 0.5875.
+  // When these or anything else that changes a rating changes: bump GA_ENGINE in gameanalysis.js (saved game analyses).
   const BMW = { MU: .851, SIG: 1.455, tb: .074, up: .023, pc: .027, flow: .213, flowD: .12, meS: .81, meTask: 1.073, meFl: .452, meHold: .238, oTask: .819, oLeg: 1.981, oBeing: .547, oFlare: .891, oKeep: .336, oPend: 2.722, hT: .626, hL: .948, hz: .362, TE: 1.29, spots: .079, lt: .188, kL: 1, kX: .045 };
   const LTBAR = 1.289; // mean of f.ltM over the 4,992 real turns; lt fitted alone (CV log loss 0.5851 with or without it)
   // Tasks that need beings (destruction / summoning), plus colour/position tasks that need upgrades: the chance a player

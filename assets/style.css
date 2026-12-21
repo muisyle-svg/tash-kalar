@@ -377,3 +377,12 @@ button.cklink{padding:1px 8px;font-size:12px}
 .pztasks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .pzlog{margin:0;padding:0;list-style:none;font-size:14px}.pzlog li{padding:3px 8px;border-left:3px solid transparent}.pzlog li.head{font-weight:600;margin-top:6px}.pzlog li.head div+div{font-weight:400}.pzlog li.sub{margin-left:12px}.pzlog li[data-at]{cursor:pointer}.pzlog li.on{background:#f6ecd2;border-color:#d9a520}
 @media (max-width:900px){.pz .pzprompt{position:sticky;bottom:0;z-index:3;box-shadow:0 -4px 14px rgba(0,0,0,.12);max-height:42vh;overflow:auto}}
+/* Full game analysis */
+.gabox{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0 0 12px;background:#fbf9f4}.gabox p{margin:0 0 8px}
+.gabar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:0 0 10px}.gabar i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.gahead{font-size:19px;font-weight:700;margin:2px 0 4px}.ga h4{margin:18px 0 6px}.ga p{margin:4px 0 8px}
+.gawho{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}.gaacc{display:flex;align-items:baseline;gap:8px;margin-top:4px}.gaacc .wbig{font-size:30px}
+.gachart{width:100%;height:auto;display:block}.gahit{cursor:pointer}.gahit:hover{fill:rgba(122,74,28,.08)}.garead{min-height:2.9em}
+.gakey{list-style:none;padding:0;margin:8px 0}.gakey>li{border-left:3px solid var(--line);padding:2px 0 2px 12px;margin:0 0 12px}.gakey p{margin:2px 0 4px}
+.tag.ga-big{background:#f3d0cc;color:#8a1f1a}.tag.ga-medium{background:#f8dfc0;color:#7a430c}.tag.ga-small{background:#f3ecc9;color:#62520f}
+.gabal .wneg i{background:var(--furf)}.gabal .wpos i{background:var(--alex)}.ga tr.on{background:#f6efe2}.ga .tag{white-space:nowrap}

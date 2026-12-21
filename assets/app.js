@@ -1459,15 +1459,16 @@ async function pageAnalyze(n, t, card) {
     <div class="ckgrid azgrid az2"><div class="azleft"><div class="panel azwin"><div class="azhead"><div id="azTurn"></div><button class="ghost small" id="azWide"></button></div><div id="azIn"><div id="azCtl"><p class="muted">Loading…</p></div></div><p id="azNote" class="small muted aznote"></p><div id="azBoard"></div></div><div class="panel az2tasks" id="azTasks"></div><div id="azLog"></div><details class="panel logacc" id="azFull"><summary><b>Whole game log</b></summary><div class="log" id="azFullLog"><p class="muted small">Loading…</p></div></details></div>
       <div class="az2right"><div id="azHands" class="azhands az2hands"></div>
         <details class="panel az2opts" id="azOptsWin"><summary><b>Flare details, score and options</b> <span id="azOptsSum" class="small muted"></span></summary><div id="azOpts"></div></details>
-        <div class="panel az2tools"><div class="az2tabs" role="tablist"><button class="ghost" data-tool="bm" role="tab">Best move suggestion</button><button class="ghost" data-tool="ck" role="tab">Check this turn</button></div><div id="azCol"></div></div></div></div>`;
+        <div class="panel az2tools"><div class="az2tabs" role="tablist"><button class="ghost" data-tool="bm" role="tab">Best move suggestion</button><button class="ghost" data-tool="ck" role="tab">Check this turn</button><button class="ghost" data-tool="ga" id="azGaTab" role="tab">Full game analysis</button></div><div id="azCol"></div><div id="azGa" hidden></div></div></div></div>`;
   // The timeline sits in the board window; "Wide timeline" moves it back to a full-width bar above (choice kept per browser).
   const wide = on => { store.set('tk-az-wide', on); $(on ? '#azTop' : '#azIn').appendChild($('#azCtl'));
     $('#azWide').textContent = on ? 'Collapse timeline' : 'Expand timeline'; $('#azWide').title = on ? 'Put the timeline back in the board window' : 'Show the timeline as a full-width bar above'; };
   wide(!!store.get('tk-az-wide', false)); $('#azWide').onclick = () => wide(!store.get('tk-az-wide', false));
   // Which tool is shown (best move by default) and whether the options window is open, kept per browser.
-  const tool = () => store.get('tk-az2-tool', 'bm') === 'ck' ? 'ck' : 'bm';
+  const tool = () => { const t = store.get('tk-az2-tool', 'bm'); return ['ck', 'ga'].includes(t) ? t : 'bm'; };
   const showTool = () => { for (const b of document.querySelectorAll('[data-tool]')) { const on = b.dataset.tool === tool(); b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }
-    for (const [id, k] of [['#az2bm', 'bm'], ['#az2ck', 'ck']]) if ($(id)) $(id).hidden = tool() !== k; };
+    for (const [id, k] of [['#az2bm', 'bm'], ['#az2ck', 'ck']]) if ($(id)) $(id).hidden = tool() !== k;
+    $('#azGa').hidden = tool() !== 'ga'; $('#azCol').hidden = tool() === 'ga'; };
   for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { store.set('tk-az2-tool', b.dataset.tool); showTool(); };
   $('#azOptsWin').open = !!store.get('tk-az2-opts-open', false); $('#azOptsWin').ontoggle = () => store.set('tk-az2-opts-open', $('#azOptsWin').open);
   const pick = d => { const i = games.indexOf(g) + d; if (games[i]) location.hash = base + games[i].n; };
@@ -1548,13 +1549,14 @@ async function pageAnalyze(n, t, card) {
   if (t) { const v = vmap.findIndex(m => m.start === +t); if (v >= 0) sessionStorage.setItem(key, v); history.replaceState(null, '', base + g.n); }
   { const k0 = +(sessionStorage.getItem(key) || 0); if (!(k0 < vsteps.length)) sessionStorage.setItem(key, starts[0] || 0); else if (!starts.includes(k0) && kindAt(k0) !== 'mid') { let b = starts[0] || 0; for (const k of starts) if (k <= k0) b = k; sessionStorage.setItem(key, b); } }
   const rp = mountReplay($('#azCtl'), g, vsteps, { starts, storeKey: key, onStep: (s, i, r) => {
-    si = i; R = r; SI = s;
+    si = i; R = r; SI = s; gaCursor(s.p ? s.turn : null);
     $('#azLog').innerHTML = r.logHTML;
     const on = document.querySelector('#azLog .rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
     if (i !== loadedAt) { loadedAt = i; load(i); return; }
     if (CK && parts && CK.art !== artOn()) { CK.art = artOn(); ckRender(); return; } // the Artwork box was changed
     place(); ckWire(); // pausing: same step, refresh the note, dimming and lock
   } });
+  showTool(); gaMount($('#azGa'), $('#azGaTab'), g, turn => { const v = vmap.findIndex(m => m.start === turn); if (v >= 0) rp.go(v); }); gaCursor(SI && SI.p ? SI.turn : null);
   // The whole game's text log, folded away under the turn log.
   (async () => { const log = g.table && await loadLog(g.table); const el = $('#azFullLog'); if (!el) return;
     el.innerHTML = log ? gameLogHTML(log, steps.descByMove, false) : '<p class="muted small">No log saved for this game.</p>'; })();

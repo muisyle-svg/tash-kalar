@@ -65,11 +65,11 @@ function ckSupplyFrom(board, cap) {
   const c = [0, 0, 0, 0]; for (const v of Object.values(board)) if (v) c[(v > 0 ? 0 : 2) + (Math.abs(v) === 3 ? 1 : 0)]++;
   return { myNL: Math.max(0, cap.me[0] - c[0]), myL: Math.max(0, cap.me[1] - c[1]), opNL: Math.max(0, cap.opp[0] - c[2]), opL: Math.max(0, cap.opp[1] - c[3]) };
 }
-function ckPos() {
-  const hand = [...CK.hand, ...CK.legends].filter(Boolean);
-  return { board: CK.board, gateway: CK.gateway, hand, ...(CK.mot ? { mot: CK.mot } : {}), ...(CK.cap ? { supply: ckSupplyFrom(CK.board, CK.cap) } : {}), pending: CK.school === 'Etherweave' ? CK.pending || null : null, frozen: CK.school === 'Everfrost' ? CK.frozen || null : null,
-    discard: CK.discard, flare: CK.flare, actions: CK.actions, first: CK.first, ...(CK.done ? { done: CK.done } : {}),
-    offer: CK.offer.filter(Boolean), myPoints: +CK.myPoints || 0, oppPoints: +CK.oppPoints || 0, oppPending: !!CK.oppPending, lastTurn: !!CK.lastTurn, deck: CK.deck === '' || CK.deck == null ? null : +CK.deck };
+function ckPos(ck = CK) {
+  const hand = [...ck.hand, ...ck.legends].filter(Boolean);
+  return { board: ck.board, gateway: ck.gateway, hand, ...(ck.mot ? { mot: ck.mot } : {}), ...(ck.cap ? { supply: ckSupplyFrom(ck.board, ck.cap) } : {}), pending: ck.school === 'Etherweave' ? ck.pending || null : null, frozen: ck.school === 'Everfrost' ? ck.frozen || null : null,
+    discard: ck.discard, flare: ck.flare, actions: ck.actions, first: ck.first, ...(ck.done ? { done: ck.done } : {}),
+    offer: ck.offer.filter(Boolean), myPoints: +ck.myPoints || 0, oppPoints: +ck.oppPoints || 0, oppPending: !!ck.oppPending, lastTurn: !!ck.lastTurn, deck: ck.deck === '' || ck.deck == null ? null : +ck.deck };
 }
 
 // Simple-view piece colours follow the players (Alex blue, Furf orange); a hand-made position has you in blue.
@@ -360,11 +360,9 @@ function ckDoneSoFar(steps, i, at, p, o) {
   }
   d.used = used; d.n = at - i + 1; return d;
 }
-async function ckLoadGame(n, t, at = null) {
-  const g = S.games.find(x => x.n === n); if (!g || !g.table) { toast('Game not found.'); return false; }
-  const steps = await ckSteps(g); if (!steps) { toast('This game has no full data to load from.'); return false; }
-  const i = steps.findIndex(x => x.turn === t && x.p);
-  if (i < 1) { toast(`Game ${n} has no turn ${t}.`); return false; }
+// The checker's fields (see ckDefault) for the start of turn t of a game, or for step `at` within it; null if there is no such turn.
+function ckFromGame(g, steps, t, at = null) {
+  const n = g.n, i = steps.findIndex(x => x.turn === t && x.p); if (i < 1) return null;
   if (at != null && (at < i - 1 || steps[at].turn !== (at === i - 1 ? steps[i - 1].turn : t))) at = null;
   const mid = at != null && at >= i, st = steps[mid ? at : i - 1], p = steps[i].p, school = fam((steps.school && steps.school[p]) || (g.decks && g.decks[p]) || 'Imperial');
   const board = {}; for (const [k, v] of st.board) board[k] = (v.p === p ? 1 : -1) * (v.rank + 1);
@@ -378,12 +376,17 @@ async function ckLoadGame(n, t, at = null) {
   // The end is triggered before this turn; the player who triggered it ("X will play the last turn") takes the game's last turn.
   const trig = steps.slice(0, i).flatMap(x => x.desc.map(d => d.text || '')).filter(d => /end of the game has been triggered/i.test(d));
   const trigStep = steps.slice(0, i).find(x => x.desc.some(d => /end of the game has been triggered/i.test(d.text || ''))), trigBy = trigStep ? (/(\w+) will play the last turn/.exec(trigStep.desc.map(d => d.text).join(' ')) || [])[1] || trigStep.p : null;
-  Object.assign(CK, { board, school, hand: ckIdx(beings, 3).map(k => beings[k] || ''), legends: ckIdx(legs, 2).map(k => legs[k] || ''), flare: fl ? +fl.replace(/\D/g, '') - 1 : -1,
+  return { board, school, hand: ckIdx(beings, 3).map(k => beings[k] || ''), legends: ckIdx(legs, 2).map(k => legs[k] || ''), flare: fl ? +fl.replace(/\D/g, '') - 1 : -1,
     pending: (st.pending && st.pending[p]) || '', frozen: ((st.frozen && st.frozen[p]) || [])[0] || '', discard: ckDiscOf(st, p, school), cap: ckCapOf(st, p), mot: st.stasis && st.stasis[p] && st.pending && st.pending[p] === 'Merchant of Time' ? (st.stasis[p].p === p ? 1 : -1) * (st.stasis[p].rank + 1) : 0, gateway: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === p ? st.gateway : null,
     ...(() => { const base = Math.max(0, (firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2) - ckLostActions(steps, i, p, o)); if (!mid) return { actions: base, done: null, midStep: 0 }; const dn = ckDoneSoFar(steps, i, at, p, o); return { actions: Math.max(0, base - dn.used), done: { d: dn.d, sm: dn.sm, du: dn.du, ...(dn.al ? { al: dn.al } : {}), ...(dn.xd ? { xd: dn.xd } : {}) }, midStep: dn.n }; })(), first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), next: st.nextTask || '', myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), me: p, opp: o, endTrig: trig.length > 0,
     endTrigTurn: trigStep ? trigStep.turn : null, endTrigBy: trigBy, deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', killLeg: false, from: `game ${n}, turn ${t}${mid ? ' (mid-turn)' : ''} (${p} to play)`,
-    mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '' });
-  CK.game = n; CK.turn = t; CK.at = mid ? at : null; if (!CK_EMBED) { store.set('tk-ck-game', n); store.set('tk-ck-turn', t); }
+    mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '', game: n, turn: t, at: mid ? at : null };
+}
+async function ckLoadGame(n, t, at = null) {
+  const g = S.games.find(x => x.n === n); if (!g || !g.table) { toast('Game not found.'); return false; }
+  const steps = await ckSteps(g); if (!steps) { toast('This game has no full data to load from.'); return false; }
+  const x = ckFromGame(g, steps, t, at); if (!x) { toast(`Game ${n} has no turn ${t}.`); return false; }
+  Object.assign(CK, x); if (!CK_EMBED) { store.set('tk-ck-game', n); store.set('tk-ck-turn', t); }
   CK.loadedSig = ckSig(); ckSave(); return true;
 }
 

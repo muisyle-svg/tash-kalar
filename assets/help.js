@@ -1,6 +1,9 @@
 /* Column help: shown when hovering a table header. Keyed by the header label.
    Each entry: what it is, then how to read it (with an example). The table's own one-line note is shown above it. */
 const HELP = {
+  'Chance': ['The player\'s estimated win chance after the move they played.', 'It uses only what that player could know at the table.'],
+  'Best found': ['The player\'s estimated win chance after the best move the engine found for that turn.', 'Close to 50% early in a game is normal; under 20% means nothing found there would have helped much.'],
+  'Given up': ['Best found minus Chance, in points of win chance.', 'Under 4 is too small to tell apart; 4 to 8 is a small mistake, 8 to 15 a mistake, 15 or more a big mistake.'],
   'Undos/turn': ['Single-step undos per turn of your own while playing this deck (from BGA\'s take-back records).', 'Decks with long, tangled effects (moves, choices of targets) tend to get more undos; 1.5 means one and a half undos in an average turn.'],
   'Card': ['The card. Hover any card name to see the card itself.'],
   'Legend': ['The legend. Hover the name to see the card.'],
