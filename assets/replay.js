@@ -169,6 +169,8 @@ function buildReplay(g, raw, log) {
           if (ctx && (a.card_id === ctx.card || (a.card && ctx.name && a.card.name === ctx.name) || (ctx.parent && a.card && a.card.name === ctx.parent.name))) endCtx = true;
           if (String(a.card_id || '').startsWith('flare_')) { const n = lastFlare = `Flare #${+String(a.card_id).slice(6) + 1}`; for (const q of people) { const i = hand[q].indexOf(n); if (i >= 0) { hand[q].splice(i, 1); break; } } break; }
           const nm = a.card ? a.card.name : cardName[a.card_id]; const pl = a.card ? pidOf(a.card.location_arg) : cur;
+          // Hell Hound's effect puts his own card back in the deck: it can be drawn again (bmInfo).
+          if (nm === 'Hell Hound' && a.to === 'deck' && lastSummon && lastSummon.being === nm) ev.push({ k: 'back', p: lastSummon.p, name: nm });
           if (nm) (a.to === 'deck' ? exRet : exDisc).push(nm); // named in the discard action's description below
           // Each player's discard pile (warps / Shadow Twins there matter to effects): the owner is whoever held the card.
           if (nm && a.to !== 'deck') { const ow = [pl, ...people].filter(Boolean).find(q => hand[q].includes(nm) || pending[q] === nm) || pl; if (ow && discPile[ow]) discPile[ow].push(nm); }

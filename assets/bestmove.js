@@ -11,7 +11,8 @@ function bmInfo(g, steps, i, peek, cards = S.cards) {
   const deckOf = school => { const d = cards.decks.find(x => x.name === school); return d ? d.cards.map(c => c.name) : []; };
   const LEG = new Set(cards.legends.map(c => c.name));
   const ev = steps.slice(0, i).flatMap(x => x.ev || []);
-  const played = q => new Set(ev.filter(e => (e.k === 'summon' || e.k === 'legend') && e.p === q).map(e => e.name));
+  // Beings used up: summoned, unless the card went back to its owner's deck afterwards (Hell Hound).
+  const played = q => { const u = new Set(); for (const e of ev) if (e.p === q) { if (e.k === 'summon' || e.k === 'legend') u.add(e.name); else if (e.k === 'back') u.delete(e.name); } return u; };
   const myHand = st.hand[p] || [], oppHand = st.hand[o] || [];
   const myLegs = myHand.filter(c => LEG.has(c)), legSeen = new Set(ev.filter(e => e.k === 'legend').map(e => e.name));
   const oPend = (st.pending && st.pending[o]) || null, oFroz = ((st.frozen && st.frozen[o]) || [])[0] || null;
@@ -128,6 +129,8 @@ function bmActual(g, steps, i, pos, at = null) {
     const xd = endHand.filter(isB).length - Math.max(0, 3 - keptB); if (xd > 0) end.xd = xd; }
   // Everfrost Sentinel downgraded this turn: the opponent has 1 less action next turn.
   const al = steps.slice(from, e + 1).reduce((a, x) => a + (x.desc || []).filter(d => d.p === p && /took an action from/.test(d.text || '')).length, 0); if (al) end.al = al;
+  // Hell Hound summoned and put back at the bottom of the deck.
+  if (ev.some(x => x.k === 'back') && ev.some(x => x.k === 'summon' && x.name === 'Hell Hound')) end.hh = 1;
   sg.sort(); const sig = sg.join('|') + '|P' + nPl + '|C:' + (extra ? firstClaim || '' : claim || '');
   return { pos: end, groups, claim: claim && pos.offer.includes(claim) ? claim : null, summ, flare: ev.some(x => x.k === 'flare'), tasks: tasks.map(x => x.card),
     extra, mid, sig, disc: sg.some(x => x.startsWith("discard:")), ret: back.b.length || back.l.length || back.f ? back : null };

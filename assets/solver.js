@@ -98,7 +98,7 @@ const SV = (() => {
   const quiet = f => { const r = REC; REC = false; try { return f(); } finally { REC = r; } };
   const clone = s => { const t = clone0(s); if (REC) t.ops = s.ops; return t; };
   const clone0 = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
-    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al });
+    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh });
   // Boards are copied for every position looked at. Chrome's engine copies a plain array much faster than an Int8Array (short turns
   // took about half the time, 2026-12-21); Safari's (every iPhone browser) is the other way round. Same results either way.
   const PLAIN = typeof navigator !== 'undefined' && /Chrome\//.test(navigator.userAgent || '') || typeof process !== 'undefined' && !!process.versions && !!process.versions.v8 && !process.versions.bun;
@@ -114,7 +114,7 @@ const SV = (() => {
     feed(s.act + 100); for (const c of s.hand) feed(cid(c)); feed(1000); feed(cid(s.pend)); feed(cid(s.frozen)); feed(s.flare + 2000);
     for (const c of s.disc) feed(cid(c)); feed(1001); feed(s.gw + 3000);
     for (const x of s.sup) feed(x); for (const x of s.d) feed(Math.min(x, 9)); for (const x of s.sm) feed(Math.min(x, 3));
-    feed(s.hit); feed(s.xd); feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000); if (s.al) feed(6000 + s.al);
+    feed(s.hit); feed(s.xd); feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000); if (s.al) feed(6000 + s.al); if (s.hh) feed(6100);
     if (s.q.length) { const k = JSON.stringify(s.q); for (let i = 0; i < k.length; i++) feed(k.charCodeAt(i)); }
     return [(H1 >>> 0) || 1, H2 >>> 0];
   }
@@ -457,7 +457,10 @@ const SV = (() => {
     const c = myPieces(s, r => r < 3); if (!c.length) return [s];
     return c.map(i => withT(s, t => { t.gw = i; })[0]);
   };
-  E['Hell Hound'] = (s, st) => opt(s, NEI[st.sq].filter(j => s.b[j]).map(j => withT(s, t => kill(t, j))[0]));
+  // Unless he destroys a legendary piece, his card goes to the bottom of your deck (s.hh = 1), before the end-of-turn draw.
+  E['Hell Hound'] = (s, st) => opt(withT(s, t => { t.hh = 1; })[0], NEI[st.sq].filter(j => s.b[j]).map(j => withT(s, t => { if (R(s.b[j]) !== 3) t.hh = 1; kill(t, j); })[0]));
+  // Cards in your deck when you draw at the end of the turn (a deck that is out of cards takes no card back).
+  const deckNow = (deck, s) => deck == null ? null : deck > 0 ? deck + (s.hh || 0) : 0;
   E['Hell Rider'] = (s, st) => H.G(s, { k: 'G', n: s.gw === st.sq ? 1 : 3, m: 'c', p: st.sq });
   E['Possessed Summoner'] = s => {
     const e = s.sup[2] > 0 ? empties(s, i => NEI[i].some(j => s.b[j] < 0)) : [];
@@ -720,7 +723,7 @@ const SV = (() => {
       flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null };
     for (const c of pos.discard || []) s.disc = addDisc(s.disc, c);
     // Mid-turn start: what was already done this turn (enemy pieces destroyed, beings summoned, discard action used).
-    if (pos.al) s.al = pos.al; if (pos.xd) s.xd = pos.xd; if (pos.done) { if (pos.done.al) s.al = pos.done.al; if (pos.done.xd && !pos.xd) s.xd = pos.done.xd; if (pos.done.d) s.d = pos.done.d.slice(0, 3); if (pos.done.sm) s.sm = pos.done.sm.slice(0, 5); if (pos.done.du) s.du = 1; }
+    if (pos.al) s.al = pos.al; if (pos.hh) s.hh = 1; if (pos.xd) s.xd = pos.xd; if (pos.done) { if (pos.done.al) s.al = pos.done.al; if (pos.done.xd && !pos.xd) s.xd = pos.done.xd; if (pos.done.d) s.d = pos.done.d.slice(0, 3); if (pos.done.sm) s.sm = pos.done.sm.slice(0, 5); if (pos.done.du) s.du = 1; }
     if (pos.gateway) { const [x, y] = pos.gateway.split(',').map(Number); const i = at(x, y); if (i >= 0 && b[i] > 0 && b[i] < 3) s.gw = i; }
     const c = { m: [0, 0], o: [0, 0] }; for (const i of SQS) { const v = b[i]; if (v) (v > 0 ? c.m : c.o)[R(v) === 3 ? 1 : 0]++; }
     const sp = pos.supply || {};
@@ -746,7 +749,7 @@ const SV = (() => {
     };
     const endgame = s => {
       const [me, op] = scores(s); if (me >= 9 || op >= 9) return true;
-      if (pos.deck != null && pos.deck > 0) { const kept = s.hand.filter(c => !CARD[c].legend).length + (s.pend ? 1 : 0); if (Math.max(0, 3 - kept) + s.xd >= pos.deck) return true; }
+      if (pos.deck != null && pos.deck > 0) { const kept = s.hand.filter(c => !CARD[c].legend).length + (s.pend ? 1 : 0); if (Math.max(0, 3 - kept) + s.xd >= deckNow(pos.deck, s)) return true; }
       return false;
     };
     // Summary of the end of the turn on the winning line (for "Show how").
@@ -756,7 +759,7 @@ const SV = (() => {
       const task = goal.task || ok[0] || null, [me, op] = scores(s), c = counts(s);
       const kept = s.hand.filter(x => !CARD[x].legend).length + (s.pend ? 1 : 0), draws = Math.max(0, 3 - kept) + s.xd;
       return { task, claim: task ? VAL[task] || 0 : 0, myTasks: pos.myPoints || 0, oppTasks: pos.oppPoints || 0, mineL, oppL, myPend: s.pend || null, oppPend: !!pos.oppPending,
-        me, op, lastTurn: !!pos.lastTurn, win: ahead(s), deck: pos.deck, draws, deckOut: pos.deck != null && pos.deck > 0 && draws >= pos.deck, ends: endgame(s),
+        me, op, lastTurn: !!pos.lastTurn, win: ahead(s), deck: deckNow(pos.deck, s), hh: s.hh || 0, draws, deckOut: pos.deck != null && pos.deck > 0 && draws >= deckNow(pos.deck, s), ends: endgame(s),
         met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.slice(), frozen: s.frozen, flare: s.flare, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(), xd: s.xd };
     };
     // On the last turn of the game "take the lead" means winning: a points tie goes to more upgraded pieces on the board, then to more
@@ -1113,9 +1116,11 @@ const SV = (() => {
     const endOf = (s, c, claim) => {
       const me = (pos.myPoints || 0) + (claim ? VAL[claim] || 0 : 0) + c.mL - (s.pend ? 2 : 0), op = (pos.oppPoints || 0) + c.oL - (pos.oppPending ? 2 : 0);
       const kept = s.hand.filter(x => !CARD[x].legend).length + (s.pend ? 1 : 0), draws = Math.max(0, 3 - kept) + s.xd;
-      const deckOut = pos.deck != null && pos.deck > 0 && draws >= pos.deck;
-      return { me, op, draws, deckOut, trig: !info.endTrig && !info.endTrigMine && !pos.lastTurn && (me >= 9 || op >= 9 || deckOut), deckAfter: pos.deck == null ? null : Math.max(0, pos.deck - draws) };
+      const deck = deckNow(pos.deck, s), deckOut = pos.deck != null && pos.deck > 0 && draws >= deck;
+      return { me, op, draws, deckOut, trig: !info.endTrig && !info.endTrigMine && !pos.lastTurn && (me >= 9 || op >= 9 || deckOut), deck, deckAfter: deck == null ? null : Math.max(0, deck - draws) };
     };
+    // A returned Hell Hound is at the bottom of the deck: drawn at the end of this turn only when the whole deck is.
+    const hhDrawn = (s, e) => !!s.hh && pos.deck != null && pos.deck > 0 && e.draws >= e.deck;
     // Opponent's chance of a usable flare (average over the flares they might hold) given your lead after the turn.
     const flareOpp = c => !flares.length ? 0 : flares.filter(i => c.mu - c.ou >= FLARES[i][2] || c.mn - c.on >= FLARES[i][3]).length / flares.length;
     const myFlare = (s, c) => s.flare >= 0 && (c.ou - c.mu >= FLARES[s.flare][2] || c.on - c.mn >= FLARES[s.flare][3]);
@@ -1185,7 +1190,8 @@ const SV = (() => {
       const s = x.s, c = count(s), e = endOf(s, c, x.claim), board = {};
       for (const i of SQS) if (s.b[i]) board[xy(i).join(',')] = s.b[i];
       const offerAfter = x.claim ? [...offer.filter(t => t !== x.claim), ...(next ? [next] : [])] : offer.slice();
-      const pool = myPool.filter(n => !s.hand.includes(n) && n !== s.pend && n !== s.frozen && n !== TE_N && !x.trail.some(t => t.lab && t.lab[0] === 'discard' && t.lab[1] === n));
+      const pool = myPool.filter(n => !s.hand.includes(n) && n !== s.pend && n !== s.frozen && n !== TE_N && !(s.hh && n === 'Hell Hound') && !x.trail.some(t => t.lab && t.lab[0] === 'discard' && t.lab[1] === n));
+      if (hhDrawn(s, e)) pool.push('Hell Hound');
       const known = e.draws >= pool.length, hand = [...s.hand, ...(known ? pool : [])];
       const p2 = { board, gateway: s.gw >= 0 ? xy(s.gw).join(',') : null, hand, pending: s.pend, frozen: s.frozen, discard: s.disc.slice(), flare: s.flare, actions: 2, first: false,
         offer: offerAfter, myPoints: (pos.myPoints || 0) + (x.claim ? VAL[x.claim] || 0 : 0), oppPoints: pos.oppPoints || 0, oppPending: pos.oppPending, lastTurn: !!pos.lastTurn,
@@ -1244,14 +1250,16 @@ const SV = (() => {
       const cardVal = (n, src) => { const cd = CARD[n]; return src === 'pending' ? 2.5 : n === TE_N ? 1.6 + W.TE : cd.legend ? 1.6 : cd.rank === 2 ? .7 : .5; };
       const cardP = n => { const cd = CARD[n]; if (cd.legend) { const gap = patternGap(b, 1, n); return { gap, cost: readyCost(b, 1, n), p: OWN_L[gapKey(gap)[1]] || 0 }; } const cost = readyCost(b, 1, n); return { cost, p: ownB(b, n, cost) }; };
       const discN = x.trail.filter(t => t.lab && t.lab[0] === 'discard').map(t => t.lab[1]);
-      const pool0 = myPool.filter(n => !s.hand.includes(n) && n !== s.pend && n !== s.frozen && !discN.includes(n));
+      const pool0 = myPool.filter(n => !s.hand.includes(n) && n !== s.pend && n !== s.frozen && !discN.includes(n) && !(s.hh && n === 'Hell Hound'));
+      if (hhDrawn(s, e)) pool0.push('Hell Hound');
       const legPool = oppL.map(([n]) => n).filter(n => CARD[n] && !s.hand.includes(n) && n !== s.pend);
       const flPool = FLARES.map((f, i) => i).filter(i => i !== pos.flare && i !== s.flare);
       const flPowOf = i => { const F = FLARES[i], P = FLARE_POW[i] || [1, 1]; return (c.ou - c.mu >= F[2] ? P[0] : 0) + (c.on - c.mn >= F[3] ? P[1] : 0); };
       const avg = (xs, f) => xs.length ? xs.reduce((a, y) => a + f(y), 0) / xs.length : 0;
       const rB = avg(pool0, n => cardP(n).p * cardVal(n)), rL = avg(legPool, n => cardP(n).p * cardVal(n)), rF = avg(flPool, flPowOf);
       // Long-term worth of a card kept (ltOf) and of a random replacement; a returned card may come back later (RET_BACK).
-      const stg = ltStage(e.deckAfter), ltB = avg(pool0, n => ltOf(n, stg)), ltL = avg(legPool, n => ltOf(n, stg)), wLT = W.lt || 0;
+      // (The stage leaves out a returned Hell Hound: one card more at the bottom doesn't make it an earlier stage of the game.)
+      const stg = ltStage(e.deckAfter == null ? null : Math.max(0, e.deckAfter - (s.hh || 0))), ltB = avg(pool0, n => ltOf(n, stg)), ltL = avg(legPool, n => ltOf(n, stg)), wLT = W.lt || 0;
       const ret = { b: [], l: [], f: false };
       // A rated move (the move actually played) brings its own returns, so it is scored exactly like the search's lines.
       if (x.ret) { ret.b = x.ret.b.filter(n => s.hand.includes(n)); ret.l = x.ret.l.filter(n => s.hand.includes(n)); ret.f = !!x.ret.f && s.flare >= 0; }
@@ -1284,7 +1292,7 @@ const SV = (() => {
       const ltBD = avg(pool, n => ltOf(n, stg)), ltLD = avg(legPoolD, n => ltOf(n, stg));
       // The hand's long-term worth: cards kept + replacements drawn (+ what returned cards may bring back later).
       const ltM = kept.reduce((a, k) => a + ltOf(k.n, stg), 0) + Math.min(nB, pool.length) * ltBD + Math.min(nL, legPoolD.length) * ltLD
-        + ret.b.reduce((a, n) => a + RET_BACK.b * (ltOf(n, stg) - ltB), 0) + ret.l.reduce((a, n) => a + RET_BACK.l * (ltOf(n, stg) - ltL), 0), ltT = wLT * (ltM - LTBAR);
+        + (s.hh ? RET_BACK.b * ltOf('Hell Hound', stg) : 0) + ret.b.reduce((a, n) => a + RET_BACK.b * (ltOf(n, stg) - ltB), 0) + ret.l.reduce((a, n) => a + RET_BACK.l * (ltOf(n, stg) - ltL), 0), ltT = wLT * (ltM - LTBAR);
       const mine = [...kept.map(k => ({ ...k, ph: 1 })), ...pool.map(n => ({ n, src: 'draw', ph: pDraw })), ...(pDrawL ? legPoolD.map(n => ({ n, src: 'draw', ph: pDrawL })) : [])].map(k => {
         const q = cardP(k.n);
         return { ...k, cost: q.cost, val: cardVal(k.n, k.src), ...(q.gap ? { gap: q.gap } : {}), p: k.ph * q.p };
@@ -1333,7 +1341,7 @@ const SV = (() => {
     const endInfo = x => {
       const s = x.s, c = count(s), e = endOf(s, c, x.claim), ok = offer.filter(t => TASKS[t](s)), R0 = x.f && x.f.ret || null;
       return { task: x.claim, claim: x.claim ? VAL[x.claim] || 0 : 0, myTasks: pos.myPoints || 0, oppTasks: pos.oppPoints || 0, mineL: c.mL, oppL: c.oL, myPend: s.pend || null, oppPend: !!pos.oppPending,
-        me: e.me, op: e.op, lastTurn: !!pos.lastTurn, win: e.me > e.op || (e.me === e.op && tbOf(c) > 0), deck: pos.deck, draws: e.draws, deckOut: e.deckOut, ends: e.trig,
+        me: e.me, op: e.op, lastTurn: !!pos.lastTurn, win: e.me > e.op || (e.me === e.op && tbOf(c) > 0), deck: e.deck, hh: s.hh || 0, draws: e.draws, deckOut: e.deckOut, ends: e.trig,
         met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.filter(n => !(R0 && (R0.b.includes(n) || R0.l.includes(n)))), frozen: s.frozen, flare: R0 && R0.f != null ? -1 : s.flare, sup: s.sup.slice(), ret: R0 };
     };
     // Rate given end positions only (no search): used by tools/tune-bestmove.js.

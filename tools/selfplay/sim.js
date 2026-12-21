@@ -80,6 +80,7 @@ function playTurn(g, eng) {
     for (let i = 0; i < 81; i++) g.board[i] = p === 0 ? s.b[i] : -s.b[i];
     const before = [...me.hand, ...me.legends, ...(me.pend ? [me.pend] : [])], after = [...s.hand, ...(s.pend ? [s.pend] : [])];
     for (const c of before) if (!after.includes(c)) { me.seen.add(c); if (LEG.has(c)) g.legSeen.add(c); }
+    if (s.hh && me.deck.length) { me.deck.push('Hell Hound'); me.seen.delete('Hell Hound'); }
     me.hand = s.hand.filter(c => !LEG.has(c)); me.legends = s.hand.filter(c => LEG.has(c));
     me.pend = s.pend; me.frozen = s.frozen; me.disc = s.disc.slice(); me.gw = s.gw;
     if (me.flare >= 0 && s.flare < 0) g.flareUsed.push(me.flare);
