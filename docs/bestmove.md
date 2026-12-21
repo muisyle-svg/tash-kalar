@@ -71,6 +71,12 @@ Weights live in `BMW` (solver.js; `opts.W` overrides; result carries `W`, used b
 Every position now also refills the hand to 3 beings, 2 legends and 1 flare (rulebook): missing legends are drawn from the legend pool (`legPool`), a played/returned flare is replaced by a random one (avg power, `meHold`).
 Outcome fit unchanged (rate.js log loss 0.5835 vs 0.5834; weights kept); 40-turn agreement 36/20/31/35.
 
+## Hell Hound goes back to the deck
+
+(2026-12-21, Alex, game 228 turn 8): unless he destroys a legendary piece (or the deck is empty) his card goes to the bottom of your deck before the end-of-turn draw (`s.hh`, solver.js), so using him doesn't bring the deck running out closer.
+`deckNow` = cards in the deck at the draw: used by the end trigger (best move and the "end of the game" check), turns left and the end-of-turn text. The card is also worth `RET_BACK.b` × `ltOf` (it may be drawn again); the deck stage ignores the extra card.
+On later turns he is again one of the cards that can be drawn (replay event `back`, read by `bmInfo`, for both players). Checked on all 42 real plays: the rated deck count matches BGA's on all 23 turns he went back.
+
 ## Long-term card worth
 
 (2026-12-16, Alex: there should be a hierarchy of what to discard/return; the discarded card is gone for good, returned ones can come back; cheap beings matter early, strong heroic ones later; e.g. Forest Ancient may be returned early but never discarded):

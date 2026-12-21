@@ -458,7 +458,7 @@ function ckEndHTML(e, boardSVG) {
   if (e.me >= 9) why.push(`you have ${e.me} points (9 or more)`);
   if (e.op >= 9) why.push(`the opponent has ${e.op} points (9 or more)`);
   if (e.deckOut) why.push(`you draw your last card (${pl(e.draws, 'card')} to draw, ${e.deck} left in your deck)`);
-  const deckLine = e.deck == null ? 'cards left in your deck not set' : `you draw ${pl(e.draws, 'card')}, ${pl(Math.max(0, e.deck - e.draws), 'card')} left in your deck after`;
+  const deckLine = e.deck == null ? 'cards left in your deck not set' : `${e.hh && e.deck > 0 ? 'Hell Hound goes back to the bottom of your deck, ' : ''}you draw ${pl(e.draws, 'card')}, ${pl(Math.max(0, e.deck - e.draws), 'card')} left in your deck after`;
   const c = e.counts, hand = e.hand.filter(Boolean);
   return `<b>End of the turn</b>
   <div class="ckend"><div>
