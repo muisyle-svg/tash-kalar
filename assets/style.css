@@ -80,7 +80,6 @@ form .row{display:grid;grid-template-columns:160px 1fr;gap:8px;align-items:cente
 .ok{color:var(--win)} .bad{color:var(--loss)}
 code{background:#eee7da;padding:1px 5px;border-radius:4px;font-size:13px}
 .chart svg{width:100%;height:auto}
-
 table.sortable th{cursor:pointer;user-select:none;white-space:nowrap}
 table.sortable th:hover{color:var(--ink)}
 table.sortable th.asc::after{content:' ▲';font-size:10px}
@@ -90,7 +89,6 @@ h3{margin-top:22px}
 .pm{color:var(--muted);font-weight:400;font-size:11px}
 .tabs.small a{font-size:13px;padding:3px 10px}
 .tabs[data-view]{margin:14px 0 8px}
-
 .cn{border-bottom:1px dotted currentColor;cursor:help}
 #cardtip{position:fixed;z-index:50;width:280px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:10px 12px;pointer-events:none;font-size:13px;line-height:1.4}
 #cardtip .ct-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;border-left:4px solid var(--c,#999);padding-left:8px}
@@ -102,7 +100,6 @@ h3{margin-top:22px}
 #cardtip p.ex{background:#faf8f3;border-left:3px solid var(--line);padding:6px 8px;border-radius:4px}
 th[data-help],th[data-tip]{cursor:help}
 table.sortable th{cursor:pointer}
-
 .analysis{max-width:980px} .analysis p{max-width:78ch} .analysis .lead{font-size:16px;color:var(--muted)}
 .callout{background:#fff8ea;border:1px solid #ecd9b0;border-radius:10px;padding:12px 16px;margin:12px 0 6px;max-width:none}
 svg.viz{width:100%;height:auto;display:block} svg.viz .hov:hover rect{fill:#f6f2ea}
@@ -114,24 +111,12 @@ table.trust td{width:33%} table.trust ul{margin:0;padding-left:18px}
 .kbars{display:grid;gap:3px}.kbar{display:grid;grid-template-columns:64px 1fr;align-items:center;gap:6px}.kbar .bar{width:100%}
 @media(max-width:700px){.kdeck .krow{grid-template-columns:1fr}}
 .updbar{background:#fff3cd;border-bottom:1px solid #e6d189;padding:8px 16px;text-align:center;font-size:14px}.updbar button{margin-left:10px}
-
 .rpctl{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .rpbtns{display:flex;gap:4px}.rpbtns button{min-width:40px}
 .rpslider{position:relative;flex:1;min-width:220px}.rpslider input{width:100%}
 .rpticks{position:relative;height:6px}.rpticks i{position:absolute;top:0;width:1px;height:6px;background:#b9b3a7}
-.rpgrid{display:grid;grid-template-columns:minmax(250px,1fr) minmax(400px,540px) minmax(250px,1fr);grid-template-areas:"a m f";gap:14px;align-items:start}
-#rpP-Alex{grid-area:a}#rpP-Furf{grid-area:f}.rpmid{grid-area:m;min-width:0}.rpside{min-width:0}
-.rpmid .rpbd{max-width:540px;margin:0 auto 14px}
-main:has(.rpgrid){max-width:1700px}
-.rpp{border-top:4px solid var(--c)}.rpp.turn{box-shadow:0 0 0 2px var(--c)}
-.rpph{display:flex;align-items:center;gap:8px}.rpph b{font-size:18px}.rpsc{margin-left:auto;font-size:28px;font-weight:700}.rpsc small{font-size:12px;font-weight:400;color:var(--muted)}
-.rpside .rpcards{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
-.rpbd svg{width:100%;height:auto;display:block}
-.rpscore{display:flex;gap:18px}.rpscore div{display:flex;align-items:baseline;gap:8px}.rpscore b{font-size:26px}
 .rplog{margin:0;padding-left:20px;max-height:220px;overflow:auto;font-size:13px}.rplog li{color:var(--muted)}.rplog li.on{color:var(--ink);font-weight:600}
-.rphand{margin-bottom:8px}.rphand .tag{margin:2px 2px 0 0}.tag.leg{background:#f6e7b8}
-@media(max-width:1100px){.rpgrid{grid-template-columns:1fr 1fr;grid-template-areas:"m m" "a f"}}
-@media(max-width:700px){.rpgrid{grid-template-columns:1fr;grid-template-areas:"m" "a" "f"}}
+.tag.leg{background:#f6e7b8}
 .logacc>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px}.logacc>summary::-webkit-details-marker{display:none}
 .logacc>summary h2{margin:0;font-size:1.2em}.logacc>summary::before{content:'▸';color:var(--muted);transition:transform .15s}.logacc[open]>summary::before{transform:rotate(90deg)}
 .logacc[open]>summary{margin-bottom:10px}
@@ -141,7 +126,6 @@ main:has(.rpgrid){max-width:1700px}
 .rpmk-summon{border-radius:50%}.rpmk-legend{transform:rotate(45deg);border:2px solid #d9a520 !important;width:9px;height:9px}.rpmk-task{border-radius:2px}.rpmk-flare{clip-path:polygon(50% 0,100% 100%,0 100%);border:0}
 .rpshow{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px}.rpshow label{display:inline-flex;align-items:center;gap:5px;cursor:pointer}
 .rpshow .rpmk{position:static;margin:0 2px;cursor:inherit;display:inline-block}
-.rpcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:6px 0 10px}
 .rpcard{border:1px solid var(--line);border-left:4px solid var(--c,#999);border-radius:8px;padding:6px 8px;background:var(--panel,#fff);font-size:12px;line-height:1.35}
 .rpcard.leg{border-left-color:#d9a520;background:#fffaf0}.rpcard.ready{box-shadow:0 0 0 2px #d9a520}
 .rpcard h5{margin:0 0 3px;font-size:13px;display:flex;justify-content:space-between;gap:6px}.rpcard h5 span{font-weight:400;color:var(--muted);font-size:11px}
@@ -149,7 +133,6 @@ main:has(.rpgrid){max-width:1700px}
 /* Artwork (assets/art.js): sprite tiles shown as backgrounds */
 .art{background-repeat:no-repeat;border-radius:10px;max-width:100%}
 .art-task{border-radius:8px}
-.rpcards:has(.rpart){grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}
 .rpcard.rpart{padding:0;border:none;background:none;position:relative;border-radius:10px}
 .rpcard.rpart.ready{box-shadow:0 0 0 3px #d9a520}
 .rpbadge{position:absolute;left:4px;right:4px;bottom:4px;background:rgba(0,0,0,.72);color:#fff;font-size:11px;text-align:center;border-radius:6px;padding:2px 4px}
@@ -158,8 +141,6 @@ main:has(.rpgrid){max-width:1700px}
 .artgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
 .artgrid.tasks{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
 .card .art{width:100%;margin:6px 0}
-.rpph svg{flex:none}
-.rptasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 /* Section navigation on the Stats and Analysis pages */
 nav.chapters{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 6px;position:sticky;top:54px;z-index:4;background:var(--bg,#f5f2ec);padding:8px 0;border-bottom:1px solid var(--line)}
 nav.chapters a{padding:6px 12px;border-radius:999px;background:#eee7da;color:var(--ink);text-decoration:none;font-size:14px}
@@ -179,7 +160,6 @@ main:has(.cards),main:has(.artgrid),main:has(.trkgrid){max-width:2400px}
 .trkgrid{display:grid;grid-template-columns:1fr;gap:0 28px;align-items:start}
 @media(min-width:1800px){.trkgrid{grid-template-columns:1fr 1fr}}
 .cards:has(.art){grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
-
 /* Task checker */
 .ckgrid{display:grid;grid-template-columns:minmax(0,480px) minmax(0,1fr);gap:16px;align-items:start}
 @media (max-width:900px){.ckgrid{grid-template-columns:minmax(0,1fr)}}
@@ -199,8 +179,6 @@ main:has(.cards),main:has(.artgrid),main:has(.trkgrid){max-width:2400px}
 .ckres>li{display:flex;justify-content:space-between;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
 .ckres>li.yes{background:#e6f3e8;border-color:#b6d9bd}.ckres>li.no{background:#f8e6e4;border-color:#e6bdb7}.ckres>li.unk{background:#f3efe6}
 /* Task checker, artwork view */
-.ckview{display:inline-flex;gap:0;margin:0 0 12px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.ckview button{border:none;border-radius:0;padding:5px 14px}.ckview button.on{background:var(--ink);color:#fff}
 .ckboard.art .hot{fill:#fff;fill-opacity:0;transition:fill-opacity .1s}.ckboard.art g:hover .hot{fill-opacity:.28}
 .ckslots{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px;margin-top:4px}
 .ckslots.task{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
@@ -229,7 +207,7 @@ main:has(.cards),main:has(.artgrid),main:has(.trkgrid){max-width:2400px}
 .ckend{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:14px;align-items:start;margin-top:6px}.ckend p{margin:5px 0;font-size:14px}
 .cksc{margin:2px 0 6px;padding-left:18px;font-size:14px}
 @media (max-width:640px){.ckend{grid-template-columns:1fr}.cksolb.end{max-width:300px}}
-.ckscw{overflow-x:auto;max-width:100%}.cksol>li>div,.ckend>div{min-width:0}
+.cksol>li>div,.ckend>div{min-width:0}
 /* Task checker on wide screens: wider page, bigger board, cards and goals side by side */
 main:has(.ckgrid){max-width:2000px}
 @media (min-width:1300px){
@@ -240,37 +218,21 @@ main:has(.ckgrid){max-width:2000px}
 @media (min-width:1550px){
   .ckgrid{grid-template-columns:minmax(480px,620px) minmax(0,1fr)}
   .ckgrid .ckboard{max-width:620px}
-  .ckright{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:0 16px;align-items:start}
-  .ckright>details{grid-column:1/-1}
 }
 @media (min-width:1300px) and (max-height:760px){.ckgrid>div:first-child{position:static}}
 /* Task checker game bar */
-.ckgame{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:10px 14px}
-.ckgame-g,.ckgame-t{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.ckgame-t{flex:1 1 420px}.ckgame-t input[type=range]{flex:1 1 200px;min-width:120px}
-.ckgame button{padding:3px 10px;font-size:15px;line-height:1.2}
-.ckgame select{max-width:min(100%,320px)}
-.ckturnl{min-width:170px;font-size:14px}
 /* Task checker scoreboard */
-.ckscore{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 24px;padding:10px 16px}
 .ckturn{font-size:18px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .ckdot{width:14px;height:14px;border-radius:50%;display:inline-block}.ckdot.p-Alex{background:var(--alex)}.ckdot.p-Furf{background:var(--furf)}
-.ckpts{display:flex;align-items:baseline;gap:10px;font-size:18px;flex-wrap:wrap}.ckpts .big{font-size:30px;font-weight:700;line-height:1}
 .ckleadl{font-size:14px;color:var(--muted);margin-left:6px}
-.ckside{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px}.ckside.r{align-items:flex-end}.ckside small{font-size:12px;color:var(--muted)}
-.ckpts{align-items:center}
 /* Best move suggestion (checker) */
 .bm h4{margin:14px 0 4px}.bm ul.small{padding-left:20px;margin:4px 0}.bm ul.small li{margin:3px 0}
-.bmhead{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#f6f1e6;margin-top:10px}
 .bmconf{display:flex;flex-direction:column;align-items:center;min-width:92px;padding:4px 8px;border-radius:8px;text-align:center}
 .bmconf .big{font-size:24px;font-weight:700;line-height:1.1}.bmconf small{font-size:12px}
 .bmconf.high{background:#d8ecd9;color:#235c35}.bmconf.medium{background:#f3e7c4;color:#6b5210}.bmconf.low{background:#f3d9d4;color:#8a2f22}
 .bmalts{padding-left:22px;margin:4px 0}.bmalts>li{padding:6px 0;border-top:1px solid var(--line)}.bmalts>li:first-child{border-top:0}
-.ckcol{min-width:0}
 .tag.trig{background:#f3d9a8;color:#6b4210;font-weight:600}
 /* Task checker: compact layout (offer + next task, folded task list, score grid) */
-.ckintro{max-width:900px;margin-top:-4px}
-.ckgame .ckview{margin:0 0 0 auto}
 .ckbinfo{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-top:6px}.ckbinfo button{flex:none;padding:4px 10px;font-size:13px}
 .cknum{display:grid;grid-template-columns:max-content 76px 76px;gap:6px 10px;align-items:center}.cknum input{width:100%;box-sizing:border-box}
 .ckoffer.simple{display:flex;flex-direction:column;gap:6px}.ckoffer.simple .ckoff{display:flex;gap:8px;align-items:center}
@@ -293,8 +255,6 @@ button.cklink{padding:1px 8px;font-size:12px}
 .ckbrow.p-Alex{border-color:var(--alex);background:#eef3f9}.ckbrow.p-Furf{border-color:var(--furf);background:#f9efea}
 .ckbrow>.ckwho{min-width:118px;margin-right:4px;font-size:14px}
 .ckbrow button{font-weight:400}
-h3 .ckh{color:var(--ink)}
-.ckmine{border-left:5px solid}.ckmine.p-Alex{border-left-color:var(--alex)}.ckmine.p-Furf{border-left-color:var(--furf)}.ckmine{font-weight:400}.ckmine.p-Alex,.ckmine.p-Furf{color:inherit}
 /* Task checker: flare status */
 .ckfhead{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:14px}.ckfsum{font-weight:700}
 .ckfh2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -310,14 +270,13 @@ h3 .ckh{color:var(--ink)}
 .ckflb{position:absolute;left:4px;right:4px;bottom:4px;background:rgba(0,0,0,.72);color:#fff;font-size:11px;text-align:center;border-radius:6px;padding:2px 4px;pointer-events:none}
 .ckflslot.on .ckflb{background:#2f8a48}.ckflslot.on .ckslot .art{box-shadow:0 0 0 3px #3d9a55}
 .ckflslot:not(.on) .ckslot .art{filter:saturate(.5) brightness(.9)}
-.bmact{margin-top:12px;padding:8px 12px;border:1px solid var(--line);border-left:4px solid #8a6d3b;border-radius:8px;background:#fbf8f1}.bmact h4{margin:2px 0 4px}
 /* Game analysis test page: replay controls + checker scoreboard on top, checker board + turn log left, hands + checks right. */
 .azbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.azstate{margin-left:auto}
 .azgrid{margin-top:12px}.azleft #azLog .panel{margin-top:12px}.azleft .rplog{max-height:320px;overflow:auto}
 .azhands>.panel{margin-bottom:12px}
 .azstale{opacity:.45;pointer-events:none;transition:opacity .2s}
 .aznote{min-height:1.4em;margin:0 0 6px}#azFull{margin-top:12px}#azFull .log{max-height:520px;overflow:auto}
-.azlocked .ckboard,.azlocked .ckbrushes,.azlocked .ckmine,.azlocked button,.azlocked input,.azlocked select{pointer-events:none}.azlocked .ckboard,.azlocked .ckmine .ckform{opacity:.85}
+.azlocked .ckboard,.azlocked .ckbrushes,.azlocked button,.azlocked input,.azlocked select{pointer-events:none}.azlocked .ckboard{opacity:.85}
 .ckbtns{display:flex;gap:6px;flex:none}
 /* Game analysis: board window with the turn line and the timeline; scores in the hand headers */
 .azwin .azhead{display:flex;align-items:center;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px}.azwin .azhead .ckturn{font-size:16px}
@@ -326,7 +285,6 @@ h3 .ckh{color:var(--ink)}
 .azwin #azBoard>.panel{border:0;padding:0;margin:0;background:none}
 .azwin .aznote{margin:4px 0}
 .ckhsc{margin-left:auto;display:inline-flex;flex-direction:column;align-items:flex-end;line-height:1.1;font-weight:400}.ckhsc .big{font-size:28px;font-weight:700}.ckhsc small{font-size:12px;color:var(--muted)}
-.azhands .ckmine h3{display:flex;align-items:center;flex-wrap:wrap}.azhands .ckmine h3 .ckyou{margin-left:6px}
 .bmmid{border-left:4px solid var(--furf);background:rgba(192,83,42,.07);padding:8px 12px;margin:0 0 10px;border-radius:6px}.bmmid ol{margin:4px 0 6px;padding-left:20px}
 .azinfo{flex-basis:100%;margin-top:2px}
 /* Replay layout test page (#/replay2): hands side by side, options window, one tool at a time, end positions compared */
@@ -352,7 +310,7 @@ h3 .ckh{color:var(--ink)}
 .bmconf.bmconfs{display:inline-block;min-width:0;padding:1px 8px;border-radius:6px;margin-right:4px}
 /* replay2, round 2: equal hand cards (4 per row, room for extra draws), tab look, both moves' steps side by side */
 .az2hands{align-items:stretch}.az2hands>.panel{display:flex;flex-direction:column}
-.az2hands .ckslots,.az2hands .rpcards:has(.rpart){grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.az2hands .ckslots{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .az2tabs{gap:0;margin:-6px 0 14px;padding-bottom:0}
 .az2tabs button.ghost{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--muted);padding:6px 14px 7px;margin-bottom:-1px;font-weight:600;box-shadow:none}
 .az2tabs button.ghost:hover{color:var(--ink);background:none}

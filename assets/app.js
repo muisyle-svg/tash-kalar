@@ -1439,11 +1439,9 @@ function gameLogHTML(log, desc, showUndone) {
    checker's card editor at the start of the turn), then the checks with the tasks on offer and the best move suggestion.
 */
 let azTimer = null;
-async function pageAnalyze(n, t, card, v2 = false) {
-  // v2 = the layout test page (#/replay2): hands side by side, flare details / score / options in a folded window,
-  // one tool at a time (best move or the turn check), best move result with both end positions side by side.
+// The Replay page: board and tasks left; both hands side by side, a folded options window and one tool at a time (best move or turn check) right.
+async function pageAnalyze(n, t, card) {
   const base = '#/replay/';
-  BM_V2 = v2;
   const games = S.games.filter(g => g.exact && g.table).sort((a, b) => b.n - a.n);
   const any = S.games.find(x => x.n === +n);
   const info = x => [x.winner && `${who(x.winner)} won${x.scores && x.scores.Alex != null ? ` ${x.scores.Alex}–${x.scores.Furf} (Alex–Furf)` : ''}${x.ended_by === 'concession' ? ' by concession' : ''}`,
@@ -1458,23 +1456,20 @@ async function pageAnalyze(n, t, card, v2 = false) {
     <div class="panel azbar"><button class="ghost" id="azPrev" title="Older game" aria-label="Older game">‹</button><select id="azGame" aria-label="Game">${games.map(x => `<option value="${x.n}" ${x.n === g.n ? 'selected' : ''}>Game ${x.n}${x.date ? ' · ' + esc(x.date) : ''}${x.winner ? ' · ' + esc(x.winner) + ' won' : ''}</option>`).join('')}</select><button class="ghost" id="azNext" title="Newer game" aria-label="Newer game">›</button>
       ${g.type === 'bga' ? `<a class="small" href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a>` : ''}<a class="small" href="#/stats/games">all games</a><span class="azstate small">Position: <span id="ckState"></span></span><div class="azinfo small muted">${info(g)}</div></div>
     <div id="azTop"></div>
-    <div class="ckgrid azgrid ${v2 ? 'az2' : ''}"><div class="azleft"><div class="panel azwin"><div class="azhead"><div id="azTurn"></div><button class="ghost small" id="azWide"></button></div><div id="azIn"><div id="azCtl"><p class="muted">Loading…</p></div></div><p id="azNote" class="small muted aznote"></p><div id="azBoard"></div></div>${v2 ? '<div class="panel az2tasks" id="azTasks"></div>' : ''}<div id="azLog"></div><details class="panel logacc" id="azFull"><summary><b>Whole game log</b></summary><div class="log" id="azFullLog"><p class="muted small">Loading…</p></div></details></div>${v2
-      ? `<div class="az2right"><div id="azHands" class="azhands az2hands"></div>
+    <div class="ckgrid azgrid az2"><div class="azleft"><div class="panel azwin"><div class="azhead"><div id="azTurn"></div><button class="ghost small" id="azWide"></button></div><div id="azIn"><div id="azCtl"><p class="muted">Loading…</p></div></div><p id="azNote" class="small muted aznote"></p><div id="azBoard"></div></div><div class="panel az2tasks" id="azTasks"></div><div id="azLog"></div><details class="panel logacc" id="azFull"><summary><b>Whole game log</b></summary><div class="log" id="azFullLog"><p class="muted small">Loading…</p></div></details></div>
+      <div class="az2right"><div id="azHands" class="azhands az2hands"></div>
         <details class="panel az2opts" id="azOptsWin"><summary><b>Flare details, score and options</b> <span id="azOptsSum" class="small muted"></span></summary><div id="azOpts"></div></details>
-        <div class="panel az2tools"><div class="az2tabs" role="tablist"><button class="ghost" data-tool="bm" role="tab">Best move suggestion</button><button class="ghost" data-tool="ck" role="tab">Check this turn</button></div><div id="azCol"></div></div></div>`
-      : `<div class="ckright"><div id="azHands" class="azhands"></div><div id="azCol"></div><div id="azAssume"></div></div>`}</div>`;
+        <div class="panel az2tools"><div class="az2tabs" role="tablist"><button class="ghost" data-tool="bm" role="tab">Best move suggestion</button><button class="ghost" data-tool="ck" role="tab">Check this turn</button></div><div id="azCol"></div></div></div></div>`;
   // The timeline sits in the board window; "Wide timeline" moves it back to a full-width bar above (choice kept per browser).
   const wide = on => { store.set('tk-az-wide', on); $(on ? '#azTop' : '#azIn').appendChild($('#azCtl'));
     $('#azWide').textContent = on ? 'Collapse timeline' : 'Expand timeline'; $('#azWide').title = on ? 'Put the timeline back in the board window' : 'Show the timeline as a full-width bar above'; };
   wide(!!store.get('tk-az-wide', false)); $('#azWide').onclick = () => wide(!store.get('tk-az-wide', false));
-  // Test page: which tool is shown (best move by default) and whether the options window is open, kept per browser.
+  // Which tool is shown (best move by default) and whether the options window is open, kept per browser.
   const tool = () => store.get('tk-az2-tool', 'bm') === 'ck' ? 'ck' : 'bm';
   const showTool = () => { for (const b of document.querySelectorAll('[data-tool]')) { const on = b.dataset.tool === tool(); b.classList.toggle('on', on); b.setAttribute('aria-selected', on); }
     for (const [id, k] of [['#az2bm', 'bm'], ['#az2ck', 'ck']]) if ($(id)) $(id).hidden = tool() !== k; };
-  if (v2) {
-    for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { store.set('tk-az2-tool', b.dataset.tool); showTool(); };
-    $('#azOptsWin').open = !!store.get('tk-az2-opts-open', false); $('#azOptsWin').ontoggle = () => store.set('tk-az2-opts-open', $('#azOptsWin').open);
-  }
+  for (const b of document.querySelectorAll('[data-tool]')) b.onclick = () => { store.set('tk-az2-tool', b.dataset.tool); showTool(); };
+  $('#azOptsWin').open = !!store.get('tk-az2-opts-open', false); $('#azOptsWin').ontoggle = () => store.set('tk-az2-opts-open', $('#azOptsWin').open);
   const pick = d => { const i = games.indexOf(g) + d; if (games[i]) location.hash = base + games[i].n; };
   $('#azGame').onchange = e => { location.hash = base + e.target.value; };
   $('#azPrev').onclick = () => pick(1); $('#azNext').onclick = () => pick(-1);
@@ -1511,7 +1506,6 @@ async function pageAnalyze(n, t, card, v2 = false) {
     if ($('#azBack')) $('#azBack').onclick = () => rp.go(prevOk(si));
     $('#azTurn').innerHTML = ckTurnLineHTML();
     $('#azBoard').innerHTML = parts.boardPanel;
-    if (!v2) { $('#azHands').innerHTML = parts.cardsPanel + R.playerHTML(CK.opp, { head: ckScoreSideHTML('opp'), noTag: true }); return; }
     // Both hands in the same frame: name, role, score and deck; pieces on the board; the cards (4 per row, the same size).
     const c = ckCounts(), st = SI || {}, ord = x => /^Flare/.test(x) ? 2 : S.cards.legends.some(l => l.name === x) ? 1 : 0;
     const icon = p => artOn() && R.decks ? `<svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true">${artPieceSVG(13, 13, 26, R.decks[p], 0)}</svg>` : '';
@@ -1533,7 +1527,7 @@ async function pageAnalyze(n, t, card, v2 = false) {
   };
   const load = async v => {
     const my = ++tok, m = vmap[v];
-    if (ckWorker) { ckWorker.terminate(); ckWorker = null; } if (bmWorker) { bmWorker.terminate(); bmWorker = null; }
+    if (ckWorker) { ckWorker.terminate(); ckWorker = null; } // (a best move search carries on and is remembered)
     Object.assign(opt, store.get('tk-az-opts', {}));
     const prev = CK; CK = Object.assign(ckDefault(), { limit: opt.limit || 2000000, bmLimit: opt.bmLimit, art: artOn() });
     // Steps before the first turn (game set-up) load the start of the first turn.
@@ -1544,8 +1538,7 @@ async function pageAnalyze(n, t, card, v2 = false) {
     if (preset && m.start === +t) { CK.summon = preset; CK.killLeg = true; preset = null; } // from a "Holding a legend killer" link
     CK_EMBED = p => {
       parts = p; if (!$('#azCol')) return;
-      if (v2) { $('#azCol').innerHTML = `<div id="az2bm">${bmPanelHTML()}</div><div id="az2ck">${p.checkHTML}${p.assumeHTML}</div>`; showTool(); }
-      else { $('#azCol').innerHTML = p.colHTML; $('#azAssume').innerHTML = p.assumeHTML; }
+      $('#azCol').innerHTML = `<div id="az2bm">${bmPanelHTML()}</div><div id="az2ck">${p.checkHTML}${p.assumeHTML}</div>`; showTool();
       const st = $('#ckState'); if (st) st.innerHTML = ckStateHTML();
       place();
     };
@@ -1554,7 +1547,7 @@ async function pageAnalyze(n, t, card, v2 = false) {
   const key = 'rpa-' + g.n;
   if (t) { const v = vmap.findIndex(m => m.start === +t); if (v >= 0) sessionStorage.setItem(key, v); history.replaceState(null, '', base + g.n); }
   { const k0 = +(sessionStorage.getItem(key) || 0); if (!(k0 < vsteps.length)) sessionStorage.setItem(key, starts[0] || 0); else if (!starts.includes(k0) && kindAt(k0) !== 'mid') { let b = starts[0] || 0; for (const k of starts) if (k <= k0) b = k; sessionStorage.setItem(key, b); } }
-  const rp = mountReplay($('#azCtl'), g, vsteps, { bare: true, starts, storeKey: key, onStep: (s, i, r) => {
+  const rp = mountReplay($('#azCtl'), g, vsteps, { starts, storeKey: key, onStep: (s, i, r) => {
     si = i; R = r; SI = s;
     $('#azLog').innerHTML = r.logHTML;
     const on = document.querySelector('#azLog .rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
@@ -1850,7 +1843,7 @@ function route() {
   if (['add', 'import', 'settings'].includes(page) && !adminUnlocked()) return pageLocked();
   // Old addresses (the Games list, Game page, Task checker and the test page) lead to the Replay page / Stats → Games.
   const to = h => location.replace(h);
-  ({ stats: pageStats, analysis: pageAnalysis, games: () => to('#/stats/games'), game: () => to('#/replay/' + (arg || '')), replay: () => pageAnalyze(arg, arg2, arg3, true), replay2: () => to('#/replay' + (arg ? '/' + arg + (arg2 ? '/' + arg2 : '') : '')), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker,
+  ({ stats: pageStats, analysis: pageAnalysis, games: () => to('#/stats/games'), game: () => to('#/replay/' + (arg || '')), replay: () => pageAnalyze(arg, arg2, arg3), replay2: () => to('#/replay' + (arg ? '/' + arg + (arg2 ? '/' + arg2 : '') : '')), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker,
     checker: () => to('#/replay' + (arg && arg2 ? `/${arg}/${arg2}${arg3 ? '/' + arg3 : ''}` : '')), analyze: () => to('#/replay' + (arg ? '/' + arg + (arg2 ? '/' + arg2 : '') : '')), add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
 }
 /* ---------- hover cards: any card, legend or task name on the page shows the card ---------- */

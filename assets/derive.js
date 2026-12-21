@@ -36,7 +36,7 @@
    lost to Everfrost Sentinel). Placements beyond what the remaining actions allow come from effects, and are credited to
    the card (or flare) they followed, up to what that card can place. */
 /* Applies one BGA board notification to a board Map ("x,y" in BGA coordinates -> {p, rank}). Checked against BGA's own
-   piece tally after every move of every game with full data; pieceRemoved is not a board change (see CLAUDE.md). */
+   piece tally after every move of every game with full data; pieceRemoved is not a board change (see docs/bga-data.md). */
 function rawBoardApply(board, type, a, pidOf) {
   if (!a) return;
   const k = (x, y) => x == null ? null : `${+x},${+y}`, at = k(a.x, a.y);

@@ -1,7 +1,7 @@
 /* Self-play: whole games of Tash-Kalar (High Form) between two copies of the best move engine (SV.bestMove), each with
    its own weights. Plain Node, no network. Used by match.js and tune.js.
 
-   Rules modelled (see CLAUDE.md "Game rules"): 9×9 board with cut corners; each player gets 3 beings of their school,
+   Rules modelled (see docs/rules.md): 9×9 board with cut corners; each player gets 3 beings of their school,
    2 legends (shared legend deck) and 1 flare (shared flare deck); 1 action on the game's first turn, 2 after; end of turn:
    claim at most one task (3 on offer + a revealed next), then draw back to 3 beings (a pending being counts), legends back
    to 2, a new flare if it was used; extra draws from effects. End of the game: checked at the end of a turn, 9+ points for

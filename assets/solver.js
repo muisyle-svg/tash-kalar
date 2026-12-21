@@ -93,6 +93,11 @@ const SV = (() => {
   //      en, poss, vd, mult, du (discard used), bomb, ee, first, mot, q[] (effect steps still to resolve, last = next), hit }
   const clone = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
     en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al });
+  // Boards are copied for every position looked at. Chrome's engine copies a plain array much faster than an Int8Array (short turns
+  // took about half the time, 2026-12-21); Safari's (every iPhone browser) is the other way round. Same results either way.
+  const PLAIN = typeof navigator !== 'undefined' && /Chrome\//.test(navigator.userAgent || '') || typeof process !== 'undefined' && !!process.versions && !!process.versions.v8 && !process.versions.bun;
+  const ZERO = Array.from({ length: 81 }, () => 0); // (not new Array(81): Chrome copies that kind much slower)
+  const newBoard = () => PLAIN ? ZERO.slice() : new Int8Array(81);
   // 64-bit hash of a state (two 32-bit FNV-style lanes), fed with numbers rather than a string key.
   let H1 = 0, H2 = 0;
   const feed = c => { H1 = Math.imul(H1 ^ c, 0x01000193); H2 = Math.imul(H2 ^ c, 0x5bd1e995); H2 ^= H2 >>> 15; };
@@ -584,7 +589,9 @@ const SV = (() => {
   let DISC_ANY = false;
   const NEEDS_DISC = s => [...s.hand, s.pend, s.frozen].some(c => c === 'Ziggurat Sentinel' || c === 'Frozen Chest' || /Shadow Twin/.test(c || ''));
 
-  /* ---------- tasks (checked at the end of the turn) ---------- */
+  const N2 = []; for (let i = 0; i < 81; i++) N2.push(ON[i] ? SQS.filter(j => j !== i && dist(i, j) <= 2) : []);
+  const MK = new Int32Array(81), QU = new Int16Array(81); let STAMP = 0;
+
   const DIAG1 = SQS.filter(i => { const [x, y] = xy(i); return x === y; }), DIAG2 = SQS.filter(i => { const [x, y] = xy(i); return x + y === 10; });
   const PLUS = [[5, 4], [4, 5], [5, 5], [6, 5], [5, 6]].map(([x, y]) => at(x, y)), CROSS = [[4, 4], [6, 4], [5, 5], [4, 6], [6, 6]].map(([x, y]) => at(x, y));
   const LINES = [4, 5, 6].flatMap(k => [SQS.filter(i => xy(i)[0] === k), SQS.filter(i => xy(i)[1] === k)]);
@@ -618,12 +625,11 @@ const SV = (() => {
     'Imprisonment': s => SQS.some(i => s.b[i] < 0 && NEI[i].filter(j => s.b[j] > 0).length >= 6),
     'Envelopment': s => SQS.some(i => s.b[i] < 0 && NEI[i].filter(j => s.b[j] > 0).length >= 7),
     // An enemy piece within 2 squares of another enemy piece that cannot get next to any other enemy piece in 3 moves through empty squares.
-    'Isolation': s => SQS.some(a => {
-      if (s.b[a] >= 0 || !SQS.some(b => b !== a && s.b[b] < 0 && dist(a, b) <= 2)) return false;
-      let front = [a]; const seen = new Set(front);
-      for (let k = 0; k <= 3; k++) { for (const i of front) if (NEI[i].some(j => j !== a && s.b[j] < 0)) return false; if (k === 3) break; const nx = []; for (const i of front) for (const j of NEI[i]) if (!seen.has(j) && !s.b[j]) { seen.add(j); nx.push(j); } front = nx; }
-      return true;
-    }),
+    'Isolation': s => {
+      const b = s.b; for (const a of SQS) { if (b[a] >= 0) continue; let near = false; for (const q of N2[a]) if (b[q] < 0) { near = true; break; } if (!near) continue;
+        let ok = true; STAMP++; MK[a] = STAMP; let n = 1, from = 0; QU[0] = a;
+        for (let k = 0; k <= 3 && ok; k++) { const to = n; for (let f = from; f < to && ok; f++) for (const j of NEI[QU[f]]) { if (b[j] < 0) { if (j !== a) { ok = false; break; } } else if (!b[j] && k < 3 && MK[j] !== STAMP) { MK[j] = STAMP; QU[n++] = j; } } from = to; }
+        if (ok) return true; } return false; },
   };
 
   // Rough progress toward each task (higher = closer): the search tries the most promising choices first.
@@ -701,7 +707,7 @@ const SV = (() => {
       let i = h1 & this.m; for (;;) { const a = this.a[2 * i]; if (!a) { this.a[2 * i] = h1; this.a[2 * i + 1] = h2; this.size++; return true; } if (a === h1 && this.a[2 * i + 1] === h2) return false; i = (i + 1) & this.m; } }
   }
   function initState(pos) {
-    const b = new Int8Array(81);
+    const b = newBoard();
     for (const [k, v] of Object.entries(pos.board || {})) { const [x, y] = k.split(',').map(Number); const i = at(x, y); if (i >= 0) b[i] = v; }
     const s = { b, act: pos.actions ?? 2, hand: (pos.hand || []).filter(c => CARD[c]).sort(), pend: pos.pending && CARD[pos.pending] ? pos.pending : null, frozen: pos.frozen && CARD[pos.frozen] ? pos.frozen : null,
       flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null };
@@ -830,7 +836,7 @@ const SV = (() => {
      the best weighted kill (common 1, heroic 2, legendary 3), whether it is a legend, and how many ends were found. The board
      between now and then is taken as unchanged. */
   function preview(b, sg, name, offer, cap = 12000, sup = null) {
-    const s0 = initState({ hand: [name], actions: 2 }); s0.b = sg > 0 ? Int8Array.from(b) : Int8Array.from(b, v => -v);
+    const s0 = initState({ hand: [name], actions: 2 }); s0.b = newBoard(); for (let i = 0; i < 81; i++) if (b[i]) s0.b[i] = sg * b[i];
     // Supply as the side to move sees it ([mine NL, mine L, theirs NL, theirs L]); without one, everything not on the board.
     if (sup) s0.sup = sup.slice(); else { const c = [0, 0, 0, 0]; for (const i of SQS) { const v = s0.b[i]; if (v) c[(v > 0 ? 0 : 2) + (R(v) === 3 ? 1 : 0)]++; } s0.sup = [17 - c[0], 3 - c[1], 17 - c[2], 3 - c[3]].map(x => Math.max(0, x)); }
     const VALS = {}; for (const t of TASK_LIST) VALS[t.name] = t.value;
@@ -870,7 +876,9 @@ const SV = (() => {
   const CARD_LT = {"Acolyte of Destruction":[0.738,0.927,0.875],"Acolyte of Growth":[0.395,0.674,0.582],"Angel of Death":[0.047,0.197,0.287],"Antimatter Spirit":[0.846,0.861,0.592],"Assassin":[0.623,0.683,0.667],"Blood Shaman":[0.628,0.829,0.687],"Bomb":[0.836,0.805,0.592],"Bone Catapult":[0.029,0.197,0.443],"Cannon":[0.805,0.751,0.75],"Cavalry Captain":[0.461,0.785,0.833],"Centaur Chieftain":[0.296,0.532,0.745],"Centaur Spearman":[0.612,0.741,0.759],"Champion":[0.552,0.669,0.71],"Charging Buck":[0.936,0.876,0.912],"Chronicler":[0.933,0.868,0.878],"Clan Axeman":[0.957,0.931,0.596],"Clan Guardian":[0.755,0.911,0.779],"Clan Healer":[0.81,0.897,0.858],"Crystal Grower":[0.884,0.882,0.832],"Crystal Mirror":[0.965,0.947,0.723],"Dark Sphere":[0.658,0.754,0.735],"Deathbringer":[0.539,0.512,0.65],"Demon of Envy":[0.748,0.813,0.797],"Demon of Gluttony":[0.849,0.924,0.921],"Demon of Greed":[0.413,0.786,0.854],"Demon of Lust":[0.711,0.869,0.756],"Demon of Pride":[0.873,0.918,0.943],"Demon of Sloth":[0.727,0.698,0.72],"Demon of Wrath":[0.705,0.707,0.721],"Dire Wolf":[0.732,0.907,0.942],"Doppelganger":[0.762,0.928,0.762],"Dryad":[0.731,0.702,0.694],"Eagle Lord":[0.409,0.581,0.679],"Earth Elemental":[0.039,0.18,0.447],"Eternal Emperor":[0.681,0.776,0.703],"Everfrost Sentinel":[0.615,0.695,0.767],"Fire Dragon":[0.028,0.223,0.306],"Fire Elemental":[0.045,0.133,0.221],"Flame Imp":[0.955,0.904,0.771],"Forest Ancient":[0.644,0.796,0.723],"Forest Mystic":[0.764,0.751,0.713],"Forest Wardens":[0.742,0.829,0.828],"Frost Imp":[0.839,0.783,0.779],"Frostweave Illusionist":[0.728,0.751,0.629],"Frostweave Summoner":[0.84,0.786,0.843],"Frozen Chest":[0.731,0.674,0.678],"Gate Keeper":[0.822,0.886,0.895],"Gate Master":[0.428,0.496,0.493],"Gate of Oblivion":[0.512,0.403,0.494],"Glacier Giant":[0.585,0.647,0.61],"Greater Shadow Twin":[0.687,0.82,0.871],"Gryphon Rider":[0.559,0.788,0.78],"Gun Tower":[0.533,0.627,0.631],"Hell Bull":[0.045,0.167,0.324],"Hell Hound":[0.394,0.737,0.609],"Hell Rider":[0.616,0.805,0.804],"Herald":[0.748,0.934,0.931],"High Priestess":[0.832,0.765,0.72],"Hill Giant":[0.388,0.49,0.398],"Hungry Bear":[0.896,0.885,0.863],"Hypnotist":[0.684,0.794,0.823],"Ice Princess":[0.802,0.84,0.889],"Ice Queen":[0.59,0.711,0.756],"Ice Wyvern":[0.573,0.749,0.822],"Infantry Captain":[0.333,0.551,0.474],"Iris of Eternity":[0.381,0.478,0.582],"Kiskin Boughrunner":[0.666,0.799,0.778],"Kiskin Farseeders":[0.869,0.919,0.826],"Kiskin Leafsplitter":[0.405,0.433,0.509],"Kiskin Spirit":[0.895,0.859,0.838],"Knight":[0.675,0.779,0.837],"Legend Slayer":[0.486,0.765,0.516],"Lesser Shadow Twin":[0.819,0.853,0.934],"Leviathan":[0.055,0.182,0.42],"Master of Intrigue":[0.56,0.58,0.529],"Merchant of Time":[0.534,0.692,0.733],"Messenger":[0.954,0.914,0.857],"Mountain Troll":[0.587,0.48,0.553],"Naiad":[0.744,0.874,0.862],"Paradox Worm":[0.769,0.748,0.724],"Polar Bear":[0.68,0.766,0.777],"Polarity Queen":[0.77,0.754,0.73],"Possessed Summoner":[0.666,0.789,0.675],"Power Seeker":[0.581,0.633,0.673],"Reality Patch":[0.741,0.732,0.656],"Ritual Keeper":[0.918,0.717,0.819],"Ritual Master":[0.822,0.8,0.781],"Royal Reindeer":[0.858,0.95,0.936],"Sapling":[0.831,0.786,0.782],"Shadow Imp":[0.937,0.831,0.865],"Singularity":[0.573,0.567,0.59],"Snow Fox":[0.902,0.881,0.857],"Snow Monster":[0.566,0.635,0.607],"Storm Elemental":[0.118,0.372,0.505],"Summoner":[0.832,0.822,0.841],"Swordmaster":[0.809,0.695,0.621],"Sylvan Princess":[0.787,0.751,0.833],"Sylvan Queen":[0.475,0.588,0.676],"The Eldest Tree":[0.095,0.213,0.295],"Time Elemental":[0.058,0.228,0.264],"Time Mage":[0.477,0.517,0.773],"Time Traveler":[0.819,0.776,0.654],"Titan":[0.036,0.198,0.344],"Translocationist":[0.488,0.816,0.813],"Tree Shepherd":[0.571,0.731,0.71],"Two-Headed Dragon":[0.027,0.08,0.128],"Unicorn":[0.77,0.768,0.822],"Void Summoner":[0.654,0.785,0.758],"Vortex Master":[0.529,0.799,0.803],"War Drummer":[0.692,0.547,0.687],"War Sled":[0.608,0.828,0.685],"War Summoner":[0.623,0.799,0.684],"Warlord":[0.343,0.403,0.571],"Warpmaster":[0.809,0.843,0.797],"Werewolf":[0.773,0.786,0.875],"Wild Eagle":[0.92,0.865,0.817],"Winter Whisperer":[0.59,0.659,0.778],"Wolf Rider":[0.782,0.794,0.743],"Woodland Druid":[0.733,0.664,0.72],"Ziggurat Sentinel":[0.428,0.559,0.627]}, CARD_PTS = {"Swordmaster":0.16,"Messenger":0.39,"Herald":0.38,"Bomb":0.31,"Chronicler":0.24,"Assassin":0.21,"Time Mage":0.34,"Summoner":0.25,"Hypnotist":0.27,"Cannon":0.26,"Champion":0.37,"Infantry Captain":0.56,"Cavalry Captain":0.62,"Gryphon Rider":0.43,"Knight":0.45,"High Priestess":0.28,"Master of Intrigue":0.49,"Gun Tower":0.4,"Wild Eagle":0.18,"Dire Wolf":0.39,"Clan Axeman":0.16,"Ritual Keeper":0.22,"Clan Healer":0.35,"Eagle Lord":0.39,"Wolf Rider":0.5,"War Drummer":0.5,"Warlord":0.51,"Blood Shaman":0.3,"War Summoner":0.32,"Hill Giant":0.33,"Ritual Master":0.43,"Legend Slayer":0.19,"Mountain Troll":0.33,"Hungry Bear":0.32,"Werewolf":0.3,"Clan Guardian":0.28,"Sapling":0.29,"Kiskin Farseeders":0.31,"Charging Buck":0.29,"Forest Wardens":0.23,"Naiad":0.26,"Kiskin Spirit":0.2,"Dryad":0.28,"Centaur Spearman":0.35,"Centaur Chieftain":0.61,"Unicorn":0.35,"Sylvan Queen":0.31,"Sylvan Princess":0.23,"Woodland Druid":0.3,"Forest Ancient":0.33,"Kiskin Leafsplitter":0.22,"Kiskin Boughrunner":0.46,"Forest Mystic":0.16,"Tree Shepherd":0.38,"Crystal Grower":0.3,"Crystal Mirror":0.34,"Deathbringer":0.32,"Everfrost Sentinel":0.27,"Frost Imp":0.31,"Frostweave Illusionist":0.27,"Frostweave Summoner":0.24,"Frozen Chest":0.22,"Glacier Giant":0.39,"Ice Princess":0.37,"Ice Queen":0.37,"Ice Wyvern":0.53,"Polar Bear":0.45,"Royal Reindeer":0.43,"Snow Fox":0.32,"Snow Monster":0.29,"War Sled":0.55,"Winter Whisperer":0.41,"Acolyte of Destruction":0.29,"Acolyte of Growth":0.33,"Demon of Envy":0.27,"Demon of Gluttony":0.37,"Demon of Greed":0.25,"Demon of Lust":0.3,"Demon of Pride":0.33,"Demon of Sloth":0.37,"Demon of Wrath":0.34,"Flame Imp":0.18,"Gate Keeper":0.26,"Gate Master":0.24,"Hell Hound":0.18,"Hell Rider":0.47,"Possessed Summoner":0.46,"Power Seeker":0.3,"Shadow Imp":0.27,"Vortex Master":0.51,"Antimatter Spirit":0.42,"Dark Sphere":0.58,"Doppelganger":0.39,"Eternal Emperor":0.48,"Gate of Oblivion":0.42,"Greater Shadow Twin":0.36,"Iris of Eternity":0.32,"Lesser Shadow Twin":0.24,"Merchant of Time":0.39,"Paradox Worm":0.33,"Polarity Queen":0.4,"Reality Patch":0.26,"Singularity":0.44,"Time Traveler":0.28,"Translocationist":0.44,"Void Summoner":0.44,"Warpmaster":0.47,"Ziggurat Sentinel":0.5,"Fire Dragon":1.48,"Hell Bull":1.5,"Angel of Death":1.47,"The Eldest Tree":1.31,"Bone Catapult":1.44,"Fire Elemental":1.44,"Leviathan":1.25,"Two-Headed Dragon":1.44,"Earth Elemental":1.42,"Time Elemental":1.07,"Storm Elemental":1.4,"Titan":1.27}, RET_BACK = { b: .31, l: .27 }, RET_LM = .15, RET_FM = .05, DECK_RATE = 1.15, DECK_SD = .7;
   const ltStage = d => d == null ? 1 : d >= 13 ? 0 : d >= 8 ? 1 : 2;
   const ltOf = (n, st) => (CARD_LT[n] ? CARD_LT[n][st] : .5) * (CARD_PTS[n] ?? .4);
-  const persist = (R, hz) => hz >= 1 ? R - 1 : (1 - hz ** (R - 1)) / (1 - hz);
+  let PH = -1, PT = []; // persist() is called for every end position: remembered per number of turns
+  const persist = (R, hz) => { if (hz !== PH) { PH = hz; PT = []; } const c = PT[R]; if (c !== undefined) return c; return (PT[R] = persist0(R, hz)); };
+  const persist0 = (R, hz) => hz >= 1 ? R - 1 : (1 - hz ** (R - 1)) / (1 - hz);
   const TE_N = 'Time Elemental';
   // Refit 2026-12-16 with the summon-spots term `spots` (see full()): CV log loss 0.5893 → 0.5875.
   const BMW = { MU: .851, SIG: 1.455, tb: .074, up: .023, pc: .027, flow: .213, flowD: .12, meS: .81, meTask: 1.073, meFl: .452, meHold: .238, oTask: .819, oLeg: 1.981, oBeing: .547, oFlare: .891, oKeep: .336, oPend: 2.722, hT: .626, hL: .948, hz: .362, TE: 1.29, spots: .079, lt: .188, kL: 1, kX: .045 };

@@ -24,8 +24,7 @@ function ckDiscOf(st, p, school) {
 }
 function ckDefault() { return { oppDeck: '', me: '', opp: '', endTrig: false, game: null, turn: null, loadedSig: '', lastTurn: false, board: {}, gateway: null, school: 'Imperial', hand: ['', '', ''], legends: ['', ''], pending: '', frozen: '', discard: [], mot: 0, cap: null, done: null, midStep: 0, flare: -1, actions: 2, first: false, tasks: [], summon: '', summonSq: '', killLeg: false, legend: false, endgame: false, lead: false, reach: false, reachPts: 9, together: false, offer: ['', '', ''], next: '', myPoints: 0, oppPoints: 0, oppPending: false, deck: '', limit: 2000000, brush: 1, from: null, art: false, oppSkin: '', mySkin: '' }; }
 let CK = null, ckWorker = null;
-// When set (the combined game analysis page), ckRender draws only the turn checks and the best move into this element.
-let CK_EMBED = null; // a function on the combined game analysis page: it gets the panels' HTML and places them
+let CK_EMBED = null; // set by the Replay page: a function that gets the panels' HTML from ckRender and places them
 const $o = q => document.querySelector(q) || {};
 
 const ckStateHTML = () => CK.game == null ? '' : ckPristine() ? '<span class="tag ok" title="Unchanged from the game: Show how and the best move suggestion are available">unchanged</span>' : '<span class="tag" title="Edited: Show how and the best move suggestion are not available">edited</span> <button class="ghost cklink" id="ckReset" title="Reload this turn as it was in the game">reset</button>';
@@ -218,16 +217,12 @@ function ckRender() {
           <label class="small">Search ${sel('ckLimit', CK_LIMITS.map(([l, n]) => [n, `${l} (${n / 1e6}M positions)`]), CK.limit, null)}</label></div>
         <div id="ckOut"></div>
       </div>`;
-  const colHTML = `      <div class="ckcol">${checkHTML}
-      ${bmPanelHTML()}</div>`;
   const boardPanel = `<div class="panel">
         ${ckBrushesHTML()}
         <div id="ckBoard">${CK.art ? ckBoardArtSVG() : ckBoardSVG()}</div>
         <div class="ckbinfo small muted"><span>Click a square to put the chosen piece there (again to clear it). ${CK.art ? `${esc(ckMeName())}${CK.me ? "'s" : 'r'} pieces are ${ckMySkin()}, ${esc(CK.opp ? CK.opp + "'s" : "the opponent's")} ${ckOppSkin()}.` : ''} Pieces on the board: <b class="${ckMeCls()}">${esc(ckMeName())}</b> ${c.mn} (${c.mu} upgraded), <b class="${ckOppCls()}">${esc(ckOppName())}</b> ${c.on} (${c.ou} upgraded).</span><span class="ckbtns">${CK.game != null ? '<button class="ghost" id="ckResetBd" title="Put the position back as it was in the game at this point">Reset</button>' : ''}<button class="ghost" id="ckClear">Clear board</button></span></div>
       </div>`;
-  // The cards panel in parts: the cards themselves, and the rest (school, flare details, discard pile, turn and score), which the
-  // replay test page puts in its own window.
-  const cardsHead = `<h3 style="margin-top:0">${CK.me ? `${ckMeHTML(false)}<span class="ckh">'s cards</span> <span class="ckyou ${ckMeCls()}">you</span>` : 'Your cards'}${CK_EMBED ? ckScoreSideHTML('me') : ''}</h3>`;
+  // The cards panel in parts: the cards themselves (slotsHTML), and the rest (cardsExtra), which has its own folded window.
   const schoolHTML = `<label>School ${sel('ckSchool', CK_SCHOOLS, CK.school, null)}${CK.art && CK.school === 'Imperial' ? ` <span class="small muted">art</span> ${sel('ckMySkin', [['Northern', 'Northern'], ['Southern', 'Southern']], ckMySkin(), null)}` : ''}${CK.art ? ` <span class="small muted">${CK.opp ? esc(CK.opp) + "'s" : "opponent's"} pieces</span> ${sel('ckOppSkin', CK_SKINS.filter(k => k !== ckMySkin()), ckOppSkin(), null)}` : ''}</label>`;
   const slotsHTML = `${CK.art ? `<div><div class="ckslots">${ckIdx(CK.hand, 3).map(i => ckSlot('hand', i, CK.hand[i], 'Hand card')).join('')}${ckIdx(CK.legends, 2).map(i => ckSlot('leg', i, CK.legends[i], 'Legend')).join('')}${CK.school === 'Etherweave' ? ckSlot('pend', 0, CK.pending, 'Pending being') : ''}${CK.school === 'Everfrost' ? ckSlot('frozen', 0, CK.frozen, 'Frozen effect') : ''}${ckFlareSlot()}</div><span class="small muted">Click a card to change it.</span></div>` : `<label>Hand ${ckIdx(CK.hand, 3).map(i => sel('ckHand' + i, cards, CK.hand[i])).join(' ')}</label>
           <label>Legends ${ckIdx(CK.legends, 2).map(i => sel('ckLeg' + i, legends, CK.legends[i])).join(' ')}</label>
@@ -247,18 +242,6 @@ function ckRender() {
             <label><input type="checkbox" id="ckOppPend" ${CK.oppPending ? 'checked' : ''}> ${CK.opp ? `<b class="${ckOppCls()}">${esc(CK.opp)}</b>` : 'Opponent'} has a pending being (−2)</label></div>
           <p class="small muted" style="margin:0">Points on the board (legendary pieces, −2 for a pending being) come from the position.</p>
         </div>`;
-  const cardsPanel = `<div class="panel ckmine ${ckMeCls()}">
-        ${cardsHead}
-        <div class="ckform">
-          ${schoolHTML}
-          ${slotsHTML}
-          ${flareHTML}
-          ${discHTML}
-        </div>
-        ${scoreHTML}
-      </div>`;
-  const fs = ckFlareState();
-  const cardsMain = `<div class="panel ckmine ${ckMeCls()}">${cardsHead}<div class="ckform">${slotsHTML}${CK.art ? '' : `<div class="small">${fs ? `Flare #${CK.flare + 1}: <span class="tag ${fs.up || fs.low ? 'ok' : ''}">${fs.up && fs.low ? 'both halves usable' : fs.up ? 'upper half usable' : fs.low ? 'lower half usable' : 'not usable yet'}</span>` : '<span class="muted">No flare in hand.</span>'}</div>`}</div></div>`;
   const cardsExtra = `<div class="ckform">${flareHTML}${schoolHTML}${discHTML}</div>${scoreHTML}`;
   const assumeHTML = `<details class="panel small"><summary><b>What the checker assumes</b></summary>
         <ul>
@@ -273,9 +256,8 @@ function ckRender() {
           <li>The next task is shown for reference only: it cannot be claimed this turn.</li>
         </ul>
       </details>`;
-  // The combined game analysis page lays the parts out itself.
   // The Replay page lays the parts out itself (it sets CK_EMBED); with nothing to draw into, do nothing.
-  if (typeof CK_EMBED === 'function') { CK_EMBED({ boardPanel, cardsPanel, colHTML, assumeHTML, cardsMain, cardsExtra, checkHTML, slotsHTML }); ckWire(); }
+  if (typeof CK_EMBED === 'function') { CK_EMBED({ boardPanel, assumeHTML, cardsExtra, checkHTML, slotsHTML }); ckWire(); }
 }
 
 function ckWire() {
@@ -328,7 +310,7 @@ function ckWire() {
   $o('#ckSq').onchange = e => { const v = e.target.value.trim(); const k = v ? ckKeyOf(v) : ''; if (v && !k) { toast('Write a square like E5 (column A–I, row 1–9).'); e.target.value = ''; } CK.summonSq = k || ''; rerender(); };
   $o('#ckLimit').onchange = e => { CK.limit = +e.target.value; ckSave(); };
   $o('#ckGo').onclick = ckRun;
-  if ($('#bmGo')) $o('#bmGo').onclick = bmRun;
+  if ($('#bmGo')) { $('#bmGo').onclick = bmRun; $('#bmPeek').onchange = () => bmRestore(true); bmRestore(); }
   if ($('#bmLimit')) $o('#bmLimit').onchange = e => { CK.bmLimit = +e.target.value; ckSave(); };
   $o('#ckStop').onclick = () => { if (ckWorker) ckWorker.terminate(); ckWorker = null; $('#ckGo').disabled = false; $('#ckStop').hidden = true; const r = document.querySelector('#ckOut .run'); if (r) r.innerHTML = '<span class="muted">stopped</span>'; };
 }
