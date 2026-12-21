@@ -216,10 +216,11 @@ function pzRender() {
       const c = PZ.card, name = c.name, sm = byName(name), sqs = [...new Set(sm.map(t => t.lab[2]))];
       const extra = [kind('warp', name) && btn('Play its warp effect', () => pzPlay(kind('warp', name)), ''), kind('discard', name) && btn('Discard it (discard action)', () => pzPlay(kind('discard', name)))].filter(Boolean).join('');
       if (PZ.sq != null) {
-        const ways = PZE.summonsOn(sm, name, PZ.sq); b.sel = [PZ.sq]; b.next = sqs.filter(i => i !== PZ.sq);
+        const ways = PZE.summonsOn(sm, name, PZ.sq); b.sel = [PZ.sq];
         prompt = `<b>Summon ${esc(name)} on ${PZE.nm(PZ.sq)}</b><p>There is more than one way to do this. Choose one:</p><div class="pzbtns col">${ways.map(w => btn(PZE.cap(w.text), () => pzPlay(w.t), 'ghost', { used: w.used, mark: w.marks })).join('')}${btn('Cancel', () => { PZ.sq = null; pzRender(); })}</div>`;
-      } else { b.next = sqs; prompt = `<b>${esc(name)}</b>${pzEffect(name)}<p>${sqs.length ? 'Click a highlighted square to summon it there.' : s.act > 0 ? 'Its pattern is not on the board, so it cannot be summoned now.' : 'You have no actions left to summon it.'}</p><div class="pzbtns">${extra}${btn('Cancel', () => { PZ.card = null; pzRender(); })}</div>`; }
-      onSq = i => { if (!sqs.includes(i)) return; const ways = PZE.summonsOn(sm, name, i); if (ways.length === 1) pzPlay(ways[0].t); else { PZ.sq = i; pzRender(); } };
+      } else { prompt = `<b>${esc(name)}</b>${pzEffect(name)}<p>${s.act > 0 ? 'Click the square to summon it on.' : 'You have no actions left to summon it.'}</p><div class="pzbtns">${extra}${btn('Cancel', () => { PZ.card = null; pzRender(); })}</div>`; }
+      b.click = s.act > 0 ? SV._.SQS : []; // every square looks the same: finding where a being fits is part of the puzzle
+      onSq = i => { if (s.act <= 0) return; if (!sqs.includes(i)) return toast(`${name} cannot be summoned on ${PZE.nm(i)}.`); const ways = PZE.summonsOn(sm, name, i); if (ways.length === 1) pzPlay(ways[0].t); else { PZ.sq = i; pzRender(); } };
     } else {
       prompt = `<b>${s.act > 0 ? `${s.act} action${s.act === 1 ? '' : 's'} left` : 'No actions left'}</b><p>${s.act > 0 ? 'Choose a card to use it, or click an empty square to place a common piece.' : 'You can still use a flare, a warp or a frozen effect if you have one. Otherwise, submit your turn.'}</p>`;
       b.quiet = true; onSq = i => { if (places.has(i)) pzPlay(places.get(i)); };
@@ -229,7 +230,6 @@ function pzRender() {
   const e = PZE.check(p.pos, p.goals, s), res = PZ.res, used = PZ.hist.length > 1;
   const fl = p.pos.flare >= 0 ? S.cards.flares[p.pos.flare] : null, n = e.end.counts, canFl = kind('flare'), diff = (d, w) => d > 0 ? `opponent has ${d} more now` : d < 0 ? `you have ${-d} more now` : 'level now';
   const card = (name, k, note, on) => `<button type="button" class="ckslot pzc ${PZ.card && PZ.card.name === name && PZ.card.k === k ? 'on' : ''} ${on ? '' : 'dim'}" data-card-k="${k}" data-name="${esc(name)}" ${view || eff ? 'disabled' : ''} title="${esc(name)}">${artOn() ? artHTML(name, p.skins[0]) : `<span class="pztxt" data-nocard><b>${esc(name)}</b>${patternHTML((allCards().find(c => c.name === name) || {}).pattern, 12)}</span>`}<small>${esc(note)}</small></button>`;
-  const note = c => byName(c).length ? 'can be summoned' : kind('warp', c) ? 'warp can be played' : 'not now';
   const board = o => pzBoard(o.s || s, p, { ...b, ...o });
   const log = view ? PZ.sol : PZ.hist;
   $('#app').innerHTML = `<p class="pzback"><a href="#/puzzles">← All puzzles</a></p><h1>Puzzle ${p.id} <span class="tag">${PZ_LEVEL[p.level]}</span></h1>
@@ -240,7 +240,7 @@ function pzRender() {
       <div class="pzbar"><button class="ghost" id="pzUndo" ${used && !view ? '' : 'disabled'}>Undo</button><button class="ghost" id="pzReset" ${used && !view ? '' : 'disabled'}>Reset</button><button id="pzGo" ${eff || view ? 'disabled' : ''}>Submit turn</button><button class="ghost" id="pzShow" ${view ? 'disabled' : ''}>Show solution</button></div></div>
   </div><div>
     <div class="panel pzprompt" id="pzP">${prompt}</div>
-    <div class="panel"><h3>Your hand</h3><div class="ckslots pzhand">${s.hand.map(c => card(c, 'hand', note(c), byName(c).length || kind('warp', c))).join('')}${s.pend ? card(s.pend, 'pend', `pending${byName(s.pend).length ? ', can be summoned' : ''}`, byName(s.pend).length) : ''}${s.frozen ? card(s.frozen, 'frozen', 'frozen effect: use it', true) : ''}${s.flare >= 0 ? card(`Flare #${s.flare + 1}`, 'flare', canFl ? 'usable now' : 'not usable now', canFl) : ''}</div>
+    <div class="panel"><h3>Your hand</h3><div class="ckslots pzhand">${s.hand.map(c => card(c, 'hand', '', true)).join('')}${s.pend ? card(s.pend, 'pend', 'pending', true) : ''}${s.frozen ? card(s.frozen, 'frozen', 'frozen effect: use it', true) : ''}${s.flare >= 0 ? card(`Flare #${s.flare + 1}`, 'flare', canFl ? 'usable now' : 'not usable now', canFl) : ''}</div>
       ${fl ? s.flare >= 0 ? `<ul class="small pzfl"><li class="${n.ou - n.mu >= fl.heroic ? 'on' : ''}"><b>Upper</b> needs the opponent ${fl.heroic}+ upgraded pieces ahead (${diff(n.ou - n.mu)}): ${esc(fl.heroic_effect)}</li><li class="${n.on - n.mn >= fl.total ? 'on' : ''}"><b>Lower</b> needs the opponent ${fl.total}+ pieces ahead (${diff(n.on - n.mn)}): ${esc(fl.total_effect)}</li></ul>` : '<p class="small muted">Flare played.</p>' : ''}</div>
     <div class="panel"><h3>Position</h3><p class="small">You have ${n.mn} pieces (${n.mu} upgraded), the opponent ${n.on} (${n.ou} upgraded). Your supply: ${s.sup[0]} common/heroic, ${s.sup[1]} legendary. This turn: ${s.d[0] + s.d[1] + s.d[2]} enemy piece${s.d[0] + s.d[1] + s.d[2] === 1 ? '' : 's'} destroyed, ${s.sm[0]} being${s.sm[0] === 1 ? '' : 's'} summoned.</p>
       ${p.goals.includes('win') ? `<p class="small">Score before this turn's task: you <b>${e.end.me - e.end.claim}</b>, opponent <b>${e.end.op}</b> (task points plus legendary pieces on the board${s.pend ? ', −2 for your pending being' : ''}${p.pos.oppPending ? ', −2 for their pending being' : ''}).</p><p class="small">Tasks on offer (claim one at most):</p><div class="pztasks">${p.pos.offer.map(t => artOn() ? `<div class="cn" data-card="${esc(t)}">${artHTML(t)}</div>` : `<div class="small">${esc(t)}</div>`).join('')}</div>` : ''}</div>
