@@ -239,13 +239,15 @@ function pzRender() {
     <div class="panel"><div id="pzB">${board({})}</div>
       <div class="pzbar"><button class="ghost" id="pzUndo" ${used && !view ? '' : 'disabled'}>Undo</button><button class="ghost" id="pzReset" ${used && !view ? '' : 'disabled'}>Reset</button><button id="pzGo" ${eff || view ? 'disabled' : ''}>Submit turn</button><button class="ghost" id="pzShow" ${view ? 'disabled' : ''}>Show solution</button></div></div>
   </div><div>
-    <div class="panel" id="pzF">${pzFlare(s, p, view)}</div>
+    <div class="panel pzstrip" id="pzF">${pzFlare(s, p, view)}</div>
     <div class="panel pzprompt" id="pzP">${prompt}</div>
     <div class="panel"><h3>Your hand</h3><div class="ckslots pzhand">${s.hand.map(c => card(c, 'hand', '', true)).join('')}${s.pend ? card(s.pend, 'pend', 'pending', true) : ''}${s.frozen ? card(s.frozen, 'frozen', 'frozen effect: use it', true) : ''}${s.flare >= 0 ? card(`Flare #${s.flare + 1}`, 'flare', canFl ? 'usable now' : 'not usable now', canFl) : ''}</div></div>
     <div class="panel"><h3>Position</h3><p class="small">Your supply: ${s.sup[0]} common/heroic, ${s.sup[1]} legendary. This turn: ${s.d[0] + s.d[1] + s.d[2]} enemy piece${s.d[0] + s.d[1] + s.d[2] === 1 ? '' : 's'} destroyed, ${s.sm[0]} being${s.sm[0] === 1 ? '' : 's'} summoned.</p>
       ${p.goals.includes('win') ? `<p class="small">Score before this turn's task: you <b>${e.end.me - e.end.claim}</b>, opponent <b>${e.end.op}</b> (task points plus legendary pieces on the board${s.pend ? ', −2 for your pending being' : ''}${p.pos.oppPending ? ', −2 for their pending being' : ''}).</p><p class="small">Tasks on offer (claim one at most):</p><div class="pztasks">${p.pos.offer.map(t => artOn() ? `<div class="cn" data-card="${esc(t)}">${artHTML(t)}</div>` : `<div class="small">${esc(t)}</div>`).join('')}</div>` : ''}</div>
     <div class="panel"><h3>${view ? 'Solution' : 'Your turn so far'}</h3>${log.length > 1 ? `<ol class="pzlog">${log.slice(1).map((x, i) => `<li class="${x.head ? 'head' : 'sub'} ${view && i + 1 === PZ.at ? 'on' : ''}" ${view ? `data-at="${i + 1}"` : ''}>${x.lines.length ? x.lines.map(l => `<div>${esc(l)}</div>`).join('') : '<div class="muted">Did nothing more</div>'}</li>`).join('')}</ol>` : '<p class="muted small">Nothing yet.</p>'}</div>
   </div></div>`;
+  // The cards are tall: when an effect needs a choice while its panel is scrolled out of view, bring it back.
+  const P = $('#pzP'); if (eff && P.getBoundingClientRect().top < 60) window.scrollTo({ top: Math.max(0, P.getBoundingClientRect().top + scrollY - 150) });
   const B = $('#pzB'), wire = () => {
     B.onclick = ev => { const g = ev.target.closest('[data-sq]'); if (g && onSq) onSq(+g.dataset.sq); };
     B.onkeydown = ev => { if (ev.key !== 'Enter' && ev.key !== ' ') return; const g = ev.target.closest('[data-sq]'); if (g && onSq) { ev.preventDefault(); onSq(+g.dataset.sq); } };
@@ -274,11 +276,10 @@ function pzFlare(s, p, view) {
   let mn = 0, mu = 0, on = 0, ou = 0; for (const v of s.b) { if (v > 0) { mn++; if (v > 1) mu++; } else if (v < 0) { on++; if (v < -1) ou++; } }
   const f = p.pos.flare >= 0 ? S.cards.flares[p.pos.flare] : null, played = f && s.flare < 0, up = f && ou - mu >= f.heroic, low = f && on - mn >= f.total, any = !played && (up || low), busy = s.q.length > 0;
   const lead = d => d > 0 ? `opponent +${d}` : d < 0 ? `you +${-d}` : 'level';
-  const half = (name, ok, d, need, what, eff) => `<div class="ckfh ${ok ? 'on' : ''}"><div class="ckfh-h"><b>${name}</b><span class="ckfh-s">${ok ? '✓ Usable' : `${need - d} short`}</span></div><div class="ckfh-m"><i style="width:${Math.max(0, Math.min(100, d / need * 100))}%"></i></div><div class="small">Opponent ahead by <b>${Math.max(0, d)}</b> ${what} (needs <b>${need}</b>)</div><div class="ckfh-e">${esc(eff)}</div></div>`;
-  return `<div class="pzcount"><span></span><b>${pzPiece(1, p)} You</b><b>${pzPiece(-1, p)} Opponent</b><b>Lead</b>
-      <span>All pieces</span><i>${mn}</i><i>${on}</i><span>${lead(on - mn)}</span><span>Upgraded</span><i>${mu}</i><i>${ou}</i><span>${lead(ou - mu)}</span></div>
-    ${!f ? '<p class="small muted">No flare in this puzzle.</p>' : played ? `<div class="pzflh"><b>Flare #${p.pos.flare + 1}</b><span class="pzflb">Used this turn</span></div>` : `<div class="pzflh ${any ? 'on' : ''}"><b>Flare #${p.pos.flare + 1}</b><span class="pzflb">${any ? `${up && low ? 'Both halves' : up ? 'Upper half' : 'Lower half'} usable${busy ? ' after this effect' : ' now'}` : 'Not usable yet'}</span>${any && !view ? `<button id="pzFl" ${busy ? 'disabled' : ''}>Play flare</button>` : ''}</div>
-    <div class="ckfh2">${half('Upper', up, ou - mu, f.heroic, 'upgraded pieces', f.heroic_effect)}${half('Lower', low, on - mn, f.total, 'pieces', f.total_effect)}</div>`}`;
+  const count = (name, a, b) => `<span>${name} ${pzPiece(1, p)}<b>${a}</b> ${pzPiece(-1, p)}<b>${b}</b> <small>${lead(b - a)}</small></span>`;
+  const half = (name, ok, d, need, what, eff) => `<span class="pzhalf ${ok ? 'on' : ''}" title="${esc(eff)}">${name}: ${ok ? '✓ usable' : `${need - d} short`} <small>(${Math.max(0, d)} of ${need} ${what})</small></span>`;
+  return `<div class="pzcount">${count('Pieces', mn, on)}${count('Upgraded', mu, ou)}</div>
+    <div class="pzflh">${!f ? '<span class="muted">No flare in this puzzle</span>' : `<b>Flare #${p.pos.flare + 1}</b>${played ? '<span class="muted">used this turn</span>' : half('Upper', up, ou - mu, f.heroic, 'upgraded', f.heroic_effect) + half('Lower', low, on - mn, f.total, 'pieces', f.total_effect)}${any && !view ? `<button id="pzFl" ${busy ? 'disabled title="After this effect"' : ''}>Play flare</button>` : ''}`}</div>`;
 }
 // The card or flare whose effect is resolving, and its text.
 function pzSource() { for (let i = PZ.hist.length - 1; i > 0; i--) { const h = PZ.hist[i]; if (h.head) { const m = /^(?:Summon (.+?) on [A-I]\d|Thaw (.+?)'s|Play (Flare #\d+)|Play (.+?)'s warp)/.exec(h.lines[0]); if (m) return m[1] || m[2] || m[3] || m[4]; } } return ''; }
