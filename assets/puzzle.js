@@ -13,10 +13,11 @@ const PZE = (() => {
   // Short key of a position, used to store solutions (data/puzzles.json).
   const key = s => { const t = sig(s); let a = 0x811c9dc5, b = 0x9e3779b1; for (let i = 0; i < t.length; i++) { a = Math.imul(a ^ t.charCodeAt(i), 0x01000193); b = Math.imul(b ^ t.charCodeAt(i), 0x5bd1e995); b ^= b >>> 15; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 
-  // The legal next states from s, without duplicates.
+  // The legal next states from s, without duplicates. Direction effects keep every direction that is on the board, also when nothing is hit.
   function options(s) {
     const seen = new Set(), out = [];
-    for (const t of sv().choices(s)) { const k = sig(t) + (t.lab ? t.lab[0] : ''); if (!seen.has(k)) { seen.add(k); out.push(t); } }
+    const w = s.q[s.q.length - 1];
+    for (const t of sv().choices(s)) { const o = (t.ops || [])[0]; if (o && o[0] === 'dir' && step(w.sq, o[1]) < 0) t.ops = t.ops.slice(1); const d = t.ops[0] && t.ops[0][0] === 'dir' ? t.ops[0][1] : '', k = sig(t) + d + (t.lab ? t.lab[0] : ''); if (!seen.has(k)) { seen.add(k); out.push(t); } }
     return out;
   }
   // Steps that leave no choice are played at once. Returns the states passed through, the last one waits for a choice (or ends an action).
@@ -31,7 +32,8 @@ const PZE = (() => {
         let to = j, dead = []; const from = i, who = b[i];
         for (let a = i, m = n; ;) { const [, , z] = ops[m]; if (b[z]) dead.push(pc(b[z]) + ' on ' + nm(z)); b[z] = b[a]; b[a] = 0; to = z; n = m; const nx = ops[m + 1]; if (nx && nx[0] === 'move' && nx[1] === z) { a = z; m++; } else break; }
         out.push(`move ${pc(who)} from ${nm(from)} to ${nm(to)}${dead.length ? `, destroying ${dead.join(' and ')}` : ''}`);
-      } else if (k === 'kill') { out.push(`destroy ${pc(b[i])} on ${nm(i)}`); b[i] = 0; }
+      } else if (k === 'dir') out.push(`direction ${ARROW[i]}`);
+      else if (k === 'kill') { out.push(`destroy ${pc(b[i])} on ${nm(i)}`); b[i] = 0; }
       else if (k === 'place') { out.push(`place ${j > 0 ? 'a' : 'an enemy'} ${RK[Math.abs(j)]} piece on ${nm(i)}`); b[i] = j; }
       else if (k === 'up' || k === 'down') { const v = b[i]; b[i] = v + Math.sign(v) * (k === 'up' ? 1 : -1); out.push(`${k === 'up' ? 'upgrade' : 'downgrade'} ${pc(v)} on ${nm(i)} to ${RK[Math.abs(b[i])]}`); }
       else if (k === 'conv') { out.push(`turn ${pc(b[i])} on ${nm(i)} into ${pc(j)}`); b[i] = j; }
@@ -80,49 +82,101 @@ const PZE = (() => {
   }
 
   /* ---------- choices as clicks on the board ---------- */
-  // Effects with a blast: the first square is the choice, the rest follows from it.
-  const FIRST = new Set(['Blood Shaman', 'Bone Catapult', 'Angel of Death']);
-  // Each option of an effect step becomes the squares to click for it: in order when a piece moves, in any order otherwise.
+  // Effects with a blast: the first square is the choice, the rest follows from it. SEQ: steps in the order of the card's text.
+  const FIRST = new Set(['Blood Shaman', 'Bone Catapult', 'Angel of Death', 'Swordmaster', 'Champion']), SEQ = new Set(['Earth Elemental', 'Acolyte of Destruction', 'Acolyte of Growth', 'Two-Headed Dragon']);
+  // Either/or effects with nothing to point at: chosen with buttons.
+  const MENU = { 'Fire Elemental': ['Destroy all non-legendary enemy pieces next to it', 'Destroy all common enemy pieces up to distance 2'] };
+  const ARROW = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'], DIR = [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]];
+  const step = (i, d) => { const [x, y] = sv()._.xy(i); return sv()._.at(x + DIR[d][0], y + DIR[d][1]); };
+  const rayOf = (i, d) => { const out = []; for (let j = step(i, d); j >= 0; j = step(j, d)) out.push(j); return out; };
+  /* Each option of an effect step becomes the squares to click for it: { t, sq, ks (what each click is), at (board changes done after n clicks),
+     ops, ord (in order: a piece moves, or SEQ), need (clicks after which a single option left is taken), ray (direction effects: any square that way), dir }. */
   function clickable(s, opts) {
-    const w = s.q[s.q.length - 1], first = w && w.k[0] === '@' && FIRST.has(w.k.slice(1));
+    const w = s.q[s.q.length - 1] || { k: '' }, name = /^[@~*]/.test(w.k) ? w.k.slice(1) : '', first = w.k[0] === '@' && FIRST.has(name);
     let pre = 0; const all = opts.map(t => t.ops || []);
     if (all.length > 1) while (all.every(o => o.length > pre && JSON.stringify(o[pre]) === JSON.stringify(all[0][pre]))) pre++;
     const stopHere = opts.filter((t, i) => all[i].length === pre), qTop = t => t.q.length ? t.q[t.q.length - 1] : {};
-    return opts.map((t, n) => {
-      const ops = all[n].slice(pre), sq = [], ord = !first && ops.some(o => o[0] === 'move'); let need = 1, moved = null, any = false;
-      const add = i => { if (sq[sq.length - 1] !== i) sq.push(i); };
-      for (const [k, i, j] of first ? ops.slice(0, 1) : ops) {
-        if (k === 'move') { if (moved === i && sq.length > 1) sq[sq.length - 1] = j; else { add(i); add(j); } moved = j; if (!any) { need = sq.length; any = true; } }
-        else { add(i); if (k === 'swap') add(j); }
-      }
-      if (!sq.length && t.gw >= 0 && (t.gw !== s.gw || (w && w.k === '@Gate Master'))) sq.push(t.gw);
-      if (!sq.length && stopHere.length > 1 && qTop(t).p >= 0 && qTop(t).p !== (w || {}).p) sq.push(qTop(t).p);
-      return { t, sq: ord ? sq : [...new Set(sq)], ord, need };
+    const gates = new Set(stopHere.map(t => t.gw));
+    // A move that could count as the standard or the combat move counts as the standard one: the combat move left over can do more.
+    const spare = t => ['fSC', 'cav'].includes(qTop(t).k) ? qTop(t).c || 0 : 0, wasted = (t, n) => ['fSC', 'cav'].includes(w.k) && opts.some((o, i) => i !== n && JSON.stringify(all[i]) === JSON.stringify(all[n]) && spare(o) > spare(t));
+    return opts.filter((t, i) => all[i].length === 0 || !wasted(t, i)).map(t => {
+      const n = opts.indexOf(t), full = all[n], ops = full.slice(pre), cl = [], res = { t, ops: full, pre, ord: !first && (SEQ.has(name) || ops.some(o => o[0] === 'move')), need: 1 };
+      let moved = null, any = false;
+      const add = (i, k, m) => { const l = cl[cl.length - 1]; if (l && l.sq === i) l.done = pre + m; else cl.push({ sq: i, k, done: pre + m }); };
+      if (w.k[0] === '@' && MENU[name]) return { ...res, sq: [], ks: [], at: [], label: MENU[name][n] };
+      if (ops[0] && ops[0][0] === 'dir') { const ray = rayOf(w.sq, ops[0][1]); return { ...res, ord: false, sq: [ray[0]], ks: ['dir'], at: [full.length], ray, dir: ops[0][1] }; }
+      if (name === 'Ice Wyvern' && w.k[0] === '@' && ops.length === 2) return { ...res, ord: true, need: 2, sq: [w.sq, ops[0][1]], ks: ['move', 'to'], at: [pre, full.length] };
+      const lm = ops[ops.length - 1];
+      if (name === 'Singularity' && lm && lm[0] === 'move') return { ...res, ord: true, sq: [lm[2], lm[1]], ks: ['square', 'last'], at: [pre, full.length] };
+      (first ? ops.slice(0, 1) : ops).forEach(([k, i, j], m) => {
+        if (k === 'move') { const l = cl[cl.length - 1]; if (moved === i && cl.length > 1) { l.sq = j; l.done = pre + m + 1; } else { add(i, 'move', m); add(j, 'to', m + 1); } moved = j; if (!any) { res.need = cl.length; any = true; } }
+        else { add(i, k === 'place' || k === 'conv' ? k + j : k, m + 1); if (k === 'swap') add(j, k, m + 1); }
+      });
+      if (!cl.length && t.gw >= 0 && gates.size > 1) add(t.gw, 'gate', 0);
+      if (!cl.length && stopHere.length > 1 && qTop(t).p >= 0 && qTop(t).p !== w.p) add(qTop(t).p, `use:${qTop(t).m || ''}:${qTop(t).n || ''}`, 0);
+      if (!res.ord) { const seen = new Set(); for (let i = 0; i < cl.length; i++) if (seen.has(cl[i].sq)) cl.splice(i--, 1); else seen.add(cl[i].sq); }
+      return { ...res, sq: cl.map(c => c.sq), ks: cl.map(c => c.k), at: cl.map(c => c.done) };
     });
   }
+  // When the same square could mean two different things ("move it or upgrade it"), that is chosen first: the kinds to choose from, else null.
+  function modes(cands) {
+    const m = new Map(), c = cands.filter(x => x.sq.length); let two = false;
+    for (const x of c) x.sq.slice(0, x.ord ? 1 : undefined).forEach((q, i) => { if (!m.has(q)) m.set(q, x.ks[i]); else if (m.get(q) !== x.ks[i]) two = true; });
+    return two ? [...new Set(c.map(x => x.ks[0]))] : null;
+  }
+  const moveText = (m, n) => `${+n === 1 ? '1' : `up to ${n}`} ${{ s: 'standard', c: 'combat' }[m] || ''} move${+n === 1 ? '' : 's'}`;
+  function modeText(k) {
+    const u = /^use:(\w*):(\d*)/.exec(k), v = +(/-?\d+$/.exec(k) || [0])[0];
+    return u ? cap(moveText(u[1], u[2])) : /^place/.test(k) ? `Place ${v > 0 ? 'a' : 'an enemy'} ${RK[Math.abs(v)]} piece` : /^conv/.test(k) ? 'Convert a piece' : { move: 'Move a piece', up: 'Upgrade a piece', kill: 'Destroy a piece', down: 'Downgrade a piece', swap: 'Swap pieces', gate: 'Choose the Gateway' }[k] || k;
+  }
+  // What to click next, in words.
+  function askText(ks) {
+    const f = k => /^place-/.test(k) ? 'a square for the enemy piece' : /^place/.test(k) ? 'a square to place a piece on' : /^conv/.test(k) ? 'an enemy piece to convert' : /^use/.test(k) ? 'the piece to move'
+      : { move: 'the piece to move', to: 'where it moves', up: 'a piece to upgrade', kill: 'a piece to destroy', down: 'a piece to downgrade', swap: 'the pieces to swap', take: 'a piece to take', gate: 'the piece that becomes the Gateway', dir: 'a direction', square: 'an empty square', last: 'the piece that moves there last' }[k] || 'a square';
+    return `Click ${[...new Set(ks.map(f))].join(' or ')}.`;
+  }
   const fits = (c, clicks) => c.ord ? clicks.length <= c.sq.length && clicks.every((x, i) => c.sq[i] === x) : clicks.every(x => c.sq.includes(x));
-  // What a list of clicks means: {done: state} when it settles the choice, else the options still open, the complete ones and the squares to click next.
+  // What a list of clicks means: {done: option} when it settles the choice, else the options still open, the complete ones and the squares to click next.
   function narrow(cands, clicks) {
     const open = cands.filter(c => c.sq.length && fits(c, clicks)), exact = clicks.length ? open.filter(c => c.sq.length === clicks.length) : [];
-    if (clicks.length && open.length === 1 && (!open[0].ord || clicks.length >= open[0].need)) return { done: open[0].t };
-    if (exact.length && exact.length === open.length) { const inOrder = exact.filter(c => c.sq.every((x, i) => x === clicks[i])); if (inOrder.length === 1 && exact.length > 1) return { done: inOrder[0].t }; }
-    const next = new Set(); for (const c of open) { if (c.ord) { if (c.sq.length > clicks.length) next.add(c.sq[clicks.length]); } else for (const x of c.sq) if (!clicks.includes(x)) next.add(x); }
-    return { open, exact, next: [...next] };
+    if (clicks.length && open.length === 1 && (!open[0].ord || clicks.length >= open[0].need)) return { done: open[0] };
+    if (exact.length && exact.length === open.length) { const inOrder = exact.filter(c => c.sq.every((x, i) => x === clicks[i])); if (inOrder.length === 1 && exact.length > 1) return { done: inOrder[0] }; }
+    const next = new Map(); for (const c of open) c.sq.forEach((x, i) => { if (c.ord ? i === clicks.length : !clicks.includes(x)) next.set(x, c.ks[i]); });
+    return { open, exact, next: [...next.keys()], ks: [...new Set(next.values())] };
   }
   // Clicks that every option starts with (the piece is already known).
-  function opening(cands) { const c = cands.filter(x => x.sq.length); return c.length && c.every(x => x.ord && x.sq[0] === c[0].sq[0]) ? [c[0].sq[0]] : []; }
+  function opening(cands) { const c = cands.filter(x => x.sq.length); return c.length && c.every(x => x.ord && x.sq.length > 1 && x.sq[0] === c[0].sq[0]) ? [c[0].sq[0]] : []; }
+  // The board with the clicks so far carried out (only what every option still open agrees on).
+  function applyOps(b0, ops) {
+    const b = Array.from(b0); for (const [k, i, j] of ops) { if (k === 'move') { b[j] = b[i]; b[i] = 0; } else if (k === 'kill' || k === 'take') b[i] = 0; else if (k === 'place' || k === 'conv') b[i] = j; else if (k === 'up') b[i] += Math.sign(b[i]); else if (k === 'down') b[i] -= Math.sign(b[i]); else if (k === 'swap') { const v = b[i]; b[i] = b[j]; b[j] = v; } } return b;
+  }
+  function soFar(s, cands, clicks) {
+    if (!cands.length) return s.b;
+    const open = cands.filter(c => fits(c, clicks) && (c.sq.length || !clicks.length)), c = open[0], shared = o => open.every(x => x.ops.some(y => JSON.stringify(y) === JSON.stringify(o)));
+    if (!c) return s.b; const base = c.ops.slice(0, c.pre); if (!clicks.length || c.dir != null) return applyOps(s.b, base);
+    if (c.ord) { let n = c.pre; const end = c.at[clicks.length - 1]; while (n < end && open.every(x => JSON.stringify(x.ops[n]) === JSON.stringify(c.ops[n]))) n++; return applyOps(s.b, c.ops.slice(0, n)); }
+    const whole = open.filter(x => x.sq.length === clicks.length); if (whole.length === 1) return applyOps(s.b, whole[0].ops); // what "Done" would give
+    return applyOps(s.b, [...base, ...c.ops.slice(c.pre).filter(o => clicks.includes(o[1]) && (o[0] !== 'swap' || clicks.includes(o[2])) && shared(o))]);
+  }
 
   /* ---------- summoning ---------- */
-  const ARROW = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'], USES = new Set(['Master of Intrigue', 'Clan Guardian', 'Two-Headed Dragon']);
+  const USES = new Set(['Master of Intrigue', 'Clan Guardian', 'Two-Headed Dragon']);
   // How a summon is turned: the squares its pattern uses, its marked squares and arrows; `sig` is the same when the difference cannot matter.
   function turnOf(t) {
     const st = t.q[t.q.length - 1], c = sv()._.CARD()[t.lab[1]], v = c.vars[st.v], [x, y] = sv()._.xy(t.lab[2]), on = l => l.map(([dx, dy]) => sv()._.at(x + dx, y + dy)).filter(i => i >= 0).sort((a, b) => a - b);
     const marks = { p: on(v.p), r: on(v.r), y: on(v.y) }, arrows = v.arrows.slice().sort();
-    return { used: st.u, marks: [...marks.p, ...marks.r, ...marks.y], arrows, pick: t.lab[3], sig: JSON.stringify([marks, arrows, USES.has(c.name) ? st.u.slice().sort() : 0, t.lab[3] ?? -1]),
-      text: [t.lab[3] != null ? `pick up your piece from ${nm(t.lab[3])} (none of that type left in your supply)` : '', marks.p.length + marks.r.length + marks.y.length ? `marked ${[...marks.p, ...marks.r, ...marks.y].map(nm).join(', ')}` : '', arrows.length ? `directions ${arrows.map(d => ARROW[d]).join(' ')}` : '', USES.has(c.name) ? `with ${st.u.map(nm).join(', ')}` : ''].filter(Boolean).join(', ') || `with ${st.u.map(nm).join(', ')}` };
+    return { used: st.u, marks: [...marks.p, ...marks.r, ...marks.y], arrows, pick: t.lab[3], sig: JSON.stringify([marks, arrows, USES.has(c.name) ? st.u.slice().sort() : 0, t.lab[3] ?? -1]) };
   }
   // The different ways to summon `name` on square sq.
   function summonsOn(opts, name, sq) { const m = new Map(); for (const t of opts) if (t.lab && t.lab[0] === 'summon' && t.lab[1] === name && t.lab[2] === sq) { const w = turnOf(t); if (!m.has(w.sig)) m.set(w.sig, { t, ...w }); } return [...m.values()]; }
+
+  // A summon that fits in several ways: the options of its effect over all of them, so that the choice is made with the effect itself.
+  // Returns { base: the state shown, cands, path(option) }.
+  function fold(ways) {
+    const base = ways[0].t, from = new Map(), seen = new Set(), opts = [];
+    for (const w of ways) for (const o of options(w.t)) { const d = (o.ops || [])[0], k = sig(o) + (d && d[0] === 'dir' ? d[1] : ''); if (!seen.has(k)) { seen.add(k); opts.push(o); from.set(o, w.t); } }
+    return { base, cands: clickable(base, opts), path: c => [from.get(c.t), ...settle(c.t)] };
+  }
 
   /* ---------- goals ---------- */
   // goals: 'win' | 'legend' | 'kill' | {task: name}. Every one has to be met at the end of the turn (one task claimed at most).
@@ -139,7 +193,7 @@ const PZE = (() => {
   function walk(pos, sol) {
     const out = [[start(pos)]]; for (const k of sol) { const p = out[out.length - 1], t = options(p[p.length - 1]).find(t => key(t) === k); if (!t) return null; out.push(settle(t)); } return out;
   }
-  return { nm, cap, sig, key, options, settle, describe, opsText, sideText, labelText, clickable, narrow, opening, summonsOn, goalText, check, start, walk };
+  return { nm, cap, sig, key, options, settle, describe, opsText, sideText, labelText, clickable, modes, modeText, moveText, askText, narrow, opening, soFar, fold, summonsOn, goalText, check, start, walk };
 })();
 
 /* ---------- the page ---------- */
@@ -180,6 +234,7 @@ function pzBoard(s, p, o = {}) {
     if (s.gw === i) out += box('gw', 3);
     if (has(o.used, i)) out += box('used');
     if (has(o.mark, i)) out += box('mark', 4);
+    if (o.arrows && o.arrows[i] != null) out += `<text class="pzarr" x="${x + cell / 2}" y="${y + cell / 2 + 9}" text-anchor="middle">${['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][o.arrows[i]]}</text>`;
     if (on) out += box('next'); if (has(o.sel, i)) out += box('sel');
     out += '</g>';
   }
@@ -190,64 +245,83 @@ function pzOpen(p) { PZ = { p, hist: [{ s: PZE.start(p.pos), lines: [], path: []
 const pzNow = () => PZ.sol ? PZ.sol[PZ.at] : PZ.hist[PZ.hist.length - 1];
 // One stop of the turn: the choice made plus everything that followed without a choice.
 function pzStop(from, path) { const lines = []; let a = from; const ch = new Set(); path.forEach(t => { lines.push(...PZE.describe(a, t)); a.b.forEach((v, i) => { if (v !== t.b[i]) ch.add(i); }); a = t; }); return { s: a, lines, head: !!path[0].lab, last: [...ch] }; }
-function pzPlay(t) { const s = pzNow().s; PZ.hist.push(pzStop(s, PZE.settle(t))); PZ.card = PZ.sq = PZ.clicks = PZ.res = null; pzRender(); }
+const pzClear = () => { PZ.card = PZ.sq = PZ.clicks = PZ.mode = PZ.pick = PZ.res = null; };
+function pzPlay(path) { PZ.hist.push(pzStop(pzNow().s, path)); pzClear(); pzRender(); }
 function pzRender() {
   const { p } = PZ, h = pzNow(), s = h.s, view = !!PZ.sol, eff = s.q.length > 0, opts = view ? [] : PZE.options(s), b = { last: h.last };
-  let prompt = '', btns = []; const btn = (label, go, cls = 'ghost', prev = null) => { btns.push({ go, prev }); return `<button class="${cls}" data-b="${btns.length - 1}">${esc(label)}</button>`; };
+  let prompt = '', btns = []; let needBtn = false; const btn = (label, go, cls = 'ghost', prev = null, attr = '') => { btns.push({ go, prev }); return `<button class="${cls}" ${attr} data-b="${btns.length - 1}">${esc(label)}</button>`; };
   const byName = n => opts.filter(t => t.lab && t.lab[0] === 'summon' && t.lab[1] === n), kind = (k, n) => opts.find(t => t.lab && t.lab[0] === k && (n == null || t.lab[1] === n));
-  let onSq = null;
-  if (view) prompt = `<b>Solution, step ${PZ.at} of ${PZ.sol.length - 1}</b><div class="pzbtns">${btn('◀ Back', () => { PZ.at = Math.max(0, PZ.at - 1); pzRender(); })}${btn('Next ▶', () => { PZ.at = Math.min(PZ.sol.length - 1, PZ.at + 1); pzRender(); }, '')}${btn('Return to my turn', () => { PZ.sol = null; pzRender(); })}</div>`;
-  else if (eff) {
-    // An effect is resolving: click the squares, or take one of the options written out.
-    const w = s.q[s.q.length - 1], src = pzSource(), cands = PZE.clickable(s, opts); if (!PZ.clicks) PZ.clicks = PZE.opening(cands);
-    const r = PZE.narrow(cands, PZ.clicks), open0 = PZE.opening(cands).length, none = cands.filter(c => !c.sq.length), txt = t => PZE.cap([...PZE.opsText(s.b, t.ops || []), ...PZE.sideText(s, t)].join(', then ')) || pzNext(t) || (opts.some(x => x !== t && x.q.length > t.q.length) || none.length === 1 ? 'Do nothing' : 'Continue');
-    b.next = r.next; b.sel = PZ.clicks;
-    const show = PZ.clicks.length > open0 || !open0 && PZ.clicks.length ? r.exact : [], few = r.open.length <= 6 && r.open.length > 0 ? r.open : show;
-    prompt = `<b>${esc(src)}</b>${pzEffect(src)}<p>${r.next.length ? `Click ${PZ.clicks.length ? 'the next square' : 'a highlighted square'}${few.length || none.length ? ', or choose here:' : '.'}` : 'Choose one:'}</p><div class="pzbtns col">${few.map(c => btn(txt(c.t), () => pzPlay(c.t), 'ghost', c.t)).join('')}${none.map(c => btn(txt(c.t), () => pzPlay(c.t), 'ghost', c.t)).join('')}${PZ.clicks.length > open0 ? btn('Clear selection', () => { PZ.clicks = null; pzRender(); }) : ''}</div>`;
-    onSq = i => {
-      if (PZ.clicks.length > open0 && PZ.clicks.includes(i) && !r.next.includes(i)) { PZ.clicks = cands.some(c => c.ord) ? null : PZ.clicks.filter(x => x !== i); return pzRender(); }
+  let onSq = null, shown = s;
+  // An effect resolves on the board; the window only asks for what the board cannot show (move or upgrade, stop, gain an action...).
+  const effect = (st, src, cancel) => {
+    const kinds = PZE.modes(st.cands), none = st.cands.filter(c => !c.sq.length), play = c => pzPlay(st.path(c)), w = st.base.q[st.base.q.length - 1], going = w && !/^[@~*]/.test(w.k) && w.k !== 'frz';
+    let cands = st.cands.filter(c => c.sq.length); if (kinds && !PZ.mode) cands = []; else if (kinds) cands = cands.filter(c => c.ks[0] === PZ.mode);
+    if (!PZ.clicks) PZ.clicks = PZE.opening(cands); const lead = PZE.opening(cands).length, r = PZE.narrow(cands, PZ.clicks);
+    const side = c => PZE.sideText(st.base, c.t).join(', '), txt = c => c.label || PZE.cap(side(c)) || pzNext(c.t) || (going ? 'Stop here' : 'Do nothing');
+    b.next = r.next || []; b.sel = PZ.clicks; b.arrows = Object.fromEntries((r.open || []).filter(c => c.dir != null).map(c => [c.sq[0], c.dir]));
+    shown = { ...st.base, b: PZE.soFar(st.base, cands.length ? cands : st.cands, PZ.clicks) };
+    const id = c => `data-c="${st.cands.indexOf(c)}"`, out = [];
+    if (kinds && !PZ.mode) for (const k of kinds) { const l = st.cands.filter(c => c.ks[0] === k), self = l.length === 1 && w && l[0].sq[0] === w.sq; out.push(btn(self && k === 'up' ? 'Upgrade it where it is' : self && k === 'move' ? 'Move it' : PZE.modeText(k), () => { if (l.length === 1 && l[0].sq.length === 1) return play(l[0]); PZ.mode = k; PZ.clicks = null; pzRender(); }, '', null, `data-m="${k}"`)); }
+    const ex = r.exact || [], alike = new Set(ex.map(side)).size < ex.length;
+    for (const c of ex) out.push(btn(ex.length === 1 ? 'Done' : alike ? PZE.cap([...PZE.opsText(st.base.b, c.ops), side(c)].filter(Boolean).join(', ')) : side(c) ? PZE.cap(side(c)) : 'Nothing more', () => play(c), '', null, id(c)));
+    if (PZ.clicks.length <= lead) for (const c of none) out.push(btn(txt(c), () => play(c), 'ghost', c.t.b, id(c)));
+    if (PZ.clicks.length > lead || PZ.mode) out.push(btn('Start this step over', () => { PZ.clicks = PZ.mode = null; pzRender(); }));
+    if (cancel) out.push(btn('Cancel summon', cancel));
+    const ask = kinds && !PZ.mode ? 'Choose what to do first:' : b.next.length ? PZE.askText(r.ks) : 'Choose one:';
+    prompt = `<b>${esc(src)}</b>${pzEffect(src)}<p class="pzask">${ask}</p><div class="pzbtns">${out.join('')}</div>`; needBtn = out.length > 0 && !b.next.length;
+    return i => {
+      const far = cands.find(c => c.ray && c.ray.includes(i)); if (far) return play(far);
+      if (PZ.clicks.length > lead && PZ.clicks.includes(i) && !b.next.includes(i)) { PZ.clicks = cands.some(c => c.ord) ? null : PZ.clicks.filter(x => x !== i); return pzRender(); }
       let cl = [...PZ.clicks, i], n = PZE.narrow(cands, cl);
-      if (!n.done && !n.open.length) { cl = [i]; n = PZE.narrow(cands, cl); if (!n.done && !n.open.length) return; }
-      if (n.done) pzPlay(n.done); else { PZ.clicks = cl; pzRender(); }
+      if (!n.done && !n.open.length) { cl = [i]; n = PZE.narrow(cands, cl); if (!n.done && !n.open.length) return kinds && !PZ.mode ? toast('Choose what to do first.') : undefined; }
+      if (n.done) play(n.done); else { PZ.clicks = cl; pzRender(); }
     };
-  } else {
+  };
+  if (view) prompt = `<b>Solution, step ${PZ.at} of ${PZ.sol.length - 1}</b><div class="pzbtns">${btn('◀ Back', () => { PZ.at = Math.max(0, PZ.at - 1); pzRender(); })}${btn('Next ▶', () => { PZ.at = Math.min(PZ.sol.length - 1, PZ.at + 1); pzRender(); }, '')}${btn('Return to my turn', () => { PZ.sol = null; pzRender(); })}</div>`;
+  else if (eff) { const st = { base: s, cands: PZE.clickable(s, opts), path: c => PZE.settle(c.t) }; onSq = effect(st, pzSource()); }
+  else {
     const places = new Map(opts.filter(t => t.lab[0] === 'place').map(t => [t.lab[1], t]));
     if (PZ.card) {
       const c = PZ.card, name = c.name, sm = byName(name), sqs = [...new Set(sm.map(t => t.lab[2]))];
-      const extra = [kind('warp', name) && btn('Play its warp effect', () => pzPlay(kind('warp', name)), ''), kind('discard', name) && btn('Discard it (discard action)', () => pzPlay(kind('discard', name)))].filter(Boolean).join('');
+      const extra = [kind('warp', name) && btn('Play its warp effect', () => pzPlay(PZE.settle(kind('warp', name))), ''), kind('discard', name) && btn('Discard it (discard action)', () => pzPlay(PZE.settle(kind('discard', name))))].filter(Boolean).join('');
       if (PZ.sq != null) {
-        const ways = PZE.summonsOn(sm, name, PZ.sq); b.sel = [PZ.sq];
-        prompt = `<b>Summon ${esc(name)} on ${PZE.nm(PZ.sq)}</b><p>There is more than one way to do this. Choose one:</p><div class="pzbtns col">${ways.map(w => btn(PZE.cap(w.text), () => pzPlay(w.t), 'ghost', { used: w.used, mark: w.marks })).join('')}${btn('Cancel', () => { PZ.sq = null; pzRender(); })}</div>`;
+        const all = PZE.summonsOn(sm, name, PZ.sq), picks = [...new Set(all.map(w => w.pick))], cancel = () => { pzClear(); pzRender(); };
+        if (picks.length > 1 && PZ.pick == null) { // no piece of that type left: which of your pieces on the board to use
+          b.next = picks; b.sel = [PZ.sq]; prompt = `<b>Summon ${esc(name)} on ${PZE.nm(PZ.sq)}</b><p class="pzask">No piece of this rank is left in your supply. Click the piece on the board to use for it.</p><div class="pzbtns">${btn('Cancel summon', cancel)}</div>`;
+          onSq = i => { if (!picks.includes(i)) return; const l = all.filter(w => w.pick === i); if (l.length === 1) return pzPlay(PZE.settle(l[0].t)); PZ.pick = i; pzRender(); };
+        } else { const st = PZE.fold(all.filter(w => PZ.pick == null || w.pick === PZ.pick)); if (st.cands.length === 1) return pzPlay(st.path(st.cands[0])); onSq = effect(st, name, cancel); }
       } else { prompt = `<b>${esc(name)}</b>${pzEffect(name)}<p>${s.act > 0 ? 'Click the square to summon it on.' : 'You have no actions left to summon it.'}</p><div class="pzbtns">${extra}${btn('Cancel', () => { PZ.card = null; pzRender(); })}</div>`; }
-      b.click = s.act > 0 ? SV._.SQS : []; // every square looks the same: finding where a being fits is part of the puzzle
-      onSq = i => { if (s.act <= 0) return; if (!sqs.includes(i)) return toast(`${name} cannot be summoned on ${PZE.nm(i)}.`); const ways = PZE.summonsOn(sm, name, i); if (ways.length === 1) pzPlay(ways[0].t); else { PZ.sq = i; pzRender(); } };
+      if (PZ.sq == null) { b.click = s.act > 0 ? SV._.SQS : []; // every square looks the same: finding where a being fits is part of the puzzle
+      onSq = i => { if (s.act <= 0) return; if (!sqs.includes(i)) return toast(`${name} cannot be summoned on ${PZE.nm(i)}.`); const ways = PZE.summonsOn(sm, name, i); if (ways.length === 1) pzPlay(PZE.settle(ways[0].t)); else { PZ.sq = i; PZ.clicks = PZ.mode = PZ.pick = null; pzRender(); } }; }
     } else {
       prompt = `<b>${s.act > 0 ? `${s.act} action${s.act === 1 ? '' : 's'} left` : 'No actions left'}</b><p>${s.act > 0 ? 'Choose a card to use it, or click an empty square to place a common piece.' : 'You can still use a flare, a warp or a frozen effect if you have one. Otherwise, submit your turn.'}</p>`;
-      b.quiet = true; onSq = i => { if (places.has(i)) pzPlay(places.get(i)); };
+      b.quiet = true; onSq = i => { if (places.has(i)) pzPlay(PZE.settle(places.get(i))); };
       b.click = [...places.keys()];
     }
   }
   const e = PZE.check(p.pos, p.goals, s), res = PZ.res, used = PZ.hist.length > 1;
   const canFl = kind('flare');
-  const card = (name, k, note, on) => `<button type="button" class="ckslot pzc ${PZ.card && PZ.card.name === name && PZ.card.k === k ? 'on' : ''} ${on ? '' : 'dim'}" data-card-k="${k}" data-name="${esc(name)}" ${view || eff ? 'disabled' : ''} title="${esc(name)}">${artOn() ? artHTML(name, p.skins[0]) : `<span class="pztxt" data-nocard><b>${esc(name)}</b>${patternHTML((allCards().find(c => c.name === name) || {}).pattern, 12)}</span>`}<small>${esc(note)}</small></button>`;
-  const board = o => pzBoard(o.s || s, p, { ...b, ...o });
+  const card = (name, k, note, on) => `<button type="button" class="ckslot pzc ${PZ.card && PZ.card.name === name && PZ.card.k === k ? 'on' : ''} ${on ? '' : 'dim'}" data-card-k="${k}" data-name="${esc(name)}" ${view || eff ? 'disabled' : ''} ${note === 'resolving' ? 'aria-current="step"' : ''} title="${esc(name)}">${artOn() ? artHTML(name, p.skins[0]) : `<span class="pztxt" data-nocard><b>${esc(name)}</b>${patternHTML((allCards().find(c => c.name === name) || {}).pattern, 12)}</span>`}<small>${esc(note)}</small></button>`;
+  // A card stays in the hand until its effect has finished.
+  const live = !view && eff ? pzSource() : PZ.sq != null && PZ.card ? PZ.card.name : '', busyFl = /^Flare/.test(live) && s.flare < 0, handNow = eff && live && !busyFl && !s.hand.includes(live) && live !== s.pend && live !== s.frozen ? [...s.hand, live].sort() : s.hand;
+  const board = o => pzBoard(o.s || shown, p, { ...b, ...o });
   const log = view ? PZ.sol : PZ.hist;
   $('#app').innerHTML = `<p class="pzback"><a href="#/puzzles">← All puzzles</a></p><h1>Puzzle ${p.id} <span class="tag">${PZ_LEVEL[p.level]}</span></h1>
   <div class="ckgrid pz"><div>
     <div class="panel pzgoal"><div class="pzgoals">${p.goals.map((g, i) => `<div class="pzg ${res ? (res.met[i] ? 'yes' : 'no') : ''}">${g.task ? artOn() ? artHTML(g.task, null, 150) : '' : ''}<div><b>${res ? (res.met[i] ? '✓ ' : '✗ ') : ''}${esc(PZE.goalText(g))}</b>${g.task ? `<div class="small">${esc(S.cards.tasks.find(t => t.name === g.task).task)}</div>` : g === 'win' ? '<div class="small">This is the last turn. Points decide, then upgraded pieces, then pieces on the board.</div>' : ''}</div></div>`).join('')}</div>
       ${res ? `<p class="pzres ${res.ok ? 'yes' : 'no'}" role="status">${res.ok ? '<b>Solved!</b> ' : '<b>Not yet.</b> '}${pzResText(res, p)}</p>` : ''}</div>
     <div class="panel"><div id="pzB">${board({})}</div>
-      <div class="pzbar"><button class="ghost" id="pzUndo" ${used && !view ? '' : 'disabled'}>Undo</button><button class="ghost" id="pzReset" ${used && !view ? '' : 'disabled'}>Reset</button><button id="pzGo" ${eff || view ? 'disabled' : ''}>Submit turn</button><button class="ghost" id="pzShow" ${view ? 'disabled' : ''}>Show solution</button></div></div>
+      <div class="pzbar"><button class="ghost" id="pzUndo" ${used && !view ? '' : 'disabled'}>Undo</button><button class="ghost" id="pzReset" ${used || view ? '' : 'disabled'}>Reset</button><button id="pzGo" ${eff || view ? 'disabled' : ''}>Submit turn</button><button class="ghost" id="pzShow" ${view ? 'disabled' : ''}>Show solution</button></div></div>
   </div><div>
-    <div class="panel pzstrip" id="pzF">${pzFlare(s, p, view)}</div>
+    <div class="panel pzstrip" id="pzF">${pzFlare(shown, p, view)}</div>
     <div class="panel pzprompt" id="pzP">${prompt}</div>
-    <div class="panel"><h3>Your hand</h3><div class="ckslots pzhand">${s.hand.map(c => card(c, 'hand', '', true)).join('')}${s.pend ? card(s.pend, 'pend', 'pending', true) : ''}${s.frozen ? card(s.frozen, 'frozen', 'frozen effect: use it', true) : ''}${s.flare >= 0 ? card(`Flare #${s.flare + 1}`, 'flare', canFl ? 'usable now' : 'not usable now', canFl) : ''}</div></div>
+    <div class="panel"><h3>Your hand</h3><div class="ckslots pzhand">${handNow.map(c => card(c, 'hand', c === live && eff ? 'resolving' : '', true)).join('')}${s.pend ? card(s.pend, 'pend', s.pend === live ? 'resolving' : 'pending', true) : ''}${s.frozen ? card(s.frozen, 'frozen', 'frozen effect: use it', true) : ''}${s.flare >= 0 ? card(`Flare #${s.flare + 1}`, 'flare', canFl ? 'usable now' : 'not usable now', canFl) : busyFl ? card(live, 'flare', 'resolving', true) : ''}</div></div>
     <div class="panel"><h3>Position</h3><p class="small">Your supply: ${s.sup[0]} common/heroic, ${s.sup[1]} legendary. This turn: ${s.d[0] + s.d[1] + s.d[2]} enemy piece${s.d[0] + s.d[1] + s.d[2] === 1 ? '' : 's'} destroyed, ${s.sm[0]} being${s.sm[0] === 1 ? '' : 's'} summoned.</p>
       ${p.goals.includes('win') ? `<p class="small">Score before this turn's task: you <b>${e.end.me - e.end.claim}</b>, opponent <b>${e.end.op}</b> (task points plus legendary pieces on the board${s.pend ? ', −2 for your pending being' : ''}${p.pos.oppPending ? ', −2 for their pending being' : ''}).</p><p class="small">Tasks on offer (claim one at most):</p><div class="pztasks">${p.pos.offer.map(t => artOn() ? `<div class="cn" data-card="${esc(t)}">${artHTML(t)}</div>` : `<div class="small">${esc(t)}</div>`).join('')}</div>` : ''}</div>
     <div class="panel"><h3>${view ? 'Solution' : 'Your turn so far'}</h3>${log.length > 1 ? `<ol class="pzlog">${log.slice(1).map((x, i) => `<li class="${x.head ? 'head' : 'sub'} ${view && i + 1 === PZ.at ? 'on' : ''}" ${view ? `data-at="${i + 1}"` : ''}>${x.lines.length ? x.lines.map(l => `<div>${esc(l)}</div>`).join('') : '<div class="muted">Did nothing more</div>'}</li>`).join('')}</ol>` : '<p class="muted small">Nothing yet.</p>'}</div>
   </div></div>`;
   // The cards are tall: when an effect needs a choice while its panel is scrolled out of view, bring it back.
-  const P = $('#pzP'); if (eff && P.getBoundingClientRect().top < 60) window.scrollTo({ top: Math.max(0, P.getBoundingClientRect().top + scrollY - 150) });
+  const P = $('#pzP'); if (needBtn && P.getBoundingClientRect().top < 60) window.scrollTo({ top: Math.max(0, P.getBoundingClientRect().top + scrollY - 150) });
   const B = $('#pzB'), wire = () => {
     B.onclick = ev => { const g = ev.target.closest('[data-sq]'); if (g && onSq) onSq(+g.dataset.sq); };
     B.onkeydown = ev => { if (ev.key !== 'Enter' && ev.key !== ' ') return; const g = ev.target.closest('[data-sq]'); if (g && onSq) { ev.preventDefault(); onSq(+g.dataset.sq); } };
@@ -255,20 +329,19 @@ function pzRender() {
   wire(); if (b.click) for (const i of b.click) { const g = B.querySelector(`[data-sq="${i}"]`); if (g) { g.classList.add('can'); g.setAttribute('tabindex', 0); g.setAttribute('role', 'button'); } }
   document.querySelectorAll('#pzP [data-b]').forEach(el => {
     const x = btns[+el.dataset.b]; el.onclick = x.go; if (!x.prev) return;
-    const o = x.prev.b ? { s: x.prev, next: [], sel: [], last: s.b.map((v, i) => v !== x.prev.b[i] ? i : -1).filter(i => i >= 0) } : x.prev;
-    const F = $('#pzF'); el.onmouseenter = el.onfocus = () => { B.innerHTML = board(o); if (o.s) F.innerHTML = pzFlare(o.s, p, true); }; el.onmouseleave = el.onblur = () => { B.innerHTML = board({}); F.innerHTML = pzFlare(s, p, view); };
+    const o = { s: { ...shown, b: x.prev }, next: [], sel: [] }; const F = $('#pzF'); el.onmouseenter = el.onfocus = () => { B.innerHTML = board(o); F.innerHTML = pzFlare(o.s, p, true); }; el.onmouseleave = el.onblur = () => { B.innerHTML = board({}); F.innerHTML = pzFlare(shown, p, view); };
   });
   document.querySelectorAll('.pzc').forEach(el => el.onclick = () => {
-    const k = el.dataset.cardK, name = el.dataset.name; PZ.sq = null;
-    if (k === 'flare') { if (canFl) pzPlay(canFl); else toast('Neither half of your flare is usable now.'); return; }
-    if (k === 'frozen') return pzPlay(kind('thaw'));
+    const k = el.dataset.cardK, name = el.dataset.name; PZ.sq = PZ.clicks = PZ.mode = PZ.pick = null;
+    if (k === 'flare') { if (canFl) pzPlay(PZE.settle(canFl)); else toast('Neither half of your flare is usable now.'); return; }
+    if (k === 'frozen') return pzPlay(PZE.settle(kind('thaw')));
     PZ.card = PZ.card && PZ.card.name === name && PZ.card.k === k ? null : { name, k }; pzRender();
   });
-  $('#pzF').onclick = ev => { if (ev.target.closest('#pzFl') && canFl) pzPlay(canFl); };
+  $('#pzF').onclick = ev => { if (ev.target.closest('#pzFl') && canFl) pzPlay(PZE.settle(canFl)); };
   document.querySelectorAll('.pzlog [data-at]').forEach(el => el.onclick = () => { PZ.at = +el.dataset.at; pzRender(); });
-  $('#pzUndo').onclick = () => { PZ.hist.pop(); PZ.card = PZ.sq = PZ.clicks = PZ.res = null; pzRender(); };
+  $('#pzUndo').onclick = () => { PZ.hist.pop(); pzClear(); pzRender(); };
   $('#pzReset').onclick = () => pzOpen(p);
-  $('#pzGo').onclick = () => { const r = PZE.check(p.pos, p.goals, s); PZ.card = PZ.sq = null; PZ.res = { ...r, ok: r.met.every(Boolean) }; if (PZ.res.ok && !pzSolved().includes(p.id)) store.set('tk-puzzles', [...pzSolved(), p.id]); pzRender(); };
+  $('#pzGo').onclick = () => { const r = PZE.check(p.pos, p.goals, s); pzClear(); PZ.res = { ...r, ok: r.met.every(Boolean) }; if (PZ.res.ok && !pzSolved().includes(p.id)) store.set('tk-puzzles', [...pzSolved(), p.id]); pzRender(); };
   $('#pzShow').onclick = () => { const w = PZE.walk(p.pos, p.sol); if (!w) return toast('The stored solution could not be loaded.'); PZ.sol = [PZ.hist[0], ...w.slice(1).map((path, i) => pzStop(w[i][w[i].length - 1], path))]; PZ.at = 1; PZ.res = null; pzRender(); };
 }
 // Piece counts and flare status of a state, shown at the top beside the board (below it on a phone) and redrawn after every change (and for a previewed option).
@@ -285,7 +358,7 @@ function pzFlare(s, p, view) {
 function pzSource() { for (let i = PZ.hist.length - 1; i > 0; i--) { const h = PZ.hist[i]; if (h.head) { const m = /^(?:Summon (.+?) on [A-I]\d|Thaw (.+?)'s|Play (Flare #\d+)|Play (.+?)'s warp)/.exec(h.lines[0]); if (m) return m[1] || m[2] || m[3] || m[4]; } } return ''; }
 function pzEffect(name) { const c = allCards().find(x => x.name === name), f = /^Flare #(\d+)/.exec(name), t = c ? c.effect : f ? [S.cards.flares[f[1] - 1].heroic_effect, S.cards.flares[f[1] - 1].total_effect].join(' / ') : ''; return t ? `<p class="small muted">${esc(t)}</p>` : ''; }
 // A follow-up step in words, for options that only differ in what comes next ("1 combat move or 2 standard moves").
-function pzNext(t) { const w = t.q[t.q.length - 1]; if (!w || !w.k || !['G', 'cav'].includes(w.k)) return ''; return w.k === 'G' ? `${w.n === 1 ? 'Do 1' : `Do up to ${w.n}`} ${{ s: 'standard', c: 'combat' }[w.m] || ''} move${w.n === 1 ? '' : 's'}` : ''; }
+function pzNext(t) { const w = t.q[t.q.length - 1]; return w && w.k === 'G' ? PZE.cap(PZE.moveText(w.m, w.n)) : ''; }
 function pzResText(r, p) {
   const e = r.end, tie = e.me === e.op, sc = p.goals.includes('win') ? `You end on ${e.me} point${e.me === 1 ? '' : 's'}${e.claim ? ` (claiming ${e.task})` : ''}, the opponent on ${e.op}${tie ? `; upgraded pieces ${e.counts.mu} to ${e.counts.ou}, pieces ${e.counts.mn} to ${e.counts.on}` : ''}. ` : '';
   const src = p.source ? `<a href="#/replay/${p.source.n}/${p.source.turn}">This was game ${p.source.n}, turn ${p.source.turn}.</a>` : '';
