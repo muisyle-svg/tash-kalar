@@ -138,7 +138,7 @@ const MKG = (() => {
   /* ---------- choices as clicks (the Mekari cards say themselves which squares to click: t.clk) ---------- */
   function clickable(base, opts) {
     if (!opts.some(t => t.clk)) return pze().clickable(base, opts);
-    return opts.map(t => { const c = t.clk || { sq: [], ks: [] }, full = (t.ops || []).length; return { t, ops: t.ops || [], pre: 0, ord: true, need: Math.max(1, c.sq.length), sq: c.sq, ks: c.ks, at: c.sq.map((x, i) => i === c.sq.length - 1 ? full : c.ks[i] === 'move' ? 0 : 1), label: c.label || undefined, ...(c.dir != null ? { dir: c.dir, ray: c.ray, ord: false } : {}) }; });
+    return opts.map(t => { const c = t.clk || { sq: [], ks: [] }, full = (t.ops || []).length; return { t, ops: t.ops || [], pre: 0, ord: true, need: Math.max(1, c.sq.length), sq: c.sq, ks: c.ks, at: c.sq.map((x, i) => i === c.sq.length - 1 ? full : c.ks[i] === 'move' || c.ks[i] === 'swap' ? 0 : 1), label: c.label || undefined, ...(c.dir != null ? { dir: c.dir, ray: c.ray, ord: false } : {}) }; });
   }
   function fold(ways) {
     const from = new Map(), seen = new Set(), opts = [];
@@ -288,7 +288,7 @@ function mkMark(T) { const k = JSON.stringify([T.hist.length, T.card, T.sq, T.mo
 function mkUndo(T) { T.past.pop(); const { k, n, ...x } = T.past[T.past.length - 1]; T.hist.length = n; Object.assign(T, x, { clicks: x.clicks && x.clicks.slice(), ret: x.ret && x.ret.slice(), discarded: x.discarded.slice(), retd: MKG.copy(x.retd) }); }
 // The card or flare whose effect is resolving.
 function mkSource(T) { for (let i = T.hist.length - 1; i > 0; i--) { const l = T.hist[i].lab; if (l) return l[0] === 'flare' ? `Flare #${l[1] + 1}` : l[1]; } return 'Fabricator'; }
-const MK_ASK = { away: 'the enemy piece to move away', flip: 'the piece to flip', pull: 'the piece that slides to the Magnetar', tow: 'the piece to pull along', wave: 'a piece to move it away', dir: 'a direction', to: 'where it moves', move: 'the piece to move', kill: 'a piece to destroy', up: 'a piece to upgrade', place1: 'a square to place a piece on', fab: 'a square for the heroic piece' };
+const MK_ASK = { away: 'the enemy piece to move away', flip: 'the piece to flip', pull: 'the piece that slides to the Magnetar', tow: 'the piece to pull along', wave: 'a piece to move it away', dir: 'a direction', to: 'where it moves', move: 'the piece to move', kill: 'a piece to destroy', up: 'a piece to upgrade', swap: 'a piece to swap', with: 'the piece to swap it with', place1: 'a square to place a piece on', fab: 'a square for the heroic piece' };
 const mkAsk = ks => ks.every(k => MK_ASK[k]) ? `Click ${[...new Set(ks.map(k => MK_ASK[k]))].join(' or ')}.` : PZE.askText(ks);
 // Settle a state without choices left; a Fabricator's piece at the start of the turn is a step of its own.
 const mkGo = (T, t) => { mkStep(T, PZE.settle(t)); };
@@ -313,7 +313,7 @@ function mkTurnView(T, redraw) {
     const out = [];
     if (kinds && !T.mode) for (const k of kinds) { const l = st.cands.filter(c => c.ks[0] === k); out.push(btn(PZE.modeText(k), () => { if (l.length === 1 && l[0].sq.length === 1) return play(l[0]); T.mode = k; T.clicks = null; }, '')); }
     const ex = r.exact || [], alike = new Set(ex.map(side)).size < ex.length;
-    for (const c of ex) { const onto = /^(Combat m|M)ove$/.test(c.label) && c.t.b.filter(Boolean).length < st.base.b.filter(Boolean).length; out.push(btn(ex.length === 1 && r.ks.includes('tow') ? "Don't pull" : c.label ? onto ? 'Move onto it, destroying it' : c.label : ex.length === 1 ? 'Done' : alike ? PZE.cap([...PZE.opsText(st.base.b, c.ops), side(c)].filter(Boolean).join(', ')) : side(c) ? PZE.cap(side(c)) : 'Nothing more', () => play(c), '', c.t.b)); }
+    for (const c of ex) { const onto = /^(Combat m|M)ove$/.test(c.label) && c.t.b.filter(Boolean).length < st.base.b.filter(Boolean).length; out.push(btn(ex.length === 1 && r.ks.includes('tow') ? "Don't pull" : ex.length === 1 && r.ks.includes('up') ? "Don't upgrade" : c.label ? onto ? 'Move onto it, destroying it' : c.label : ex.length === 1 ? 'Done' : alike ? PZE.cap([...PZE.opsText(st.base.b, c.ops), side(c)].filter(Boolean).join(', ')) : side(c) ? PZE.cap(side(c)) : 'Nothing more', () => play(c), '', c.t.b)); }
     if (T.clicks.length <= lead) for (const c of none) out.push(btn(txt(c), () => play(c), 'ghost', c.t.b));
     if (T.clicks.length > lead || T.mode) out.push(btn('Choose again', () => { T.clicks = T.mode = null; }));
     if (cancel) out.push(btn('Cancel summon', cancel));

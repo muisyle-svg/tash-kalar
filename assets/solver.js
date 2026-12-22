@@ -356,8 +356,9 @@ const SV = (() => {
   E['Redirector'] = (s, st) => H.mk(s, mkOf(st.sq, ['sPL', 'sPL']));
   E['Actuator'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { const j = STEP[st.sq][d]; if (!NLP(s, j)) continue; const e = STEP[j][d]; if (e < 0 || s.b[e]) out.push(...withT(s, t => kill(t, j))); } return out; };
   E['Transposer'] = s => { const out = [s]; for (const a of SQS) if (NLP(s, a)) for (const b of NEI[a]) if (b > a && NLP(s, b)) {
-    const t = clone(s), v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; note(t, 'swap', a, b); for (const k of ['ogw', 'gw']) t[k] = t[k] === a ? b : t[k] === b ? a : t[k]; out.push(t);
-    if (t.b[a] > 0 && t.b[b] > 0) for (const i of [a, b]) if (t.b[i] === 1) out.push(...withT(t, u => { upg(u, i); })); } return out; };
+    const t = clone(s), v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; note(t, 'swap', a, b); for (const k of ['ogw', 'gw']) t[k] = t[k] === a ? b : t[k] === b ? a : t[k];
+    const ups = t.b[a] > 0 && t.b[b] > 0 ? [a, b].filter(i => t.b[i] === 1) : [];
+    for (const [x, y] of HAND ? [[a, b], [b, a]] : [[a, b]]) { out.push(clk(clone(t), [x, y], ['swap', 'with'])); for (const i of ups) out.push(...withT(t, u => { upg(u, i); clk(u, [x, y, i], ['swap', 'with', 'up']); })); } } return out; };
   E['Adjuster'] = (s, st) => H.mk(s, mkOf(st.sq, ['cPL', 'V']));
   E['Leverguard'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { const j = STEP[st.sq][d]; if (j < 0 || s.b[j] >= 0) continue; const e = STEP[j][d]; if (!canStd(s, j, e)) continue; const t = clone(s); if (R(t.b[j]) === 3) t.act++; moveP(t, j, e); out.push(clk(t, [j], ['away'])); } return out; };
   E['Flipper Robot'] = (s, st, v) => { const q = markSq(st, v, 'r'); if (q.length < 2) return [s]; const out = [s]; for (const [a, b] of [q, [q[1], q[0]]]) if (s.b[a] && canCmb(s, a, b)) out.push(...withT(s, t => { moveP(t, a, b); clk(t, [a], ['flip']); })); return out; };
