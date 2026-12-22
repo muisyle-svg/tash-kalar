@@ -448,7 +448,24 @@ function mkRender() {
   if (back1 && !(V.b.last || []).length) V.b.last = diff(startOf(log.length - 1), g.board);
   const board = L ? mkBoard(nowB, { ...base, last: show.step >= 0 ? diff(prevB, nowB) : [] }) : V ? boardOf(V.shown.b, V.b) : mkBoard(g.board, { ...base, ...marks });
   const s = V && V.shown, met = V && !V.eff && !T.ret && !T.card ? MKG.met(g, V.s) : [], scoreNow = i => V ? (() => { const c = MKG.counts(mkFlip(s.b, p)); return g.pl[i].pts + (i ? c.oL : c.mL) - ((i === p ? s.pend : g.pl[i].pend) ? 2 : 0); })() : L ? L.scores[i] : sc[i];
-  const side = i => `<div class="mkside ${!g.over && p === i ? 'turn' : ''}"><span class="mkdot"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">${mkPiece(i ? -1 : 1, 15, 15, 30, opp)}</svg></span><div><b>${esc(mkSide(i))}</b><small>${mkHuman(i) ? 'played here' : 'computer'} · ${g.pl[i].deck.length} in deck</small>${(V && i === p ? V.s.fab : g.pl[i].fab) ? `<small>In front: <span class="cn" data-card="Fabricator">Fabricator</span></small>` : ''}</div><strong>${scoreNow(i)}</strong></div>`;
+  // What side i has taken and what is still going on for it: during its own turn from the turn being played, in a turn shown again as it was then.
+  const done = L && show.step >= L.steps.length - 1 ? 1 : 0, was = show && MK.snaps[show.turn + done] || g, card = c => `<span class="cn" data-card="${esc(c)}">${esc(c)}</span>`;
+  const status = i => {
+    const q = was.pl[i], mine = V && i === p ? V.s : null, x = mine || q, gw = V ? i === p ? V.shown.gw : V.shown.ogw : q.gw, less = (V && i !== p && V.s.al) || q.less || 0, won = (show ? log.slice(0, show.turn + done) : log).filter(l => l.p === i && l.claim).map(l => l.claim), out = [];
+    out.push(['Tasks', won.length ? won.map(t => `${card(t)} ${MKG.val(t)}`).join(', ') : 'none yet']);
+    if (x.pend) out.push(['Pending', `${card(x.pend)}, −2 points while it waits${x.mot ? `, holds a ${['', 'common', 'heroic', 'legendary'][Math.abs(x.mot)]} piece` : ''}`]);
+    if (x.frozen) out.push(['Frozen effect', card(x.frozen)]);
+    if (x.fab) out.push(['In front', card('Fabricator')]);
+    if (gw >= 0) out.push(['Gateway', PZE.nm(gw)]);
+    if (less) out.push([was.toMove === i ? 'This turn' : 'Next turn', `${less} action${less === 1 ? '' : 's'} less`]);
+    if (mine) {
+      if (mine.bomb >= 0) out.push([card('Bomb'), 'goes off when the next action starts']);
+      if (mine.en) out.push(['Next summon', 'may use one enemy piece']); if (mine.vd) out.push(['Next summon', 'may use up to two empty squares as common pieces']); if (mine.poss) out.push(['Next summon', "uses the opponent's pieces"]);
+      if (mine.mult > 1) out.push(['Destroyed pieces', `count ${mine.mult} times this turn`]);
+    }
+    return `<div class="mkst">${out.map(([k, v]) => `<div><b>${k}</b> ${v}</div>`).join('')}</div>`;
+  };
+  const side = i => `<div class="mkside ${!g.over && p === i ? 'turn' : ''}"><span class="mkdot"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">${mkPiece(i ? -1 : 1, 15, 15, 30, opp)}</svg></span><div><b>${esc(mkSide(i))}</b><small>${mkHuman(i) ? 'played here' : 'computer'} · ${g.pl[i].deck.length} in deck</small></div><strong>${scoreNow(i)}</strong>${status(i)}</div>`;
   const phase = g.over ? '' : g.trig == null ? '' : g.phase === 'last' && g.trig === p ? 'Last turn of the game' : `End of the game: ${mkSide(1 - g.trig)} plays once more, then ${mkSide(g.trig)}`;
   let main = '';
   if (show) main = `<b>${esc(mkSide(L.p))}, turn ${show.turn + 1}</b><ol class="mksteps">${L.steps.map((x, i) => `<li class="${i === show.step ? 'on' : i > show.step ? 'later' : ''}"><button type="button" data-step="${i}">${x.lines.map(l => esc(mkWords(l, L.p))).join('<br>')}</button></li>`).join('') || '<li>Did nothing.</li>'}</ol>${L.claim && show.step >= L.steps.length - 1 ? `<p>Claims <b class="cn" data-card="${esc(L.claim)}">${esc(L.claim)}</b> for ${MKG.val(L.claim)}.</p>` : ''}
