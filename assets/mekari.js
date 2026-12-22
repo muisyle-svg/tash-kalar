@@ -662,7 +662,23 @@ function mkPlayOff() {
 
 /* ----- Notes at their turn, and playing on ----- */
 const mkNotesOf = id => mkAll().flatMap(([n, d, mine]) => d.notes.filter(x => x.gid === id).map(x => ({ ...x, by: n, mine }))).sort((a, b) => a.turn - b.turn || a.at - b.at);
-const mkNoteLine = x => `<div class="mknl">${x.by ? `<b data-raw>${esc(x.by)}</b> ` : ''}${x.card ? `<b>${esc(x.card)}</b>: ` : ''}<span data-raw>${esc(x.text)}</span></div>`;
+const mkNoteLine = x => mkEditing(x) ? mkEditForm(x) : `<div class="mknl"><div>${x.by ? `<b data-raw>${esc(x.by)}</b> ` : ''}${x.card ? `<b>${esc(x.card)}</b>: ` : ''}<span data-raw>${esc(x.text)}</span></div>${mkNoteBtns(x)}</div>`;
+// Your own notes can be edited and deleted wherever they show. MK.edit: { at, text } = the note being edited, so that a redraw keeps what was typed.
+const mkEditing = x => x.mine && MK.edit && MK.edit.at === x.at;
+const mkNoteBtns = x => x.mine ? `<span class="mknb"><button type="button" class="ghost" data-ne="${x.at}">Edit</button><button type="button" class="ghost" data-nd="${x.at}">Delete</button></span>` : '';
+const mkEditForm = x => `<div class="mknote mkcnf"><textarea rows="2" data-net aria-label="Edit note">${esc(MK.edit.text)}</textarea><button type="button" data-nes="${x.at}">Save</button><button type="button" class="ghost" data-nec>Cancel</button></div>`;
+function mkNotesRedraw() { if (mkHere('notes')) mkNotesPage(); else if (mkHere('play')) mkRender(); else if ($('#azPlay') && MK.panel) MK.panel(); const t = document.querySelector('[data-net]'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }
+if (typeof document !== 'undefined') {
+  document.addEventListener('input', e => { if (e.target.matches('[data-net]') && MK.edit) MK.edit.text = e.target.value; });
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('[data-ne],[data-nd],[data-nes],[data-nec]'); if (!b) return; const d = b.dataset;
+    if (d.ne) { const x = mkSaved().notes.find(n => String(n.at) === d.ne); if (x) MK.edit = { at: x.at, text: x.text }; }
+    else if (d.nd) { if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = 'Really delete?'; setTimeout(() => { b.classList.remove('sure'); b.textContent = 'Delete'; }, 4000); return; } mkDelete('notes', 'at', d.nd); }
+    else if (d.nes) { const text = MK.edit.text.trim(); if (!text) return toast('Write something first, or delete the note.'); mkSave({ notes: mkSaved().notes.map(n => String(n.at) === d.nes ? { ...n, text, ed: Date.now() } : n) }); MK.edit = null; toast('Note changed.'); mkShare(); }
+    else MK.edit = null;
+    mkNotesRedraw();
+  });
+}
 const mkNoteForm = card => `<div class="mknote"><select id="mkNoteC" aria-label="About">${['', ...mkCards().map(c => c.name)].map(c => `<option value="${esc(c)}" ${c === card ? 'selected' : ''}>${esc(c || 'The game in general')}</option>`).join('')}</select><textarea id="mkNote" rows="2" aria-label="Note" placeholder="What worked, what felt off?">${esc(MK.note || '')}</textarea><button type="button" id="mkNoteGo">Save note</button></div>`;
 // The Replay page's panel for a playtest game: the notes of the turn on screen, the other notes, a new note, and playing on. go(turn) moves the replay.
 function mkReplayPanel(el, g, turn, end, go) {
@@ -672,7 +688,8 @@ function mkReplayPanel(el, g, turn, end, go) {
   el.innerHTML = `<div class="panel mkrp"><h3>Notes on turn ${T}</h3>${here.map(mkNoteLine).join('') || '<p class="small muted">None yet.</p>'}
     ${rest.length ? `<p class="small mkrest">Other notes in this game: ${[...new Set(rest.map(x => x.turn))].map(t => `<button type="button" class="ghost" data-nt="${t}">Turn ${t} (${rest.filter(x => x.turn === t).length})</button>`).join(' ')}</p>` : ''}${mkNoteForm(MK.noteCard || '')}</div>
     <div class="panel mkrp"><h3>Play on from here</h3>${can ? `<p class="small">Starts a new game from the start of turn ${i + 1}, with ${esc(side(mover))} to play${R.st[i].dk ? ' and the same cards still to be drawn' : '. The cards left in the decks are shuffled again'}. This recording stays as it is.</p><div class="mkform">${sel(0)}${sel(1)}</div><div class="mkbtns"><button type="button" id="mkFork">Play on from turn ${i + 1}</button></div>` : '<p class="small muted">The game is over here. Go back to an earlier turn to play on.</p>'}</div>`;
-  mkWireNote(false, { gid: g.n, game: `Mekari vs ${R.opp}`, turn: T }, () => { el.dataset.key = ''; mkReplayPanel(el, g, turn, end, go); });
+  MK.panel = () => { el.dataset.key = ''; mkReplayPanel(el, g, turn, end, go); };
+  mkWireNote(false, { gid: g.n, game: `Mekari vs ${R.opp}`, turn: T }, MK.panel);
   el.querySelectorAll('[data-nt]').forEach(b => b.onclick = () => go(+b.dataset.nt));
   for (const k of [0, 1]) { const s = $('#mkF' + k); if (s) s.onchange = () => { MK.forkWho = [0, 1].map(j => $('#mkF' + j).value); }; }
   const b = $('#mkFork'); if (b) b.onclick = () => { const w = [0, 1].map(j => $('#mkF' + j).value); mkFork(R, i, w); };
@@ -701,7 +718,7 @@ function mkLogsHTML(T, show, see) {
   const g = MK.g, st = mkSteps(), notes = mkNotesOf(g.id), row = it => `<li>${mkItem(it, see)}</li>`, now = show ? st.filter(s => s.turn === show.turn + 1).flatMap(s => s.desc) : T ? mkTurnItems(T) : [];
   const no = (show ? show.turn : g.log.length) + 1, p = show ? g.log[show.turn].p : g.toMove, tm = at => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const turns = [st.filter(s => !s.turn).flatMap(s => s.desc), ...g.log.map((l, i) => st.filter(s => s.turn === i + 1).flatMap(s => s.desc))];
-  return [`${g.over && !show ? '' : `<div class="panel mklog1"><h3>This turn <span class="small muted">Turn ${no} · ${esc(mkSide(p))}</span></h3><ol class="rplog">${now.map(row).join('') || `<li>${T || show ? 'Nothing played yet.' : 'The computer is thinking.'}</li>`}</ol></div>`}`,
+  return [`${g.over && !show ? '' : `<div class="panel mklog1"><h3>This turn <span class="small muted">Turn ${no} · ${esc(mkSide(p))}</span></h3><ol class="rplog">${now.map(row).join('') || `<li>${T || show ? 'Nothing played yet.' : 'The computer is thinking.'}</li>`}</ol>${show ? '' : notes.filter(x => x.turn === no).map(mkNoteLine).join('')}</div>`}`,
     `<details class="panel logacc mklog2" ${MK.logOpen === false ? '' : 'open'} id="mkLogD"><summary><b>Whole game log</b> <span class="muted small">${g.log.length} turn${g.log.length === 1 ? '' : 's'} played</span></summary><div class="log" id="mkLogB">${turns.map((items, i) => { const l = g.log[i - 1];
       return `<div class="turn" style="--c:var(--${l ? esc(mkSide(l.p)) : 'line'})"><div class="mklogh">${l ? `<button type="button" class="ghost" data-turn="${i - 1}" title="Show this turn on the board">Turn ${i} · ${esc(mkSide(l.p))}</button><span class="small muted">${l.scores.join('–')}${l.at ? ` · ${tm(l.at)}` : ''}</span>` : '<b class="small">Set-up</b>'}</div>${items.map(it => `<div>${mkItem(it, see)}</div>`).join('')}${notes.filter(x => x.turn === i).map(mkNoteLine).join('')}</div>`; }).join('')}</div></details>`];
 }
@@ -715,7 +732,7 @@ const MK_BRANCH = 'playtest', mkFile = n => `mekari/${n.toLowerCase()}.json`, mk
 function mkClean(d) {
   const N = v => Number(v) || 0, T = v => String(v ?? ''), L = v => Array.isArray(v) ? v : [], O = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}, map = (o, f) => Object.fromEntries(Object.entries(O(o)).map(([k, v]) => [k, f(v)]));
   d = JSON.parse(JSON.stringify(O(d)).replace(/Replicator/g, 'Fabricator').replace(/Overclock Priest/g, 'Dynamo'));
-  return { notes: L(d.notes).map(n => ({ card: T(n.card), text: T(n.text), at: N(n.at), ...(n.game ? { game: T(n.game), turn: N(n.turn) } : {}), ...(n.gid ? { gid: N(n.gid) } : {}) })),
+  return { notes: L(d.notes).map(n => ({ card: T(n.card), text: T(n.text), at: N(n.at), ...(n.game ? { game: T(n.game), turn: N(n.turn) } : {}), ...(n.gid ? { gid: N(n.gid) } : {}), ...(n.ed ? { ed: N(n.ed) } : {}) })),
     games: L(d.games).map(g => ({ id: g.id, at: N(g.at), opp: T(g.opp), who: L(g.who).map(T), first: N(g.first), scores: L(g.scores).map(N), win: N(g.win), turns: N(g.turns), use: map(g.use, u => map(u, N)), changed: L(g.changed).map(T), tasks: L(g.tasks).map(l => L(l).map(T)), ...(g.log ? { log: 1 } : {}), ...(g.from ? { from: { id: N(g.from.id), turn: N(g.from.turn) } } : {}) })),
     verdicts: map(d.verdicts, T), vAt: map(d.vAt, N), gone: L(d.gone).map(T) };
 }
@@ -723,7 +740,8 @@ function mkMerge(a, b) {
   const gone = [...new Set([...a.gone, ...b.gone])].sort(), by = (l, k) => [...new Map(l.map(x => [String(x[k]), x])).values()].filter(x => !gone.includes(String(x[k]))).sort((x, y) => x.at - y.at), out = { verdicts: { ...b.verdicts }, vAt: { ...b.vAt } };
   for (const c in a.verdicts) if (!(c in b.verdicts) || (a.vAt[c] || 0) >= (b.vAt[c] || 0)) { out.verdicts[c] = a.verdicts[c]; out.vAt[c] = a.vAt[c] || 0; }
   const logged = new Set([...a.games, ...b.games].filter(g => g.log).map(g => g.id)); // its full log is on the branch
-  return { notes: by([...b.notes, ...a.notes], 'at'), games: by([...b.games, ...a.games], 'id').slice(-200).map(g => logged.has(g.id) ? { ...g, log: 1 } : g), ...out, gone };
+  // An edited note (ed: when) replaces the older text, whichever side it comes from.
+  return { notes: by([...b.notes, ...a.notes].sort((x, y) => (x.ed || 0) - (y.ed || 0)), 'at'), games: by([...b.games, ...a.games], 'id').slice(-200).map(g => logged.has(g.id) ? { ...g, log: 1 } : g), ...out, gone };
 }
 async function mkReadFile(n) { // -> { d, sha } or null when nothing was saved yet
   const { owner, repo } = repoInfo(), t = Date.now();
@@ -800,9 +818,10 @@ function mkCardNote(c, logs) {
   if (MK.cnNew === c) return `<div class="mknote mkcnf"><textarea id="mkCnT" rows="2" aria-label="Note about ${esc(c)}"></textarea><button type="button" data-cnsave>Save note</button><button type="button" class="ghost" data-cncancel>Cancel</button></div>`;
   const l = mkAll().flatMap(([n, d, mine]) => d.notes.filter(x => x.card === c).map(x => ({ ...x, by: n, mine }))).sort((a, b) => b.at - a.at), i = Math.min((MK.cn || {})[c] || 0, l.length - 1), x = l[i], add = '<button type="button" class="ghost" data-cnadd>Add a note</button>';
   if (!x) return `<span></span>${add}`;
-  return `<div class="mkcnt"><span class="small muted">${mkBy(x.by)} ${new Date(x.at).toLocaleDateString()}${mkNoteFrom(x, logs)}</span><br>${esc(x.text)}</div><div class="mkcnb">${l.length > 1 ? `<button type="button" class="ghost" data-cnp="${i - 1}" ${i ? '' : 'disabled'} aria-label="Newer note">‹</button><span class="small" aria-live="polite">${i + 1} of ${l.length}</span><button type="button" class="ghost" data-cnp="${i + 1}" ${i < l.length - 1 ? '' : 'disabled'} aria-label="Older note">›</button>` : ''}${add}${x.mine ? `<button type="button" class="ghost" data-cndel="${x.at}" aria-label="Delete this note">Delete</button>` : ''}</div>`;
+  if (mkEditing(x)) return mkEditForm(x);
+  return `<div class="mkcnt"><span class="small muted">${mkBy(x.by)} ${new Date(x.at).toLocaleDateString()}${mkNoteFrom(x, logs)}</span><br>${esc(x.text)}</div><div class="mkcnb">${l.length > 1 ? `<button type="button" class="ghost" data-cnp="${i - 1}" ${i ? '' : 'disabled'} aria-label="Newer note">‹</button><span class="small" aria-live="polite">${i + 1} of ${l.length}</span><button type="button" class="ghost" data-cnp="${i + 1}" ${i < l.length - 1 ? '' : 'disabled'} aria-label="Older note">›</button>` : ''}${mkNoteBtns(x)}${add}</div>`;
 }
-function mkDelete(k, id, v) { const sv = mkSaved(); mkSave({ [k]: sv[k].filter(x => String(x[id]) !== v), gone: [...(sv.gone || []), v] }); mkNotesPage(); mkShare(); }
+function mkDelete(k, id, v) { const sv = mkSaved(); mkSave({ [k]: sv[k].filter(x => String(x[id]) !== v), gone: [...(sv.gone || []), v] }); mkShare(); }
 function mkWireCardNotes() {
   const logs = new Set(store.get(MK_LOGS, []).map(x => x.id));
   document.querySelectorAll('[data-cn]').forEach(el => {
@@ -810,7 +829,7 @@ function mkWireCardNotes() {
     const wire = () => {
       el.querySelectorAll('[data-cnp]').forEach(b => b.onclick = () => { MK.cn = { ...MK.cn, [c]: +b.dataset.cnp }; const nx = b.getAttribute('aria-label'); draw(); const f = el.querySelector(`[aria-label="${nx}"]`); if (f && !f.disabled) f.focus(); });
       const on = (k, f) => { const b = el.querySelector(`[data-${k}]`); if (b) b.onclick = f; };
-      on('cndel', e => mkDelete('notes', 'at', e.currentTarget.dataset.cndel)); on('cnadd', () => { const o = MK.cnNew; MK.cnNew = c; if (o) mkNotesPage(); else draw(); $('#mkCnT').focus(); }); on('cncancel', () => { MK.cnNew = null; draw(); });
+      on('cnadd', () => { const o = MK.cnNew; MK.cnNew = c; if (o) mkNotesPage(); else draw(); $('#mkCnT').focus(); }); on('cncancel', () => { MK.cnNew = null; draw(); });
       on('cnsave', () => { const text = $('#mkCnT').value.trim(); if (!text) return toast('Write something first.'); mkSave({ notes: [...mkSaved().notes, { card: c, text, at: Date.now() }] }); MK.cnNew = null; MK.cn = { ...MK.cn, [c]: 0 }; mkNotesPage(); toast('Note saved.'); mkShare(); });
     }; wire();
   });
@@ -821,14 +840,13 @@ function mkNotesPage() {
   $('#mk').innerHTML = `<section class="panel mkshare"><label>Your name <select id="mkName"><option value="">Not chosen</option>${PEOPLE.map(n => `<option ${n === me ? 'selected' : ''}>${n}</option>`).join('')}</select></label><span class="small" id="mkSyncS" role="status"></span></section>
     <div class="mkbtns mktop"><button type="button" id="mkCopy">Copy report</button><button type="button" class="ghost" id="mkDown">Download report</button><span class="small muted">Everything below as text.</span></div>
     <section class="panel"><h2>General notes</h2><div class="mknote"><input type="hidden" id="mkNoteC" value=""><textarea id="mkNote" rows="2" aria-label="Note">${esc(MK.note || '')}</textarea><button type="button" id="mkNoteGo">Save note</button></div>
-      <ul class="mknotes">${notes.map(({ n, x, mine }) => `<li><div>${mkBy(n)} ${x.card ? `<b data-nocard>${esc(x.card)}</b> ` : ''}<span class="small muted">${new Date(x.at).toLocaleDateString()}${mkNoteFrom(x, logs)}</span><br>${esc(x.text)}</div>${mine ? `<button type="button" class="ghost" data-del="${x.at}" aria-label="Delete this note">Delete</button>` : ''}</li>`).join('') || '<li class="muted">No general notes yet. You can also add them while playing. Notes about a card are in the table below.</li>'}</ul></section>
+      <ul class="mknotes">${notes.map(({ n, x, mine }) => mkEditing({ ...x, mine }) ? `<li>${mkEditForm(x)}</li>` : `<li><div>${mkBy(n)} ${x.card ? `<b data-nocard>${esc(x.card)}</b> ` : ''}<span class="small muted">${new Date(x.at).toLocaleDateString()}${mkNoteFrom(x, logs)}</span><br>${esc(x.text)}</div>${mkNoteBtns({ ...x, mine })}</li>`).join('') || '<li class="muted">No general notes yet. You can also add them while playing. Notes about a card are in the table below.</li>'}</ul></section>
     <section class="panel"><h2>Cards</h2><p class="small muted">The notes about a card are under its row, the newest first.</p><div class="tablewrap"><table class="mktable"><thead><tr><th>Card</th><th>Verdict</th><th data-tip="times the card came into the Mekari hand">Drawn</th><th>Summoned</th><th data-tip="thrown away or returned to the deck with the discard action">Discarded</th><th data-tip="Mekari turns the card stayed in hand, per time drawn: high means hard to summon">Turns held</th><th data-tip="enemy pieces that left the board, per summon">Destroyed</th><th data-tip="enemy pieces that ended on another square, per summon">Moved</th><th data-tip="games won among the games in which it was summoned">Won when summoned</th></tr></thead><tbody>
       ${mkCards().map(c => { const u = st[c.name] || {}; return `<tr><td><span class="cn" data-card="${esc(c.name)}">${esc(c.name)}</span></td><td>${mkVerdictSel(c.name)}${said(c.name)}</td><td>${u.drawn || 0}</td><td>${u.summoned || 0}</td><td>${(u.thrown || 0) + (u.returned || 0)}</td><td>${per(u.held || 0, u.drawn)}</td><td>${per(u.killed || 0, u.summoned)}</td><td>${per(u.moved || 0, u.summoned)}</td><td>${u.sg ? `${u.wins} of ${u.sg}` : '–'}</td></tr><tr class="mkcn"><td colspan="9"><div data-cn="${esc(c.name)}">${mkCardNote(c.name, logs)}</div></td></tr>`; }).join('')}</tbody></table></div></section>
     <section class="panel"><h2>Finished games</h2>${games.length ? `<p>Mekari won ${w} of ${whole.length}.${whole.length < games.length ? ' Games played on from a replay are not counted, here or in the table above.' : ''}</p><ul class="mknotes">${games.map(({ n, x: g, mine }) => `<li><div>${mkBy(n)} <b>${g.scores.join('–')}</b> vs ${esc(g.opp)}, ${g.win === 0 ? 'Mekari won' : g.win === 1 ? `${esc(g.opp)} won` : 'tie'} <span class="small muted">${new Date(g.at).toLocaleDateString()}, ${mkWho(g)}, ${g.turns} turns${g.from ? `, played on from turn ${g.from.turn} of a replay` : ''}${g.changed.length ? `, changed: ${esc(g.changed.join(', '))}` : ''}</span></div>${g.log || logs.has(g.id) ? `<a href="#/replay/${esc(g.id)}">Replay</a>` : ''}${mine ? `<button type="button" class="ghost" data-delg="${esc(g.id)}" aria-label="Delete this game">Delete</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted">No finished games yet.</p>'}</section>`;
   mkSyncShow(); $('#mkName').onchange = e => { mkSetName(e.target.value); e.target.blur(); mkNotesPage(); mkSync(); };
   mkWireVerdicts(); mkWireNote(false, null, mkNotesPage); mkWireCardNotes();
-  document.querySelectorAll('[data-del]').forEach(el => el.onclick = () => mkDelete('notes', 'at', el.dataset.del));
-  document.querySelectorAll('[data-delg]').forEach(el => el.onclick = () => { mkDropLog(+el.dataset.delg); mkDelete('games', 'id', el.dataset.delg); });
+  document.querySelectorAll('[data-delg]').forEach(el => el.onclick = () => { mkDropLog(+el.dataset.delg); mkDelete('games', 'id', el.dataset.delg); mkNotesPage(); });
   $('#mkCopy').onclick = async () => { try { await navigator.clipboard.writeText(mkReport()); toast('Report copied.'); } catch (e) { toast('Copying is not allowed here. Use Download report.'); } };
   $('#mkDown').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([mkReport()], { type: 'text/markdown' })); a.download = 'mekari-playtest.md'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 }

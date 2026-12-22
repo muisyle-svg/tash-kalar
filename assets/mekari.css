@@ -70,3 +70,5 @@ button.mkslot:hover:not(:disabled) .mkc,button.mkslot:hover:not(:disabled) .art{
 .mknl{margin:4px 0;padding:4px 10px;background:#fdf0cd;border-radius:6px;overflow-wrap:anywhere}.mkrp{margin-top:12px}.mkrp h3{margin-top:0}.mkrest button{padding:2px 8px;font-size:13px}
 @media (max-width:700px){.mkcn>td>div{flex-direction:column;align-items:flex-start}}
 .tablewrap:has(.mktable){max-height:none}.mkcn>td>div:has(>span:empty){background:none;padding:0;justify-content:flex-start;gap:0}
+.mknote:has(>input[type=hidden]),.mknote.mkcnf{display:flex;gap:8px;align-items:flex-start}.mknote:has(>input[type=hidden]) textarea,.mkcnf textarea{flex:1;min-width:0}.mkcnf{width:100%;margin:4px 0}
+.mknl{display:flex;gap:10px;justify-content:space-between;align-items:center}.mknb{display:inline-flex;gap:6px;flex:none}.mknb button{padding:3px 10px;font-size:13px}
