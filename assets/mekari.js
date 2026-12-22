@@ -469,14 +469,14 @@ function mkRender() {
       <div id="mkB">${board}</div>
       <div class="mkbar">${T ? mkUndoBar(T) : ''}${back >= 0 && !show && !g.over ? `<button type="button" class="ghost" id="mkTake">Take back my last turn</button>` : ''}<button type="button" class="ghost" id="mkQuit">${g.over ? 'Close' : 'Stop this game'}</button></div></div>
       <div class="panel mktp"><h3>Tasks</h3><div class="mktasks">${g.offer.map(t => mkTaskCard(t, met.includes(t) ? 'met' : '', met.includes(t) ? 'met now' : `${MKG.val(t)} point${MKG.val(t) === 1 ? '' : 's'}`)).join('')}${g.next ? mkTaskCard(g.next, 'next', 'next') : ''}</div></div>
-      ${logs[0]}</div>
+      ${logs[0]}
+      ${logs[1]}</div>
     <div class="mkright"><div class="panel mkprompt" id="mkP">${main}</div>
       ${V ? `<div class="panel mkslim">${mkPieces(s.b, p, s, T.pos.flare, V, opp)}</div>` : ''}
       <div class="panel"><h3>${T || bothPeople ? `${esc(mkSide(shownHand))} hand` : mkHuman(shownHand) ? 'Your hand' : `${esc(mkSide(shownHand))} hand`}</h3>${T ? mkHand(T, V) : bothPeople && !g.over ? '<p class="small muted">Hidden until the next turn starts.</p>' : handOf(shownHand)}
         <div class="mkopts small"><label><input type="checkbox" id="mkHints" ${sv.hints ? 'checked' : ''}> Show which cards can be summoned, and where</label><label><input type="checkbox" id="mkBoth" ${sv.both ? 'checked' : ''}> Show the other hand</label></div>
         ${sv.both ? `<h4>${esc(mkSide(1 - shownHand))} hand</h4>${handOf(1 - shownHand)}` : ''}
         ${open && g.pl[p].hand.length && g.pl[p].deck.length ? `<details class="small" ${MK.swapOpen ? 'open' : ''} id="mkSwapD"><summary>Swap a card for testing</summary><div class="mkform"><label>Put back <select id="mkSwOut">${g.pl[p].hand.map(c => `<option>${esc(c)}</option>`).join('')}</select></label><label>Take from the deck <select id="mkSwIn">${g.pl[p].deck.slice().sort().map(c => `<option>${esc(c)}</option>`).join('')}</select></label><button type="button" class="ghost" id="mkSw">Swap</button></div></details>` : ''}</div>
-      ${logs[1]}
       <div class="panel mklate"><h3>Add a note <span class="small muted">Kept with turn ${mkNoteAt().turn}</span></h3><div class="mknote"><select id="mkNoteC" aria-label="About">${['', ...mkCards().map(c => c.name)].map(c => `<option value="${esc(c)}" ${c === noteCard ? 'selected' : ''}>${esc(c || 'The game in general')}</option>`).join('')}</select><textarea id="mkNote" rows="2" aria-label="Note" placeholder="What worked, what felt off?">${esc(MK.note || '')}</textarea><button type="button" id="mkNoteGo">Save note</button></div></div>
     </div></div>`;
   /* wiring */
