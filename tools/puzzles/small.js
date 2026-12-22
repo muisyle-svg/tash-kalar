@@ -46,6 +46,16 @@ const RECIPES = {
   o1: { pool: [LOSE, 'ANY'], size: 2, same: 1, acts: 1, flare: [2, 6, 7, 11], plays: 3, built: 1, place: 1, spots: 4, need: 'flare', max: 14 },
   o2: { pool: [LOSE, 'ANY'], size: 1, acts: 1, flare: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], plays: 2, built: 0, place: 1, spots: 3, need: 'flare', max: 14 },
   o3: { pool: [LOSE, 'ANY', 'ANY'], size: 3, acts: 1, flare: [2, 6, 7, 11], plays: 4, built: 2, place: 1, spots: 5, need: 'flare', max: 15 },
+  // The extra action has to be earned: no being that gives actions can be summoned at the start (earn). For full.js, which fills the hand.
+  k1: { pool: [MORE, 'ANY'], size: 3, same: 1, acts: 2, plays: 3, built: 2, place: 0, spots: 5, need: 'more', max: 14, earn: 1 },
+  k2: { pool: [MORE, 'ANY'], size: 3, mix: 1, acts: 2, plays: 3, built: 2, place: 0, spots: 5, need: 'more', max: 14, earn: 1 },
+  k3: { pool: [MORE, 'ANY'], size: 2, acts: 2, plays: 3, built: 2, place: 1, spots: 5, need: 'more', max: 12, earn: 1 },
+  k4: { pool: [MORE, 'ANY'], size: 3, acts: 2, plays: 4, built: 3, place: 1, spots: 5, need: 'more', max: 14, earn: 1 },
+  k5: { pool: [MORE, MORE, 'ANY'], size: 4, mix: 1, acts: 2, plays: 4, built: 3, place: 0, spots: 7, need: 'more', max: 15, earn: 1 },
+  k6: { pool: [MORE, 'LEGEND', 'ANY'], size: 3, acts: 2, plays: 3, built: 2, place: 0, spots: 5, need: 'more', max: 14, earn: 1 },
+  k7: { want: ['kills', 8, 9, 10], pool: [MORE, BLAST, BLAST], size: 3, acts: 2, plays: 3, built: 2, place: 0, spots: 5, max: 24, earn: 1 },
+  k8: { want: ['upcolored', 5], pool: [[...MORE, 'Chronicler'], [...MOVE, 'Tree Shepherd', 'Woodland Druid'], 'ANY'], size: 3, wins: 20, acts: 2, plays: 3, built: 1, place: 0, spots: 5, max: 15, earn: 1 },
+  k9: { want: ['upkills', 5], pool: [MORE, BLAST, HUNT], size: 3, acts: 2, plays: 3, built: 2, place: 0, spots: 4, max: 17, earn: 1 },
   // Made-up tasks (E.WANTS): want = [task, number]. The board grows until the number is reached.
   w1: { want: ['kills', 6, 7], pool: [BLAST, 'ANY'], size: 2, acts: 2, plays: 2, built: 1, place: 0, spots: 3, max: 18 },
   w2: { want: ['kills', 8, 9, 10, 10], pool: [MORE, BLAST, BLAST], size: 3, acts: 1, plays: 3, built: 1, place: 1, spots: 5, max: 24 },
@@ -78,6 +88,7 @@ const drawn = r => { const h = []; while (h.length < r.size) { const g = r.pool[
 // How far a turn gets: beings summoned, formations made on the way, a flare made usable. Used to grow a board.
 function reach(pos, r, want) {
   const s0 = SV._.initState(pos), init = new Set(SV._.successors(s0, {}).filter(t => t.lab && t.lab[0] === 'summon').map(t => t.lab[1] + t.lab[2])), f = r.flare ? SV.flareReady(pos) : null; if (f && (f.upper || f.lower)) return -1; let best = 0;
+  if (r.earn && pos.hand.some(c => MORE.includes(c) && [...init].some(x => x.startsWith(c)))) return -1;
   if (want) { const [k, n] = want.split(':'), c0 = E.WANTS[k][2](s0); if (c0 >= n || (k === 'clear' && Object.values(pos.board).filter(v => v < 0).length < r.min)) return -1;
     const plans = new Set(), wrong = new Set(), ends = new Set(), left = k === 'clear' ? s => -s.b.reduce((a, v) => a + (v < 0), 0) : null;
     everyEnd(pos, 6000, (s, trail, labs) => {
@@ -133,7 +144,7 @@ function look(pos, r, tasks, W) {
           let c = mutate(board, r.flare); if (rnd() < .3) c = mutate(c, r.flare); if (Object.keys(c).length > r.max + 1) continue; const w = reach(posOf(c, hand, r.acts, flare), r, W); if (w < v) continue; if (w > v) bad = 0; board = c; v = w;
           if (v >= full) { const h = (!W || v >= full + .2) && look(posOf(board, hand, r.acts, flare), r, W ? [W] : ALL, W ? r.wins || 8 : 2); ok = !!(h && h.some(x => !(count[x.task] >= (/Summoning/.test(x.task) ? 1 : W ? 9 : 4)))); }
         }
-        if (W) stat.push(v.toFixed(2) + '/' + full + (ok ? '!' : '') + ' n' + steps + ' t' + Math.round((Date.now() - t1 + 24000) / 1000)); if (!ok) continue;
+        if (W || process.env.STAT) stat.push(v.toFixed(2) + '/' + full + (ok ? '!' : '') + ' n' + steps + ' t' + Math.round((Date.now() - t1 + 24000) / 1000)); if (!ok) continue;
       } else {
       const drop = rnd() * (r.pool ? .6 : .4); for (const k of Object.keys(board)) if (rnd() < drop) delete board[k];
       if (r.flare && !r.pool) { // take your pieces away until the flare is usable; when it has to be made usable, put the last one or two back
