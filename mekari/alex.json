@@ -1,13 +1,6 @@
 {
  "notes": [
   {
-   "card": "",
-   "text": "This is a test note",
-   "at": 1797954768010,
-   "game": "Mekari vs Imperial",
-   "turn": 4
-  },
-  {
    "card": "Shifter",
    "text": "Test note 1",
    "at": 1797957034779
@@ -399,5 +392,7 @@
  ],
  "verdicts": {},
  "vAt": {},
- "gone": []
+ "gone": [
+  "1797954768010"
+ ]
 }
