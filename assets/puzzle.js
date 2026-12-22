@@ -200,22 +200,32 @@ const PZE = (() => {
 
 /* ---------- the page ---------- */
 const PZ_LEVEL = { 1: 'Tricky', 2: 'Hard', 3: 'Fiendish' };
-let PZ_LIST = null, PZ = null, PZ_SV = null;
+let PZ_LIST = null, PZ_BATCH = [], PZ = null, PZ_SV = null;
 async function pzLoad() {
-  if (!PZ_LIST) PZ_LIST = (await fetch('data/puzzles.json?t=' + Date.now()).then(r => r.json())).puzzles;
+  if (!PZ_LIST) { const d = await fetch('data/puzzles.json?t=' + Date.now()).then(r => r.json()); PZ_BATCH = d.batches || []; PZ_LIST = pzGroups(d.puzzles).flatMap(g => g.list); }
   if (typeof SV === 'undefined') await (PZ_SV = PZ_SV || new Promise((ok, no) => { const el = document.createElement('script'), m = ([...document.scripts].map(s => s.src).find(s => /puzzle\.js\?v=/.test(s)) || '').match(/v=(\d+)/); el.src = 'assets/solver.js?v=' + (m ? m[1] : ''); el.onload = ok; el.onerror = () => { PZ_SV = null; no(new Error('solver.js')); }; document.head.append(el); }));
   SV.setCards(S.cards);
 }
+// The puzzles in playing order: the themed batches of small positions, then the turns from real games by level. [{ name, text, list }]
+function pzGroups(all) {
+  return [...PZ_BATCH.map(b => ({ name: b.title, text: b.about, list: all.filter(p => p.batch === b.key) })), ...[1, 2, 3].map(l => ({ name: PZ_LEVEL[l], real: true, list: all.filter(p => !p.batch && p.level === l) }))].filter(g => g.list.length);
+}
+const pzName = p => p.batch ? `${PZ_BATCH.find(b => b.key === p.batch).title} ${p.id.split('-')[1]}` : `Puzzle ${p.id}`;
 const pzSolved = () => store.get('tk-puzzles', []);
 const pzScored = p => p.goals.some(g => g === 'win' || g.points); // the tasks on offer matter
 const pzGoals = p => p.goals.map(PZE.goalText);
 async function pagePuzzles(id) {
   $('#app').innerHTML = '<p class="muted">Loading…</p>';
   try { await pzLoad(); } catch (e) { $('#app').innerHTML = `<p class="bad">Could not load the puzzles: ${esc(e.message)}</p>`; return; }
-  const p = PZ_LIST.find(x => x.id === +id); if (p) return pzOpen(p);
-  const done = pzSolved();
+  const p = PZ_LIST.find(x => String(x.id) === id); if (p) return pzOpen(p);
+  const done = pzSolved(), groups = pzGroups(PZ_LIST);
+  const card = x => `<a class="panel pzcard" href="#/puzzles/${x.id}" data-nocard><div class="pzmini">${pzBoard(PZE.start(x.pos), x, { mini: true })}</div><div><b>${pzName(x)}</b>${done.includes(x.id) ? ' <span class="tag ok">solved</span>' : ''}<div>${pzGoals(x).map(esc).join('<br>')}</div><div class="small muted">${x.batch ? x.pos.hand.map(esc).join(', ') : deckTag(x.school)}${x.source && x.source.undos >= 10 ? ` · ${x.source.undos} undos in the real game` : ''}</div></div></a>`;
   $('#app').innerHTML = `<h1>Puzzles</h1><p class="muted">You have one turn. Find a sequence that meets every goal of the puzzle; any solution counts.</p>
-    ${[1, 2, 3].map(l => { const ps = PZ_LIST.filter(x => x.level === l); return ps.length ? `<h2>${PZ_LEVEL[l]}</h2><div class="pzlist">${ps.map(x => `<a class="panel pzcard" href="#/puzzles/${x.id}" data-nocard><div class="pzmini">${pzBoard(PZE.start(x.pos), x, { mini: true })}</div><div><b>Puzzle ${x.id}</b>${done.includes(x.id) ? ' <span class="tag ok">solved</span>' : ''}<div>${pzGoals(x).map(esc).join('<br>')}</div><div class="small muted">${deckTag(x.school)}${x.source.undos >= 10 ? ` · ${x.source.undos} undos in the real game` : ''}</div></div></a>`).join('')}</div>` : ''; }).join('')}`;
+    ${groups.map((g, i) => {
+      const n = g.list.filter(x => done.includes(x.id)).length, next = g.list.find(x => !done.includes(x.id));
+      return `${i === 0 && !g.real ? '<h2>Introduction</h2><p class="muted">Small positions with one idea each. Every batch gets harder as it goes.</p>' : g.real && (!i || !groups[i - 1].real) ? '<h2>From real games</h2>' : ''}
+      <section class="pzbatch"><div class="pzbh"><h3>${esc(g.name)}</h3><span class="small muted">${n} of ${g.list.length} solved</span>${next ? `<a class="button" href="#/puzzles/${next.id}">${n ? 'Continue' : 'Start'}</a>` : ''}</div>${g.text ? `<p class="small muted">${esc(g.text)}</p>` : ''}<div class="pzlist">${g.list.map(card).join('')}</div></section>`;
+    }).join('')}`;
 }
 // The board of a state. o.next = squares to click, o.sel = squares chosen, o.used / o.mark = outlined squares, o.last = squares changed by the last step.
 function pzBoard(s, p, o = {}) {
@@ -313,10 +323,10 @@ function pzRender() {
   const live = !view && eff ? pzSource() : PZ.sq != null && PZ.card ? PZ.card.name : '', busyFl = /^Flare/.test(live) && s.flare < 0, handNow = eff && live && !busyFl && !s.hand.includes(live) && live !== s.pend && live !== s.frozen ? [...s.hand, live].sort() : s.hand;
   const board = o => pzBoard(o.s || shown, p, { ...b, ...o });
   const log = view ? PZ.sol : PZ.hist;
-  $('#app').innerHTML = `<p class="pzback"><a href="#/puzzles">← All puzzles</a></p><h1>Puzzle ${p.id} <span class="tag">${PZ_LEVEL[p.level]}</span></h1>
+  $('#app').innerHTML = `<p class="pzback"><a href="#/puzzles">← All puzzles</a></p><h1>${pzName(p)}${p.batch ? '' : ` <span class="tag">${PZ_LEVEL[p.level]}</span>`}</h1>${pzNav(p)}
   <div class="ckgrid pz"><div>
     <div class="panel pzgoal"><div class="pzgoals">${p.goals.map((g, i) => `<div class="pzg ${res ? (res.met[i] ? 'yes' : 'no') : ''}">${g.task ? artOn() ? artHTML(g.task, null, 150) : '' : ''}<div><b>${res ? (res.met[i] ? '✓ ' : '✗ ') : ''}${esc(PZE.goalText(g))}</b>${g.task ? `<div class="small">${esc(S.cards.tasks.find(t => t.name === g.task).task)}</div>` : g.points ? `<div class="small">The points of one task on offer (${p.pos.offer.map(n => `${esc(n)} ${(S.cards.tasks.find(t => t.name === n) || {}).value}`).join(', ')}), +1 for each legendary piece you add, +1 for each opposing legendary piece you destroy, −1 for each one you lose.</div>` : g === 'win' ? '<div class="small">This is the last turn. Points decide, then upgraded pieces, then pieces on the board.</div>' : ''}</div></div>`).join('')}</div>
-      ${res ? `<p class="pzres ${res.ok ? 'yes' : 'no'}" role="status">${res.ok ? '<b>Solved!</b> ' : '<b>Not yet.</b> '}${pzResText(res, p)}</p>` : ''}</div>
+      ${res ? `<p class="pzres ${res.ok ? 'yes' : 'no'}" role="status">${res.ok ? '<b>Solved!</b> ' : '<b>Not yet.</b> '}${pzResText(res, p)}</p>${res.ok && pzNextUp(p) ? `<div class="pzbar"><a class="button" id="pzNext" href="#/puzzles/${pzNextUp(p).id}">Next: ${esc(pzName(pzNextUp(p)))} →</a></div>` : ''}` : ''}</div>
     <div class="panel"><div id="pzB">${board({})}</div>
       <div class="pzbar"><button class="ghost" id="pzUndo" ${PZ.past.length > 1 && !view ? '' : 'disabled'}>Undo</button><button class="ghost" id="pzReset" ${used || view ? '' : 'disabled'}>Reset</button><button id="pzGo" ${eff || view ? 'disabled' : ''}>Submit turn</button><button class="ghost" id="pzShow" ${view ? 'disabled' : ''}>Show solution</button></div></div>
   </div><div>
@@ -366,6 +376,12 @@ function pzSource() { for (let i = PZ.hist.length - 1; i > 0; i--) { const h = P
 function pzEffect(name) { const c = allCards().find(x => x.name === name), f = /^Flare #(\d+)/.exec(name), t = c ? c.effect : f ? [S.cards.flares[f[1] - 1].heroic_effect, S.cards.flares[f[1] - 1].total_effect].join(' / ') : ''; return t ? `<p class="small muted">${esc(t)}</p>` : ''; }
 // A follow-up step in words, for options that only differ in what comes next ("1 combat move or 2 standard moves").
 function pzNext(t) { const w = t.q[t.q.length - 1]; return w && w.k === 'G' ? PZE.cap(PZE.moveText(w.m, w.n)) : ''; }
+// The next puzzle in playing order, and the row of numbers above the board to move within a batch.
+const pzNextUp = p => PZ_LIST[PZ_LIST.indexOf(p) + 1];
+function pzNav(p) {
+  const g = pzGroups(PZ_LIST).find(x => x.list.includes(p)), done = pzSolved(), i = PZ_LIST.indexOf(p), arrow = (q, t, l) => q ? `<a href="#/puzzles/${q.id}" aria-label="${l}: ${esc(pzName(q))}" title="${esc(pzName(q))}">${t}</a>` : '';
+  return `<nav class="pznav" aria-label="${esc(g.name)}">${arrow(PZ_LIST[i - 1], '←', 'Previous')}${g.list.map(x => `<a href="#/puzzles/${x.id}" class="${done.includes(x.id) ? 'done' : ''}" ${x === p ? 'aria-current="page"' : ''} title="${esc(pzName(x))}${done.includes(x.id) ? ', solved' : ''}">${p.batch ? x.id.split('-')[1] : x.id}</a>`).join('')}${arrow(PZ_LIST[i + 1], '→', 'Next')}</nav>`;
+}
 function pzResText(r, p) {
   const e = { ...r.end, gain: r.gain }, tie = e.me === e.op; let sc = p.goals.includes('win') ? `You end on ${e.me} point${e.me === 1 ? '' : 's'}${e.claim ? ` (claiming ${e.task})` : ''}, the opponent on ${e.op}${tie ? `; upgraded pieces ${e.counts.mu} to ${e.counts.ou}, pieces ${e.counts.mn} to ${e.counts.on}` : ''}. ` : '';
   if (p.goals.some(g => g.points)) sc += `You gained ${e.gain} point${e.gain === 1 ? '' : 's'}${e.claim ? ` (claiming ${e.task})` : ''}. `;
