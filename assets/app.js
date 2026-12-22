@@ -1465,7 +1465,7 @@ async function pageAnalyze(n, t, card) {
       ${g.type === 'bga' ? `<a class="small" href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a>` : ''}<a class="small" href="#/stats/games">all games</a><label class="small" title="Also list the games recorded on the Playtesting page"><input type="checkbox" id="azPt" ${store.get('tk-az-playtest', false) ? 'checked' : ''}> Include playtest games</label><span class="azstate small">Position: <span id="ckState"></span></span><div class="azinfo small muted">${info(g)}</div></div>
     <div id="azTop"></div>
     <div class="ckgrid azgrid az2"><div class="azleft"><div class="panel azwin"><div class="azhead"><div id="azTurn"></div><button class="ghost small" id="azWide"></button></div><div id="azIn"><div id="azCtl"><p class="muted">Loading…</p></div></div><p id="azNote" class="small muted aznote"></p><div id="azBoard"></div></div><div class="panel az2tasks" id="azTasks"></div><div id="azLog"></div><details class="panel logacc" id="azFull"><summary><b>Whole game log</b></summary><div class="log" id="azFullLog"><p class="muted small">Loading…</p></div></details></div>
-      <div class="az2right"><div id="azHands" class="azhands az2hands"></div>
+      <div class="az2right"><div id="azHands" class="azhands az2hands"></div>${g.play ? '<div id="azPlay"></div>' : ''}
         <details class="panel az2opts" id="azOptsWin"><summary><b>Flare details, score and options</b> <span id="azOptsSum" class="small muted"></span></summary><div id="azOpts"></div></details>
         <div class="panel az2tools"><div class="az2tabs" role="tablist"><button class="ghost" data-tool="bm" role="tab">Best move suggestion</button><button class="ghost" data-tool="ck" role="tab">Check this turn</button><button class="ghost" data-tool="ga" id="azGaTab" role="tab">Full game analysis</button></div><div id="azCol"></div><div id="azGa" hidden></div></div></div></div>`;
   // The timeline sits in the board window; "Wide timeline" moves it back to a full-width bar above (choice kept per browser).
@@ -1560,6 +1560,7 @@ async function pageAnalyze(n, t, card) {
   { const k0 = +(sessionStorage.getItem(key) || 0); if (!(k0 < vsteps.length)) sessionStorage.setItem(key, starts[0] || 0); else if (!starts.includes(k0) && kindAt(k0) !== 'mid') { let b = starts[0] || 0; for (const k of starts) if (k <= k0) b = k; sessionStorage.setItem(key, b); } }
   const rp = mountReplay($('#azCtl'), g, vsteps, { starts, storeKey: key, onStep: (s, i, r) => {
     si = i; R = r; SI = s; gaCursor(s.p ? s.turn : null);
+    if (g.play) mkReplayPanel($('#azPlay'), g, s.turn || 1, i === vsteps.length - 1, turn => { const v = vmap.findIndex(m => m.start === turn); if (v >= 0) rp.go(v); });
     $('#azLog').innerHTML = r.logHTML;
     const on = document.querySelector('#azLog .rplog li.on'); if (on) { const box = on.parentElement; box.scrollTop = Math.max(0, on.offsetTop - box.offsetTop - box.clientHeight / 2); }
     if (i !== loadedAt) { loadedAt = i; load(i); return; }

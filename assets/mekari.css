@@ -65,3 +65,8 @@ button.mkslot:hover:not(:disabled) .mkc,button.mkslot:hover:not(:disabled) .art{
 .mklog1 h3 span{font-weight:400}.mklog1 .rplog{max-height:190px}.mklog1 .rplog li{color:var(--ink);padding:1px 0}.mklog2 .log{max-height:340px;overflow:auto;font-size:13px}.mklogh{display:flex;gap:10px;align-items:center;margin-bottom:2px}.mklogh button{padding:2px 8px;font-size:13px}
 .art.mkart,.art>.mkc{width:100%;height:100%}
 @media (max-width:900px){.mklog1{order:1}.mklog2{order:2}}
+/* notes per card, notes in logs and replays */
+.mktable tr.mkcn td{border-top:0;padding-top:0;text-align:left}.mktable tr:has(+.mkcn) td{border-bottom:0}.mkcn>td>div{display:flex;gap:12px;align-items:center;justify-content:space-between;position:sticky;left:0;max-width:min(100%,calc(100vw - 80px));padding:6px 10px;background:var(--bg,#f6f3ec);border-radius:8px}.mkcnt{white-space:normal;overflow-wrap:anywhere}.mkcnb{display:flex;gap:6px;align-items:center;flex:none}.mkcnb button,.mkcn>td>div>button{padding:3px 10px;font-size:13px}.mkcnf{width:100%}
+.mknl{margin:4px 0;padding:4px 10px;background:#fdf0cd;border-radius:6px;overflow-wrap:anywhere}.mkrp{margin-top:12px}.mkrp h3{margin-top:0}.mkrest button{padding:2px 8px;font-size:13px}
+@media (max-width:700px){.mkcn>td>div{flex-direction:column;align-items:flex-start}}
+.tablewrap:has(.mktable){max-height:none}.mkcn>td>div:has(>span:empty){background:none;padding:0;justify-content:flex-start;gap:0}

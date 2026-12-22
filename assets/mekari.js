@@ -118,6 +118,20 @@ const MKG = (() => {
     const me = g.pl[g.toMove], pile = [...me.pile, ...b.labs.filter(l => l[0] === 'summon' && l[1] !== 'Kiskin Spirit' && !LEG.has(l[1])).map(l => l[1])];
     return { s: b.s, claim: b.f && b.f.claim || null, ret: b.f && b.f.ret || null, steps, path: path.length ? path : null, start: Array.from(s0.b), P: b.P, discarded: b.labs.filter(l => l[0] === 'discard').map(l => l[1]), kiskin: b.labs.some(l => l[1] === 'Kiskin Spirit') ? pile[pile.length - 1] : null };
   }
+  const lists = { deck: deckOf, get leg() { return [...LEG]; }, get fl() { return [...CARDS.flares.keys()]; }, get task() { return CARDS.tasks.map(t => t.name); } };
+  /* The game as it stood before turn i (from 0) of a recorded game R (playlog.js), without its log. Records from before the piles were kept get what is left
+     of them in a new random order. */
+  function restore(R, i, seed) {
+    const x = R.st[i], P = plg(), D = x.dk, first = R.first, toMove = x.tm ?? (R.tn[i] ? R.tn[i].p : 1 - R.tn[i - 1].p), leg = lists.leg, fl = lists.fl, past = R.tn.slice(0, i);
+    const g = { seed: R.id, rs: x.rs ?? (seed >>> 0), board: P.dec(x.b), turn: i, toMove, first, extra: !!x.ex, trig: x.tr ?? null, phase: x.ph || null, over: false, offer: x.o.slice(), next: x.n, use: {} };
+    const legs = past.flatMap(t => t.x).filter(s => s.l && s.l[0] === 'summon' && LEG.has(s.l[1])).map(s => s.l[1]), un = (k, all, rest) => D ? P.uncode(D[k], all) : shuffle(g, rest());
+    g.legSeen = D ? P.uncode(D[6], leg) : legs; g.flareUsed = D ? P.uncode(D[4], fl) : [];
+    g.legDeck = un(2, leg, () => leg.filter(c => !legs.includes(c) && !x.pl.some(q => q.l.includes(c)))); g.flareDeck = un(3, fl, () => fl.filter(f => !x.pl.some(q => q.f === f)));
+    g.tasks = un(5, lists.task, () => lists.task.filter(t => !x.o.includes(t) && t !== x.n && !past.some(l => l.claim === t)));
+    g.pl = x.pl.map((q, k) => { const school = k ? R.opp : 'Mekari', all = deckOf(school); const deck = un(k, all, () => all.filter(c => !q.h.includes(c) && !q.pi.includes(c) && c !== q.pe && c !== q.fr && !(c === 'Fabricator' && q.fab)));
+      return { school, deck, hand: q.h.slice(), legends: q.l.slice(), flare: q.f, pend: q.pe, mot: q.mo || 0, frozen: q.fr, disc: x.di ? x.di[k].slice() : [], pile: q.pi.slice(), gw: q.gw, fab: q.fab, less: q.le || 0, pts: q.pt, sup: q.su.slice(), seen: D ? P.uncode(D[7 + k], all) : q.pi.slice(), turns: past.filter(t => t.p === k).length }; });
+    return g;
+  }
   // Swap a card in hand for one from the deck (testing).
   function swapCard(g, p, out, into) { const me = g.pl[p], i = me.hand.indexOf(out), j = me.deck.indexOf(into); if (i < 0 || j < 0) return; me.hand[i] = into; me.deck[j] = out; if (!p) { use(g, into).drawn++; const u = use(g, out); u.drawn = Math.max(0, u.drawn - 1); } }
 
@@ -131,7 +145,7 @@ const MKG = (() => {
     for (const w of ways) for (const o of pze().options(w.t)) { const k = pze().sig(o) + (o.clk && o.clk.dir != null ? o.clk.dir : '') + ((o.ops || [])[0] || [])[0] + (o.clk && o.clk.label || ''); if (!seen.has(k)) { seen.add(k); opts.push(o); from.set(o, w.t); } }
     return { base: ways[0].t, cands: clickable(ways[0].t, opts), path: c => [from.get(c.t), ...pze().settle(c.t)] };
   }
-  return { setCards, newGame, posFor, infoFor, endTurn, scores, winner, counts, met, isLast, follow, fromBest, swapCard, clickable, fold, copy, keyOf, use, isLeg: n => LEG.has(n), val: n => VAL[n], task };
+  return { lists, restore, setCards, newGame, posFor, infoFor, endTurn, scores, winner, counts, met, isLast, follow, fromBest, swapCard, clickable, fold, copy, keyOf, use, isLeg: n => LEG.has(n), val: n => VAL[n], task };
 })();
 
 /* ---------- the page ---------- */
@@ -151,7 +165,7 @@ const mkFull = () => ({ ...(MK.base || S.cards), decks: [...(MK.base || S.cards)
 const mkSkin = d => d === 'Imperial' ? 'Northern' : d;
 async function mkLoadData() {
   if (!MK.data) MK.data = await fetch('data/mekari.json?t=' + Date.now()).then(r => r.json());
-  if (typeof SV === 'undefined') await new Promise((ok, no) => { const el = document.createElement('script'); el.src = 'assets/solver.js?v=' + mkVersion(); el.onload = ok; el.onerror = () => no(new Error('solver.js')); document.head.append(el); });
+  if (typeof SV === 'undefined') await (PZ_SV = PZ_SV || new Promise((ok, no) => { const el = document.createElement('script'); el.src = 'assets/solver.js?v=' + mkVersion(); el.onload = ok; el.onerror = () => { PZ_SV = null; no(new Error('solver.js')); }; document.head.append(el); })); // one load, shared with the puzzles
   MKG.setCards(mkFull());
   if (!cardIndex) buildCardIndex(); for (const c of mkCards()) cardIndex[c.name] = { kind: 'card', ...c, deck: 'Mekari' };
 }
@@ -447,7 +461,7 @@ function mkRender() {
         ${sv.both ? `<h4>${esc(mkSide(1 - shownHand))} hand</h4>${handOf(1 - shownHand)}` : ''}
         ${open && g.pl[p].hand.length && g.pl[p].deck.length ? `<details class="small" ${MK.swapOpen ? 'open' : ''} id="mkSwapD"><summary>Swap a card for testing</summary><div class="mkform"><label>Put back <select id="mkSwOut">${g.pl[p].hand.map(c => `<option>${esc(c)}</option>`).join('')}</select></label><label>Take from the deck <select id="mkSwIn">${g.pl[p].deck.slice().sort().map(c => `<option>${esc(c)}</option>`).join('')}</select></label><button type="button" class="ghost" id="mkSw">Swap</button></div></details>` : ''}</div>
       ${logs[1]}
-      <div class="panel mklate"><h3>Add a note</h3><div class="mknote"><select id="mkNoteC" aria-label="About">${['', ...mkCards().map(c => c.name)].map(c => `<option value="${esc(c)}" ${c === noteCard ? 'selected' : ''}>${esc(c || 'The game in general')}</option>`).join('')}</select><textarea id="mkNote" rows="2" aria-label="Note" placeholder="What worked, what felt off?">${esc(MK.note || '')}</textarea><button type="button" id="mkNoteGo">Save note</button></div></div>
+      <div class="panel mklate"><h3>Add a note <span class="small muted">Kept with turn ${mkNoteAt().turn}</span></h3><div class="mknote"><select id="mkNoteC" aria-label="About">${['', ...mkCards().map(c => c.name)].map(c => `<option value="${esc(c)}" ${c === noteCard ? 'selected' : ''}>${esc(c || 'The game in general')}</option>`).join('')}</select><textarea id="mkNote" rows="2" aria-label="Note" placeholder="What worked, what felt off?">${esc(MK.note || '')}</textarea><button type="button" id="mkNoteGo">Save note</button></div></div>
     </div></div>`;
   /* wiring */
   if (T) mkWireTurn(T, V, mkRender, boardOf);
@@ -463,19 +477,22 @@ function mkRender() {
   on('mkSw', () => { MKG.swapCard(g, p, $('#mkSwOut').value, $('#mkSwIn').value); mkSnap(); MK.T = null; MK.swapOpen = true; mkKeep(); mkRender(); });
   const chk = (id, k) => { const el = $('#' + id); if (el) el.onchange = () => { mkSave({ [k]: el.checked }); mkRender(); }; }; chk('mkHints', 'hints'); chk('mkBoth', 'both');
   const d = $('#mkLogD'); d.ontoggle = () => { MK.logOpen = d.open; }; $('#mkLogB').scrollTop = keepTop ?? 1e6; const l1 = document.querySelector('.mklog1 .rplog'); if (l1) l1.scrollTop = 1e6; const sd = $('#mkSwapD'); if (sd) sd.ontoggle = () => { MK.swapOpen = sd.open; };
-  mkWireNote(typing); mkWireVerdicts();
+  mkWireNote(typing, mkNoteAt(), mkRender); mkWireVerdicts();
   if (show && !show.look && !show.hold) { clearTimeout(mkTimer); mkTimer = setTimeout(() => { if (!mkHere('play') || MK.show !== show) return; if (show.step < L.steps.length - 1) { show.step++; mkRender(); } else { MK.show = null; mkRender(); } }, show.step >= L.steps.length - 1 ? mkHuman(0) || mkHuman(1) ? 2200 : 1100 : show.step < 0 ? 350 : 1100); }
 }
-function mkWireNote(typing) {
+// The turn of the game on screen that a new note belongs to: the one shown, else the one being played.
+const mkNoteAt = () => { const g = MK.g; return g ? { gid: g.id, game: `Mekari vs ${mkSide(1)}`, turn: MK.show ? MK.show.turn + 1 : g.log.length + (g.over ? 0 : 1) } : null; };
+// where: the game and turn saved with the note (none on the Notes page); saved: called afterwards.
+function mkWireNote(typing, where, saved) {
   const n = $('#mkNote'); if (!n) return; n.oninput = () => { MK.note = n.value; }; $('#mkNoteC').onchange = e => { MK.noteCard = e.target.value; };
   if (typing) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); }
-  $('#mkNoteGo').onclick = () => { const text = n.value.trim(); if (!text) return toast('Write something first.'); const g = MK.g; mkSave({ notes: [...mkSaved().notes, { card: $('#mkNoteC').value, text, at: Date.now(), ...(g ? { game: `Mekari vs ${mkSide(1)}`, turn: g.log.length + 1 } : {}) }] }); MK.note = ''; MK.noteCard = ''; n.value = ''; toast('Note saved.'); mkShare(); };
+  $('#mkNoteGo').onclick = () => { const text = n.value.trim(); if (!text) return toast('Write something first.'); mkSave({ notes: [...mkSaved().notes, { card: $('#mkNoteC').value, text, at: Date.now(), ...(where || {}) }] }); MK.note = ''; MK.noteCard = ''; n.value = ''; toast('Note saved.'); mkShare(); if (saved) saved(); };
 }
 function mkDrop() { mkStop(); MK.g = MK.T = MK.show = null; MK.quit = MK.pause = false; MK.err = null; mkKeep(); }
 function mkRewind(t) { mkStop(); const s = MK.snaps[t]; if (!s) return; const log = MK.g.log.slice(0, t); MK.g = { ...MKG.copy(s), log }; MK.snaps.length = t + 1; MK.T = MK.show = null; MK.err = null; mkKeep(); mkRender(); }
 function mkFinish(r) {
   MKG.endTurn(MK.g, r); const g = MK.g; MK.T = null; mkSnap();
-  if (g.over) { const w = MKG.winner(g), sc = MKG.scores(g); mkSave({ games: [...mkSaved().games.filter(x => x.id !== g.id), { id: g.id, at: Date.now(), opp: mkSide(1), who: MK.set.who, first: g.first, scores: sc, win: w, turns: g.log.length, use: g.use, changed: g.changed, tasks: [0, 1].map(p => g.log.filter(l => l.p === p && l.claim).map(l => l.claim)) }].slice(-60) }); mkShare(); }
+  if (g.over) { const w = MKG.winner(g), sc = MKG.scores(g); mkSave({ games: [...mkSaved().games.filter(x => x.id !== g.id), { id: g.id, at: Date.now(), opp: mkSide(1), who: MK.set.who, first: g.first, ...(g.from ? { from: g.from } : {}), scores: sc, win: w, turns: g.log.length, use: g.use, changed: g.changed, tasks: [0, 1].map(p => g.log.filter(l => l.p === p && l.claim).map(l => l.claim)) }].slice(-60) }); mkShare(); }
   mkKeep(); mkRecord();
 }
 function mkEnd(claim) {
@@ -586,12 +603,12 @@ function mkEditor() {
    browser (MK_LOGS lists them, the last 40). Finished games of a browser that shares its notes also go to the branch `playtest`, one file per game. */
 const MK_LOGS = 'tk-mekari-logs', MK_LOG = 'tk-mekari-log:', MK_LOG_KEEP = 40, mkLogFile = id => `mekari/games/${id}.json`;
 const mkDropLog = id => { try { localStorage.removeItem(MK_LOG + id); } catch (e) { /* storage blocked */ } store.set(MK_LOGS, store.get(MK_LOGS, []).filter(x => x.id !== id)); };
-const mkPack = () => PLG.pack(MK.g, MK.snaps, { who: MK.set.who, by: mkMe(), win: MKG.winner(MK.g), sc: MKG.scores(MK.g) });
+const mkPack = () => PLG.pack(MK.g, MK.snaps, { lists: MKG.lists, who: MK.set.who, by: mkMe(), win: MKG.winner(MK.g), sc: MKG.scores(MK.g) });
 function mkRecord() {
   const g = MK.g; if (!g || !g.log.length || !g.id) return; const R = mkPack(), text = JSON.stringify(R);
   let idx = store.get(MK_LOGS, []).filter(x => x.id !== R.id); while (idx.length >= MK_LOG_KEEP) { mkDropLog(idx[0].id); idx.shift(); }
   for (;;) try { localStorage.setItem(MK_LOG + R.id, text); break; } catch (e) { if (!idx.length) return; mkDropLog(idx[0].id); idx.shift(); } // storage full: the oldest makes room
-  idx.push({ id: R.id, at: R.at, opp: R.opp, who: R.who, first: R.first, by: R.by, over: R.over, win: R.win, sc: R.sc, turns: R.tn.length }); store.set(MK_LOGS, idx);
+  idx.push({ id: R.id, at: R.at, opp: R.opp, who: R.who, first: R.first, by: R.by, over: R.over, win: R.win, sc: R.sc, turns: R.tn.length, ...(R.from ? { from: R.from } : {}) }); store.set(MK_LOGS, idx);
 }
 async function mkReadJson(path) {
   const { owner, repo } = repoInfo(), t = Date.now();
@@ -611,23 +628,23 @@ async function mkShareLogs() {
 const mkDay = at => { const d = new Date(at); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 async function mkPlays() {
   const all = new Map(), soon = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
-  if (!MK.logsAt || Date.now() - MK.logsAt > 60000) { MK.logsAt = Date.now(); const l = await soon(Promise.all(PEOPLE.map(n => mkReadFile(n).then(f => f ? [n, f.d.games.filter(g => g.log)] : null).catch(() => null))), 4000); if (l) MK.shared = l.filter(Boolean); }
+  if (!MK.logsAt || Date.now() - MK.logsAt > 60000) { MK.logsAt = Date.now(); const l = await soon(Promise.all(PEOPLE.map(n => mkReadFile(n).then(f => f ? [n, f.d.games.filter(g => g.log), f.d] : null).catch(() => null))), 4000); if (l) { MK.shared = l.filter(Boolean); MK.others = Object.fromEntries(MK.shared.filter(([n]) => n !== mkMe()).map(([n, , d]) => [n, d])); } }
   for (const [n, l] of MK.shared || []) for (const g of l) all.set(g.id, { ...g, by: n, over: true, sc: g.scores, remote: true });
   for (const x of store.get(MK_LOGS, [])) all.set(x.id, x);
-  MK.plays = new Map([...all.values()].filter(x => DECKS.includes(x.opp)).sort((a, b) => b.id - a.id).map(x => [x.id, { n: x.id, play: true, table: 'play-' + x.id, exact: true, type: 'playtest', date: mkDay(x.id), decks: { Alex: 'Mekari', Furf: x.opp }, first: PEOPLE[x.first], winner: x.over && x.win >= 0 ? PEOPLE[x.win] : null, scores: { Alex: x.sc[0], Furf: x.sc[1] }, over: x.over, who: x.who, by: x.by, turns: x.turns, remote: !!x.remote }]));
+  MK.plays = new Map([...all.values()].filter(x => DECKS.includes(x.opp)).sort((a, b) => b.id - a.id).map(x => [x.id, { n: x.id, play: true, table: 'play-' + x.id, exact: true, type: 'playtest', date: mkDay(x.id), decks: { Alex: 'Mekari', Furf: x.opp }, first: PEOPLE[x.first], winner: x.over && x.win >= 0 ? PEOPLE[x.win] : null, scores: { Alex: x.sc[0], Furf: x.sc[1] }, over: x.over, who: x.who, by: x.by, turns: x.turns, from: x.from || null, remote: !!x.remote }]));
   return [...MK.plays.values()];
 }
 const mkPlayer = (g, i) => g.who[i] === 'pc' ? 'computer' : g.by || 'played by hand';
-const mkPlayLabel = g => `Playtest · ${g.date} ${new Date(g.n).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · Mekari vs ${g.decks.Furf} · ${g.over ? `${g.scores.Alex}–${g.scores.Furf}` : `not finished, turn ${g.turns}`}`;
-const mkPlayInfo = g => [`<span class="tag">Playtest</span>`, `Mekari ${g.scores.Alex}–${g.scores.Furf} ${esc(g.decks.Furf)}`, g.over ? g.winner ? `${esc(g.winner === 'Alex' ? 'Mekari' : g.decks.Furf)} won` : 'tie' : 'not finished', `<span data-raw>Mekari (${esc(mkPlayer(g, 0))}) vs ${esc(g.decks.Furf)} (${esc(mkPlayer(g, 1))})</span>`, `${esc(g.first === 'Alex' ? 'Mekari' : g.decks.Furf)} went first`, g.date].join(' · ');
+const mkPlayLabel = g => `Playtest · ${g.date} ${new Date(g.n).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · Mekari vs ${g.decks.Furf} · ${g.over ? `${g.scores.Alex}–${g.scores.Furf}` : `not finished, turn ${g.turns}`}${g.from ? ` · played on from turn ${g.from.turn}` : ''}`;
+const mkPlayInfo = g => [`<span class="tag">Playtest</span>`, `Mekari ${g.scores.Alex}–${g.scores.Furf} ${esc(g.decks.Furf)}`, g.over ? g.winner ? `${esc(g.winner === 'Alex' ? 'Mekari' : g.decks.Furf)} won` : 'tie' : 'not finished', `<span data-raw>Mekari (${esc(mkPlayer(g, 0))}) vs ${esc(g.decks.Furf)} (${esc(mkPlayer(g, 1))})</span>`, `${esc(g.first === 'Alex' ? 'Mekari' : g.decks.Furf)} went first`, g.date, ...(g.from ? [`<a href="#/replay/${g.from.id}/${g.from.turn}">played on from turn ${g.from.turn} of another game</a>`] : [])].join(' · ');
 // Shows a recorded game: its card data (with the formations it was played with) stands in for the site's until mkPlayOff(), and its steps are built.
 async function mkPlayOn(g) {
   let R = store.get(MK_LOG + g.n, null); if (!R) try { R = await mkReadJson(mkLogFile(g.n)); } catch (e) { return null; }
   if (!R || R.v !== 1 || !DECKS.includes(R.opp)) return null;
-  MK.base = MK.base || S.cards; MK.pat = R.pat; S.cards = mkFull(); cardIndex = cardRe = null;
+  MK.rec = R; MK.base = MK.base || S.cards; MK.pat = R.pat; S.cards = mkFull(); cardIndex = cardRe = null;
   const steps = PLG.steps(R, PEOPLE, S.cards); S.logs[g.table] = steps.log; CK_STEPS.set(g.n, steps);
   if (!$('#mkDefs')) { const d = document.createElement('div'); d.id = 'mkDefs'; d.innerHTML = MK_DEFS; document.body.append(d); }
-  const nm = { Alex: 'Mekari', Furf: R.opp }, re = /\b(Alex|Furf)\b/, all = /\b(Alex|Furf)\b/g, put = s => s.replace(all, m => nm[m]), skip = el => el && el.closest('select,[data-raw]');
+  const nm = { Alex: 'Mekari', Furf: R.opp }, re = /\b(Alex|Furf)\b/, all = /\b(Alex|Furf)\b/g, put = s => s.replace(all, m => nm[m]), skip = el => el && el.closest('select,textarea,[data-raw]');
   const fix = n => {
     if (n.nodeType === 3) { if (re.test(n.nodeValue) && !skip(n.parentElement)) n.nodeValue = put(n.nodeValue); return; } if (n.nodeType !== 1 || skip(n)) return;
     for (const el of [n, ...n.querySelectorAll('[title],[aria-label],[data-ctx]')]) for (const k of ['title', 'aria-label', 'data-ctx']) { const v = el.getAttribute(k); if (v && re.test(v)) el.setAttribute(k, put(v)); }
@@ -643,6 +660,35 @@ function mkPlayOff() {
   if (typeof gaJob !== 'undefined' && gaJob && MK.plays && MK.plays.has(gaJob.n)) gaJob.stop();
 }
 
+/* ----- Notes at their turn, and playing on ----- */
+const mkNotesOf = id => mkAll().flatMap(([n, d, mine]) => d.notes.filter(x => x.gid === id).map(x => ({ ...x, by: n, mine }))).sort((a, b) => a.turn - b.turn || a.at - b.at);
+const mkNoteLine = x => `<div class="mknl">${x.by ? `<b data-raw>${esc(x.by)}</b> ` : ''}${x.card ? `<b>${esc(x.card)}</b>: ` : ''}<span data-raw>${esc(x.text)}</span></div>`;
+const mkNoteForm = card => `<div class="mknote"><select id="mkNoteC" aria-label="About">${['', ...mkCards().map(c => c.name)].map(c => `<option value="${esc(c)}" ${c === card ? 'selected' : ''}>${esc(c || 'The game in general')}</option>`).join('')}</select><textarea id="mkNote" rows="2" aria-label="Note" placeholder="What worked, what felt off?">${esc(MK.note || '')}</textarea><button type="button" id="mkNoteGo">Save note</button></div>`;
+// The Replay page's panel for a playtest game: the notes of the turn on screen, the other notes, a new note, and playing on. go(turn) moves the replay.
+function mkReplayPanel(el, g, turn, end, go) {
+  const R = MK.rec; if (!R || !el) return; const i = Math.max(0, end ? R.tn.length : turn - 1), can = !(R.over && i >= R.tn.length), key = `${g.n}/${turn}/${end}`; if (el.dataset.key === key && el.firstChild) return; el.dataset.key = key;
+  const T = Math.max(1, Math.min(turn, R.tn.length)), notes = mkNotesOf(g.n), here = notes.filter(x => x.turn === T || (T === R.tn.length && x.turn > T)), rest = notes.filter(x => !here.includes(x)), mover = can ? (R.st[i].tm ?? (R.tn[i] ? R.tn[i].p : 1 - R.tn[i - 1].p)) : 0, side = k => k ? R.opp : 'Mekari';
+  const who = MK.forkWho || (R.who.includes('me') ? R.who : [0, 1].map(k => k === mover ? 'me' : 'pc')), sel = k => `<label>${esc(side(k))} <select id="mkF${k}"><option value="me">played by you</option><option value="pc" ${who[k] === 'pc' ? 'selected' : ''}>played by the computer</option></select></label>`;
+  el.innerHTML = `<div class="panel mkrp"><h3>Notes on turn ${T}</h3>${here.map(mkNoteLine).join('') || '<p class="small muted">None yet.</p>'}
+    ${rest.length ? `<p class="small mkrest">Other notes in this game: ${[...new Set(rest.map(x => x.turn))].map(t => `<button type="button" class="ghost" data-nt="${t}">Turn ${t} (${rest.filter(x => x.turn === t).length})</button>`).join(' ')}</p>` : ''}${mkNoteForm(MK.noteCard || '')}</div>
+    <div class="panel mkrp"><h3>Play on from here</h3>${can ? `<p class="small">Starts a new game from the start of turn ${i + 1}, with ${esc(side(mover))} to play${R.st[i].dk ? ' and the same cards still to be drawn' : '. The cards left in the decks are shuffled again'}. This recording stays as it is.</p><div class="mkform">${sel(0)}${sel(1)}</div><div class="mkbtns"><button type="button" id="mkFork">Play on from turn ${i + 1}</button></div>` : '<p class="small muted">The game is over here. Go back to an earlier turn to play on.</p>'}</div>`;
+  mkWireNote(false, { gid: g.n, game: `Mekari vs ${R.opp}`, turn: T }, () => { el.dataset.key = ''; mkReplayPanel(el, g, turn, end, go); });
+  el.querySelectorAll('[data-nt]').forEach(b => b.onclick = () => go(+b.dataset.nt));
+  for (const k of [0, 1]) { const s = $('#mkF' + k); if (s) s.onchange = () => { MK.forkWho = [0, 1].map(j => $('#mkF' + j).value); }; }
+  const b = $('#mkFork'); if (b) b.onclick = () => { const w = [0, 1].map(j => $('#mkF' + j).value); mkFork(R, i, w); };
+}
+// A new game that starts with the first i turns of a recorded one. It is played with today's cards and formations.
+function mkFork(R, i, who) {
+  mkStop(); mkPlayOff(); MKG.setCards(mkFull());
+  const seed = Math.floor(Math.random() * 2 ** 31), st = R.st.slice(0, i + 1), x = { id: Date.now(), at: Date.now(), from: { id: R.id, turn: i + 1 }, changed: Object.keys(mkSaved().patterns), pat: Object.fromEntries(mkCards().map(c => [c.name, c.pattern])) };
+  MK.snaps = st.map((_, k) => ({ ...MKG.restore(R, k, seed), ...x })); const names = ['Mekari', R.opp], C = PLG.index(mkFull());
+  const log = R.tn.slice(0, i).map((t, k) => { // the log entries of endTurn, from the record
+    const steps = []; for (const y of PLG.turn(R.st[k], { ...t, end: R.st[k + 1] }, names, C)) { const b = Array(81).fill(0); y.board.forEach((v, q) => { b[ckIx(q)] = (v.p === 'Mekari' ? 1 : -1) * (v.rank + 1); }); steps.push({ lab: null, lines: y.items.map(z => z.text), b }); }
+    return { turn: k, p: t.p, extra: !!R.st[k].ex, xt: t.xt, at: t.at, kis: t.kis, rec: t.x, claim: t.claim, steps, board: PLG.dec(R.st[k + 1].b), scores: MKG.scores(MK.snaps[k + 1]), P: null, ret: t.ret, trig: !!t.tr };
+  });
+  MK.set = { opp: R.opp, who, first: R.first, hand: [] }; MK.g = { ...MKG.copy(MK.snaps[i]), log }; MK.T = MK.show = MK.err = null; MK.pause = MK.quit = false; mkKeep(); location.hash = '#/mekari';
+}
+
 /* ----- The logs beside a game: this turn and the whole game, in the words of the Replay page ----- */
 // `see(i)`: may the cards player i draws be named?
 const mkItem = (it, see) => rpItemHTML(it.hid && !see(it.p === 'Mekari' ? 0 : 1) ? { ...it, text: it.hid } : it);
@@ -652,12 +698,12 @@ function mkTurnItems(T) {
 }
 function mkSteps() { const g = MK.g, k = `${g.id}/${g.log.length}/${g.log.length ? g.log[g.log.length - 1].at : 0}`; if (!MK.steps || MK.steps.k !== k) MK.steps = { k, s: PLG.steps(mkPack(), ['Mekari', mkSide(1)], mkFull()) }; return MK.steps.s; }
 function mkLogsHTML(T, show, see) {
-  const g = MK.g, st = mkSteps(), row = it => `<li>${mkItem(it, see)}</li>`, now = show ? st.filter(s => s.turn === show.turn + 1).flatMap(s => s.desc) : T ? mkTurnItems(T) : [];
+  const g = MK.g, st = mkSteps(), notes = mkNotesOf(g.id), row = it => `<li>${mkItem(it, see)}</li>`, now = show ? st.filter(s => s.turn === show.turn + 1).flatMap(s => s.desc) : T ? mkTurnItems(T) : [];
   const no = (show ? show.turn : g.log.length) + 1, p = show ? g.log[show.turn].p : g.toMove, tm = at => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const turns = [st.filter(s => !s.turn).flatMap(s => s.desc), ...g.log.map((l, i) => st.filter(s => s.turn === i + 1).flatMap(s => s.desc))];
   return [`${g.over && !show ? '' : `<div class="panel mklog1"><h3>This turn <span class="small muted">Turn ${no} · ${esc(mkSide(p))}</span></h3><ol class="rplog">${now.map(row).join('') || `<li>${T || show ? 'Nothing played yet.' : 'The computer is thinking.'}</li>`}</ol></div>`}`,
     `<details class="panel logacc mklog2" ${MK.logOpen === false ? '' : 'open'} id="mkLogD"><summary><b>Whole game log</b> <span class="muted small">${g.log.length} turn${g.log.length === 1 ? '' : 's'} played</span></summary><div class="log" id="mkLogB">${turns.map((items, i) => { const l = g.log[i - 1];
-      return `<div class="turn" style="--c:var(--${l ? esc(mkSide(l.p)) : 'line'})"><div class="mklogh">${l ? `<button type="button" class="ghost" data-turn="${i - 1}" title="Show this turn on the board">Turn ${i} · ${esc(mkSide(l.p))}</button><span class="small muted">${l.scores.join('–')}${l.at ? ` · ${tm(l.at)}` : ''}</span>` : '<b class="small">Set-up</b>'}</div>${items.map(it => `<div>${mkItem(it, see)}</div>`).join('')}</div>`; }).join('')}</div></details>`];
+      return `<div class="turn" style="--c:var(--${l ? esc(mkSide(l.p)) : 'line'})"><div class="mklogh">${l ? `<button type="button" class="ghost" data-turn="${i - 1}" title="Show this turn on the board">Turn ${i} · ${esc(mkSide(l.p))}</button><span class="small muted">${l.scores.join('–')}${l.at ? ` · ${tm(l.at)}` : ''}</span>` : '<b class="small">Set-up</b>'}</div>${items.map(it => `<div>${mkItem(it, see)}</div>`).join('')}${notes.filter(x => x.turn === i).map(mkNoteLine).join('')}</div>`; }).join('')}</div></details>`];
 }
 
 /* ----- Shared notes ----- */
@@ -669,8 +715,8 @@ const MK_BRANCH = 'playtest', mkFile = n => `mekari/${n.toLowerCase()}.json`, mk
 function mkClean(d) {
   const N = v => Number(v) || 0, T = v => String(v ?? ''), L = v => Array.isArray(v) ? v : [], O = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {}, map = (o, f) => Object.fromEntries(Object.entries(O(o)).map(([k, v]) => [k, f(v)]));
   d = JSON.parse(JSON.stringify(O(d)).replace(/Replicator/g, 'Fabricator').replace(/Overclock Priest/g, 'Dynamo'));
-  return { notes: L(d.notes).map(n => ({ card: T(n.card), text: T(n.text), at: N(n.at), ...(n.game ? { game: T(n.game), turn: N(n.turn) } : {}) })),
-    games: L(d.games).map(g => ({ id: g.id, at: N(g.at), opp: T(g.opp), who: L(g.who).map(T), first: N(g.first), scores: L(g.scores).map(N), win: N(g.win), turns: N(g.turns), use: map(g.use, u => map(u, N)), changed: L(g.changed).map(T), tasks: L(g.tasks).map(l => L(l).map(T)), ...(g.log ? { log: 1 } : {}) })),
+  return { notes: L(d.notes).map(n => ({ card: T(n.card), text: T(n.text), at: N(n.at), ...(n.game ? { game: T(n.game), turn: N(n.turn) } : {}), ...(n.gid ? { gid: N(n.gid) } : {}) })),
+    games: L(d.games).map(g => ({ id: g.id, at: N(g.at), opp: T(g.opp), who: L(g.who).map(T), first: N(g.first), scores: L(g.scores).map(N), win: N(g.win), turns: N(g.turns), use: map(g.use, u => map(u, N)), changed: L(g.changed).map(T), tasks: L(g.tasks).map(l => L(l).map(T)), ...(g.log ? { log: 1 } : {}), ...(g.from ? { from: { id: N(g.from.id), turn: N(g.from.turn) } } : {}) })),
     verdicts: map(d.verdicts, T), vAt: map(d.vAt, N), gone: L(d.gone).map(T) };
 }
 function mkMerge(a, b) {
@@ -733,7 +779,7 @@ const mkAll = () => [[mkMe(), mkMine(), true], ...Object.entries(MK.others || {}
 const mkBy = n => n ? `<span class="mkby" style="--c:var(--${n.toLowerCase()})">${esc(n)}</span>` : '';
 
 /* ----- Notes and results ----- */
-function mkStats() { const o = {}; for (const [, d] of mkAll()) for (const g of d.games) for (const [k, u] of Object.entries(g.use)) { const t = o[k] = o[k] || { games: 0, sg: 0, wins: 0 }; t.games++; if (u.summoned) { t.sg++; if (g.win === 0) t.wins++; } for (const f in u) t[f] = (t[f] || 0) + u[f]; } return o; }
+function mkStats() { const o = {}; for (const [, d] of mkAll()) for (const g of d.games) if (!g.from) for (const [k, u] of Object.entries(g.use)) { const t = o[k] = o[k] || { games: 0, sg: 0, wins: 0 }; t.games++; if (u.summoned) { t.sg++; if (g.win === 0) t.wins++; } for (const f in u) t[f] = (t[f] || 0) + u[f]; } return o; }
 const mkVerdictOf = n => (mkSaved().verdicts || {})[n] || '';
 const mkVerdictSel = n => `<select data-verdict="${esc(n)}" aria-label="Verdict on ${esc(n)}"><option value="">No verdict</option>${Object.entries(MK_VERDICT).map(([k, l]) => `<option value="${k}" ${mkVerdictOf(n) === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 const mkVerdicts = names => names.length ? `<div class="mkvs">${names.map(n => `<label data-nocard>${esc(n)} ${mkVerdictSel(n)}</label>`).join('')}</div>` : '';
@@ -742,22 +788,44 @@ const mkWho = g => `${g.who[0] === 'me' ? 'by hand' : 'computer'} vs ${g.who[1] 
 function mkReport() {
   const sv = mkSaved(), all = mkAll(), st = mkStats(), out = ['# Mekari playtest report', ''], per = (a, b) => b ? (a / b).toFixed(1) : '-', by = n => n ? `${n}: ` : '', list = k => all.flatMap(([n, d]) => d[k].map(x => [n, x])).sort((a, b) => a[1].at - b[1].at), games = list('games'), notes = list('notes');
   const ch = Object.entries(sv.patterns); if (ch.length) out.push('## Changed formations in this browser', ...ch.map(([n, p]) => `- ${n}: ${p.join(' / ')} (was ${mkBase(n).pattern.join(' / ')})`), '');
-  out.push('## Games', ...(games.length ? games.map(([n, g]) => `- ${by(n)}${new Date(g.at).toISOString().slice(0, 10)} vs ${g.opp} (${mkWho(g)}, ${g.first ? g.opp : 'Mekari'} started): ${g.scores.join('-')}, ${g.win === 0 ? 'Mekari won' : g.win === 1 ? `${g.opp} won` : 'tie'}, ${g.turns} turns${g.changed.length ? `; changed: ${g.changed.join(', ')}` : ''}`) : ['None yet.']), '');
+  out.push('## Games', ...(games.length ? games.map(([n, g]) => `- ${by(n)}${new Date(g.at).toISOString().slice(0, 10)} vs ${g.opp} (${mkWho(g)}, ${g.first ? g.opp : 'Mekari'} started): ${g.scores.join('-')}, ${g.win === 0 ? 'Mekari won' : g.win === 1 ? `${g.opp} won` : 'tie'}, ${g.turns} turns${g.from ? `; played on from turn ${g.from.turn} of a replay, not counted below` : ''}${g.changed.length ? `; changed: ${g.changed.join(', ')}` : ''}`) : ['None yet.']), '');
   out.push('## Cards', '| Card | Verdict | Drawn | Summoned | Discarded | Turns held per draw | Enemy destroyed per summon | Enemy moved per summon | Won when summoned |', '|---|---|---|---|---|---|---|---|---|', ...mkCards().map(c => { const u = st[c.name] || {}; return `| ${c.name} | ${all.filter(([, d]) => MK_VERDICT[d.verdicts[c.name]]).map(([n, d]) => by(n) + MK_VERDICT[d.verdicts[c.name]]).join('; ') || '-'} | ${u.drawn || 0} | ${u.summoned || 0} | ${(u.thrown || 0) + (u.returned || 0)} | ${per(u.held || 0, u.drawn)} | ${per(u.killed || 0, u.summoned)} | ${per(u.moved || 0, u.summoned)} | ${u.wins || 0} of ${u.sg || 0} |`; }), '');
   out.push('## Notes', ...(notes.length ? notes.map(([w, n]) => `- **${n.card || 'General'}**${w ? ` ${w}` : ''}${n.game ? ` (${n.game}, turn ${n.turn})` : ''}: ${n.text.replace(/\s+/g, ' ')}`) : ['None yet.'])); return out.join('\n') + '\n';
 }
+// Where a note was written; a link when that game has a replay.
+const mkHasReplay = (id, logs) => logs.has(id) || mkAll().some(([, d]) => d.games.some(g => g.id === id && g.log));
+const mkNoteFrom = (x, logs) => !x.game ? '' : `, ${x.gid && mkHasReplay(x.gid, logs) ? `<a href="#/replay/${x.gid}/${x.turn}">${esc(x.game)}, turn ${x.turn}</a>` : `${esc(x.game)}, turn ${x.turn}`}`;
+// The notes about one card, one at a time (MK.cn: which one is shown per card), and a form for a new one (MK.cnNew: the card it is open for).
+function mkCardNote(c, logs) {
+  if (MK.cnNew === c) return `<div class="mknote mkcnf"><textarea id="mkCnT" rows="2" aria-label="Note about ${esc(c)}"></textarea><button type="button" data-cnsave>Save note</button><button type="button" class="ghost" data-cncancel>Cancel</button></div>`;
+  const l = mkAll().flatMap(([n, d]) => d.notes.filter(x => x.card === c).map(x => ({ ...x, by: n }))).sort((a, b) => b.at - a.at), i = Math.min((MK.cn || {})[c] || 0, l.length - 1), x = l[i], add = '<button type="button" class="ghost" data-cnadd>Add a note</button>';
+  if (!x) return `<span></span>${add}`;
+  return `<div class="mkcnt"><span class="small muted">${mkBy(x.by)} ${new Date(x.at).toLocaleDateString()}${mkNoteFrom(x, logs)}</span><br>${esc(x.text)}</div><div class="mkcnb">${l.length > 1 ? `<button type="button" class="ghost" data-cnp="${i - 1}" ${i ? '' : 'disabled'} aria-label="Newer note">‹</button><span class="small" aria-live="polite">${i + 1} of ${l.length}</span><button type="button" class="ghost" data-cnp="${i + 1}" ${i < l.length - 1 ? '' : 'disabled'} aria-label="Older note">›</button>` : ''}${add}</div>`;
+}
+function mkWireCardNotes() {
+  const logs = new Set(store.get(MK_LOGS, []).map(x => x.id));
+  document.querySelectorAll('[data-cn]').forEach(el => {
+    const c = el.dataset.cn, draw = () => { el.innerHTML = mkCardNote(c, logs); wire(); };
+    const wire = () => {
+      el.querySelectorAll('[data-cnp]').forEach(b => b.onclick = () => { MK.cn = { ...MK.cn, [c]: +b.dataset.cnp }; const nx = b.getAttribute('aria-label'); draw(); const f = el.querySelector(`[aria-label="${nx}"]`); if (f && !f.disabled) f.focus(); });
+      const on = (k, f) => { const b = el.querySelector(`[data-${k}]`); if (b) b.onclick = f; };
+      on('cnadd', () => { const o = MK.cnNew; MK.cnNew = c; if (o) mkNotesPage(); else draw(); $('#mkCnT').focus(); }); on('cncancel', () => { MK.cnNew = null; draw(); });
+      on('cnsave', () => { const text = $('#mkCnT').value.trim(); if (!text) return toast('Write something first.'); mkSave({ notes: [...mkSaved().notes, { card: c, text, at: Date.now() }] }); MK.cnNew = null; MK.cn = { ...MK.cn, [c]: 0 }; mkNotesPage(); toast('Note saved.'); mkShare(); });
+    }; wire();
+  });
+}
 function mkNotesPage() {
-  const logs = new Set(store.get(MK_LOGS, []).map(x => x.id)), all = mkAll(), others = all.filter(x => !x[2]), st = mkStats(), per = (a, b) => b ? (a / b).toFixed(1) : '–', list = k => all.flatMap(([n, d, mine]) => d[k].map(x => ({ n, x, mine }))).sort((a, b) => b.x.at - a.x.at), notes = list('notes'), games = list('games'), w = games.filter(g => g.x.win === 0).length, me = mkMe();
+  const logs = new Set(store.get(MK_LOGS, []).map(x => x.id)), all = mkAll(), others = all.filter(x => !x[2]), st = mkStats(), per = (a, b) => b ? (a / b).toFixed(1) : '–', list = k => all.flatMap(([n, d, mine]) => d[k].map(x => ({ n, x, mine }))).sort((a, b) => b.x.at - a.x.at), notes = list('notes'), games = list('games'), whole = games.filter(g => !g.x.from), w = whole.filter(g => g.x.win === 0).length, me = mkMe();
   const said = c => others.filter(([, d]) => MK_VERDICT[d.verdicts[c]]).map(([n, d]) => `<div class="small">${mkBy(n)} ${MK_VERDICT[d.verdicts[c]]}</div>`).join('');
   $('#mk').innerHTML = `<section class="panel mkshare"><label>Your name <select id="mkName"><option value="">Not chosen</option>${PEOPLE.map(n => `<option ${n === me ? 'selected' : ''}>${n}</option>`).join('')}</select></label><span class="small" id="mkSyncS" role="status"></span></section>
     <div class="mkbtns mktop"><button type="button" id="mkCopy">Copy report</button><button type="button" class="ghost" id="mkDown">Download report</button><span class="small muted">Everything below as text.</span></div>
     <section class="panel"><h2>Notes</h2><div class="mknote"><select id="mkNoteC" aria-label="About">${['', ...mkCards().map(c => c.name)].map(c => `<option value="${esc(c)}">${esc(c || 'The game in general')}</option>`).join('')}</select><textarea id="mkNote" rows="2" aria-label="Note">${esc(MK.note || '')}</textarea><button type="button" id="mkNoteGo">Save note</button></div>
-      <ul class="mknotes">${notes.map(({ n, x, mine }) => `<li><div>${mkBy(n)} <b data-nocard>${esc(x.card || 'General')}</b> <span class="small muted">${new Date(x.at).toLocaleDateString()}${x.game ? `, ${esc(x.game)}, turn ${x.turn}` : ''}</span><br>${esc(x.text)}</div>${mine ? `<button type="button" class="ghost" data-del="${x.at}" aria-label="Delete this note">Delete</button>` : ''}</li>`).join('') || '<li class="muted">No notes yet. You can also add them while playing.</li>'}</ul></section>
-    <section class="panel"><h2>Cards</h2><div class="tablewrap"><table class="mktable"><thead><tr><th>Card</th><th>Verdict</th><th data-tip="times the card came into the Mekari hand">Drawn</th><th>Summoned</th><th data-tip="thrown away or returned to the deck with the discard action">Discarded</th><th data-tip="Mekari turns the card stayed in hand, per time drawn: high means hard to summon">Turns held</th><th data-tip="enemy pieces that left the board, per summon">Destroyed</th><th data-tip="enemy pieces that ended on another square, per summon">Moved</th><th data-tip="games won among the games in which it was summoned">Won when summoned</th></tr></thead><tbody>
-      ${mkCards().map(c => { const u = st[c.name] || {}; return `<tr><td><span class="cn" data-card="${esc(c.name)}">${esc(c.name)}</span></td><td>${mkVerdictSel(c.name)}${said(c.name)}</td><td>${u.drawn || 0}</td><td>${u.summoned || 0}</td><td>${(u.thrown || 0) + (u.returned || 0)}</td><td>${per(u.held || 0, u.drawn)}</td><td>${per(u.killed || 0, u.summoned)}</td><td>${per(u.moved || 0, u.summoned)}</td><td>${u.sg ? `${u.wins} of ${u.sg}` : '–'}</td></tr>`; }).join('')}</tbody></table></div></section>
-    <section class="panel"><h2>Finished games</h2>${games.length ? `<p>Mekari won ${w} of ${games.length}.</p><ul class="mknotes">${games.map(({ n, x: g, mine }) => `<li><div>${mkBy(n)} <b>${g.scores.join('–')}</b> vs ${esc(g.opp)}, ${g.win === 0 ? 'Mekari won' : g.win === 1 ? `${esc(g.opp)} won` : 'tie'} <span class="small muted">${new Date(g.at).toLocaleDateString()}, ${mkWho(g)}, ${g.turns} turns${g.changed.length ? `, changed: ${esc(g.changed.join(', '))}` : ''}</span></div>${g.log || logs.has(g.id) ? `<a href="#/replay/${esc(g.id)}">Replay</a>` : ''}${mine ? `<button type="button" class="ghost" data-delg="${esc(g.id)}" aria-label="Delete this game">Delete</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted">No finished games yet.</p>'}</section>`;
+      <ul class="mknotes">${notes.map(({ n, x, mine }) => `<li><div>${mkBy(n)} <b data-nocard>${esc(x.card || 'General')}</b> <span class="small muted">${new Date(x.at).toLocaleDateString()}${mkNoteFrom(x, logs)}</span><br>${esc(x.text)}</div>${mine ? `<button type="button" class="ghost" data-del="${x.at}" aria-label="Delete this note">Delete</button>` : ''}</li>`).join('') || '<li class="muted">No notes yet. You can also add them while playing.</li>'}</ul></section>
+    <section class="panel"><h2>Cards</h2><p class="small muted">The notes about a card are under its row, the newest first.</p><div class="tablewrap"><table class="mktable"><thead><tr><th>Card</th><th>Verdict</th><th data-tip="times the card came into the Mekari hand">Drawn</th><th>Summoned</th><th data-tip="thrown away or returned to the deck with the discard action">Discarded</th><th data-tip="Mekari turns the card stayed in hand, per time drawn: high means hard to summon">Turns held</th><th data-tip="enemy pieces that left the board, per summon">Destroyed</th><th data-tip="enemy pieces that ended on another square, per summon">Moved</th><th data-tip="games won among the games in which it was summoned">Won when summoned</th></tr></thead><tbody>
+      ${mkCards().map(c => { const u = st[c.name] || {}; return `<tr><td><span class="cn" data-card="${esc(c.name)}">${esc(c.name)}</span></td><td>${mkVerdictSel(c.name)}${said(c.name)}</td><td>${u.drawn || 0}</td><td>${u.summoned || 0}</td><td>${(u.thrown || 0) + (u.returned || 0)}</td><td>${per(u.held || 0, u.drawn)}</td><td>${per(u.killed || 0, u.summoned)}</td><td>${per(u.moved || 0, u.summoned)}</td><td>${u.sg ? `${u.wins} of ${u.sg}` : '–'}</td></tr><tr class="mkcn"><td colspan="9"><div data-cn="${esc(c.name)}">${mkCardNote(c.name, logs)}</div></td></tr>`; }).join('')}</tbody></table></div></section>
+    <section class="panel"><h2>Finished games</h2>${games.length ? `<p>Mekari won ${w} of ${whole.length}.${whole.length < games.length ? ' Games played on from a replay are not counted, here or in the table above.' : ''}</p><ul class="mknotes">${games.map(({ n, x: g, mine }) => `<li><div>${mkBy(n)} <b>${g.scores.join('–')}</b> vs ${esc(g.opp)}, ${g.win === 0 ? 'Mekari won' : g.win === 1 ? `${esc(g.opp)} won` : 'tie'} <span class="small muted">${new Date(g.at).toLocaleDateString()}, ${mkWho(g)}, ${g.turns} turns${g.from ? `, played on from turn ${g.from.turn} of a replay` : ''}${g.changed.length ? `, changed: ${esc(g.changed.join(', '))}` : ''}</span></div>${g.log || logs.has(g.id) ? `<a href="#/replay/${esc(g.id)}">Replay</a>` : ''}${mine ? `<button type="button" class="ghost" data-delg="${esc(g.id)}" aria-label="Delete this game">Delete</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted">No finished games yet.</p>'}</section>`;
   mkSyncShow(); $('#mkName').onchange = e => { mkSetName(e.target.value); e.target.blur(); mkNotesPage(); mkSync(); };
-  mkWireVerdicts(); mkWireNote(); const go = $('#mkNoteGo'), f = go.onclick; go.onclick = () => { f(); mkNotesPage(); };
+  mkWireVerdicts(); mkWireNote(false, null, mkNotesPage); mkWireCardNotes();
   const del = (k, id, v) => { const sv = mkSaved(); mkSave({ [k]: sv[k].filter(x => String(x[id]) !== v), gone: [...(sv.gone || []), v] }); mkNotesPage(); mkShare(); };
   document.querySelectorAll('[data-del]').forEach(el => el.onclick = () => del('notes', 'at', el.dataset.del));
   document.querySelectorAll('[data-delg]').forEach(el => el.onclick = () => { mkDropLog(+el.dataset.delg); del('games', 'id', el.dataset.delg); });

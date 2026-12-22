@@ -6,8 +6,11 @@ const PLG = (() => {
   const RK = ['common', 'heroic', 'legendary'], K = i => `${i % 9 + 1},${Math.floor(i / 9) + 1}`, nm = i => 'ABCDEFGHI'[i % 9] + (9 - Math.floor(i / 9));
   const enc = b => Array.from(b, v => v + 3).join(''), dec = s => Array.from(s, c => +c - 3), and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
 
-  // One state of the game: g as in mekari.js, + = Mekari on the board.
-  const state = g => ({ b: enc(g.board), o: g.offer, n: g.next, tr: g.trig, ph: g.phase, ex: g.extra ? 1 : 0, pl: g.pl.map(q => ({ h: q.hand, l: q.legends, f: q.flare, pe: q.pend, fr: q.frozen, mo: q.mot || 0, pi: q.pile, gw: q.gw, fab: q.fab || 0, su: q.sup, pt: q.pts, d: q.deck.length, le: q.less })) });
+  // The hidden piles in order, one letter per card (its place in the list of all such cards), so a recorded position can be played on (MKG.restore).
+  const code = (l, all) => l.map(c => all.indexOf(c).toString(36)).join(''), uncode = (s, all) => Array.from(s, c => all[parseInt(c, 36)]);
+  // One state of the game: g as in mekari.js, + = Mekari on the board. L: the lists for the hidden piles (MKG.lists).
+  const state = (g, L) => ({ ...(L ? { tm: g.toMove, rs: g.rs, dk: [...g.pl.map(q => code(q.deck, L.deck(q.school))), code(g.legDeck, L.leg), code(g.flareDeck, L.fl), code(g.flareUsed, L.fl), code(g.tasks, L.task), code(g.legSeen, L.leg), ...g.pl.map(q => code(q.seen, L.deck(q.school)))], di: g.pl.map(q => q.disc) } : {}),
+     b: enc(g.board), o: g.offer, n: g.next, tr: g.trig, ph: g.phase, ex: g.extra ? 1 : 0, pl: g.pl.map(q => ({ h: q.hand, l: q.legends, f: q.flare, pe: q.pend, fr: q.frozen, mo: q.mot || 0, pi: q.pile, gw: q.gw, fab: q.fab || 0, su: q.sup, pt: q.pts, d: q.deck.length, le: q.less })) });
   /* What happened between the solver's states of one turn (path[0] = its start), seen by the player who moves (+ = their pieces): l = what started it,
      o = changes on the board, s = other changes in words, then every value that is new. rt marks the cards put back after a discard. */
   function record(path, sideText) {
@@ -22,7 +25,7 @@ const PLG = (() => {
   }
   // g with its log and the state before every turn (snaps, the last one = now) -> a record.
   function pack(g, snaps, o) {
-    return { v: 1, id: g.id, at: g.at || g.id, opp: g.pl[1].school, who: o.who, first: g.first, by: o.by || '', pat: g.pat || {}, over: !!g.over, win: g.over ? o.win : null, sc: o.sc, st: snaps.slice(0, g.log.length + 1).map(state),
+    return { v: 1, id: g.id, at: g.at || g.id, opp: g.pl[1].school, who: o.who, first: g.first, by: o.by || '', pat: g.pat || {}, over: !!g.over, win: g.over ? o.win : null, sc: o.sc, st: snaps.slice(0, g.log.length + 1).map(s => state(s, o.lists)), ...(g.from ? { from: g.from } : {}),
       tn: g.log.map(l => ({ p: l.p, x: l.rec || l.steps.map(s => ({ ...(s.lab ? { l: s.lab } : {}), w: s.lines.slice(s.lab ? 1 : 0), b: enc(s.b.map(v => l.p ? -v : v)) })), claim: l.claim, ret: l.ret, kis: l.kis || null, at: l.at || 0, xt: l.xt || 0, tr: l.trig ? 1 : 0 })) };
   }
 
@@ -128,7 +131,7 @@ const PLG = (() => {
     out.log = { lines: out.map(s => [s.move, time(s.turn && R.tn[s.turn - 1].at || R.at), s.p, 'play', '', 0, '']) };
     return out;
   }
-  return { state, record, pack, turn, steps, index, enc, dec };
+  return { uncode, state, record, pack, turn, steps, index, enc, dec };
 })();
 PLG.turn.off = 0;
 if (typeof module !== 'undefined') module.exports = PLG;
