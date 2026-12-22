@@ -1,0 +1,66 @@
+/* The tutorial of the puzzle page (#/puzzles/tutorial): short animated scenes on the puzzle board, then the practice puzzles (batch "practice" in data/puzzles.json).
+   A scene = { h: title, t: text, card / flare / ranks: what stands beside the board, f: frames }. A frame = [ms, your pieces, enemy pieces, options, note]:
+   pieces are "col row" pairs with h (heroic) or l (legendary) behind them, rows counted from the top; options are those of pzBoard with squares in the same notation,
+   plus tap (a click there), mv [from, to] (the piece slides), on (the card is chosen), ui ('goal' | 'submit' | 'solved'). */
+'use strict';
+const PT_SCENES = [
+  { h: 'One turn', t: ['Tash-Kalar is a duel of two magicians who place pieces and summon magical beings. You are the <b>teal</b> pieces, your opponent is <b>red</b>.', 'You normally have <b>2 actions</b> in a turn. A puzzle is exactly one turn of yours: reach the goal before it ends.'],
+    f: [[2600, '46 56 47 74', '63 64 53', { hop: 1 }, 'A game in progress'], [2200, '46 56 47 74', '63 64 53', { used: '46 56 47 74' }, 'Your pieces'], [2200, '46 56 47 74', '63 64 53', { mark: '63 64 53' }, "Your opponent's pieces"]] },
+  { h: 'Place a piece', t: ['The simplest action: put one <b>common piece</b> on any empty square.', 'In a full game you can also spend an action on throwing away a being you cannot use, to draw another one.'],
+    f: [[1500, '46 56', '63 53', {}, '2 actions left'], [1000, '46 56', '63 53', { tap: '47' }, '2 actions left'], [1800, '46 56 47', '63 53', { pop: '47' }, '1 action left'], [1000, '46 56 47', '63 53', { tap: '74' }, '1 action left'], [2400, '46 56 47 74', '63 53', { pop: '74' }, 'No actions left']] },
+  { h: 'Summon a being', t: ['The other action. The grid on a card shows a <b>formation</b>. When your pieces stand like that on the board, you can summon the being on the square with the white frame.', 'The formation may be anywhere, <b>turned or mirrored</b>. Your pieces stay where they are, and the card is used up.'], card: 'Wolf Rider',
+    f: [[1600, '56 66 76 57 38', '64 74', {}, "Look for the card's formation"], [2200, '56 66 76 57 38', '64 74', { used: '56 66 76 57' }, 'Here it is'], [1400, '56 66 76 57 38', '64 74', { used: '56 66 76 57', next: '55', on: 1 }, 'The being arrives here'], [2400, '56 66 76 57 38 55h', '64 74', { pop: '55' }, 'Summoned for 1 action'],
+      [2400, '56 46 36 57 78', '64 74', { used: '56 46 36 57', next: '55' }, 'The same formation, mirrored'], [2600, '45 46 47 35 78', '64 74', { used: '45 46 47 35', next: '55' }, 'And turned']] },
+  { h: 'Play its effect', t: ['After it is summoned, a being does what its card says. The Wolf Rider may do up to 2 <b>combat moves</b>.', 'A move goes to a neighboring square, diagonally too. Moving onto an enemy piece <b>destroys</b> it.'], card: 'Wolf Rider',
+    f: [[1700, '56 66 76 57 55h', '64 74 33', { pop: '55' }, 'The Wolf Rider is summoned'], [1300, '56 66 76 57 55h', '64 74 33', { mark: '64' }, 'First combat move'], [1500, '56 66 76 57 64h', '74 33', { mv: '55 64' }, '1 piece destroyed'], [1300, '56 66 76 57 64h', '74 33', { mark: '74' }, 'Second combat move'], [2600, '56 66 76 57 74h', '33', { mv: '64 74' }, '2 pieces destroyed']] },
+  { h: 'Three ranks', t: ['Pieces are <b>common</b>, <b>heroic</b> or <b>legendary</b>. A being arrives with the rank shown at the top left of its card. Heroic and legendary pieces are called upgraded.', 'A <b>combat move</b> can destroy a piece of the same or a lower rank, a <b>standard move</b> only a lower one. In a formation, a higher piece can stand in for a lower one.'], ranks: 1,
+    f: [[1700, '55h', '64h 45', {}, 'A heroic piece next to two enemies'], [1900, '55h', '64h 45', { mark: '45' }, 'Common: any move can destroy it'], [1900, '55h', '64h 45', { mark: '64' }, 'Heroic: only a combat move can'], [1500, '55h', '64l 45', { pop: '64' }, 'Now it is legendary'], [2400, '55h', '64l 45', {}, 'A heroic piece cannot destroy it']] },
+  { h: 'Build a chain', t: ['A piece counts as soon as it stands on the board. So the being you summon, or the square it moves to, can <b>complete the formation of the next one</b>.', 'Some cards also give you extra actions. Finding the right order is what most puzzles are about.'], card: 'Gun Tower',
+    f: [[2200, '35 45 55 36 64 65', '44 63 73', { mark: '54' }, 'The Gun Tower needs one more piece here'], [1800, '35 45 55 36 64 65 34h', '44 63 73', { pop: '34' }, 'Summon the Wolf Rider first'], [1200, '35 45 55 36 64 65 44h', '63 73', { mv: '34 44' }, 'First move'], [1400, '35 45 55 36 64 65 54h', '63 73', { mv: '44 54' }, 'Second move'], [1700, '35 45 55 36 64 65 54h', '63 73', { used: '54 64 55 65', next: '53', on: 1 }, 'Now the formation is there'],
+      [1600, '35 45 55 36 64 65 54h 53h', '63 73', { pop: '53' }, 'Summon the Gun Tower'], [1300, '35 45 55 36 64 65 54h 53h', '63 73', { mark: '63 73' }, 'It shoots to the right'], [2600, '35 45 55 36 64 65 54h 53h', '', {}, '3 pieces destroyed in one turn']] },
+  { h: 'Tasks and colored squares', t: ['In a full game you score by claiming <b>tasks</b>, one at most at the end of each turn, and every legendary piece you have on the board is worth 1 point. Once a player has 9 points or has drawn the last card of their deck, each player gets one last turn.', 'In a puzzle, the goal is often a task, and its card says what you need.', 'Many tasks are about the <b>red</b> and <b>green</b> squares or the nine darker <b>central</b> squares.'], task: 'Center Cross',
+    f: [[1900, '', '', { used: '42 55 86 38' }, '4 red squares'], [1900, '', '', { used: '33 73 94 15 68' }, '5 green squares'], [1900, '', '', { used: '44 54 64 45 55 65 46 56 66' }, '9 central squares'], [2800, '54 45 55 65 56', '', { pop: '54 45 55 65 56' }, 'This cross claims Center Cross']] },
+  { h: 'Flares', t: ['A <b>flare</b> helps you when you are behind on the board. Its upper half needs the opponent to have that many more <b>upgraded</b> pieces than you, its lower half that many more <b>pieces</b>.', 'Playing it costs no action. The bar beside the board counts for you and says when it is usable. Sometimes losing a piece of your own is exactly what you want.'], flare: 12,
+    f: [[2600, '45 46 56', '53 63 64 74 73', {}, 'The opponent has 2 more pieces: not yet'], [3000, '45 46 56', '53 63 64 74 73 83 84 85', { pop: '83 84 85' }, '5 more pieces: the lower half is usable']] },
+  { h: 'How a puzzle works', t: ['<b>1.</b> Read the goal above the board. <b>2.</b> Click a card, then the square to summon it on, or click an empty square to place a piece. <b>3.</b> Play the effect on the board: the squares you can use are green. <b>4.</b> Submit your turn.', '<b>Undo</b> takes back one click and <b>Reset</b> the whole turn, as often as you like. If you are stuck, <b>Hints</b> can show the solution. Any solution counts, and you do not have to use every card.'], card: 'Wolf Rider', goal: 'Destroy 2 enemy pieces',
+    f: [[2000, '45 46 47 35', '64 74', { ui: 'goal' }, 'Read the goal'], [1500, '45 46 47 35', '64 74', { on: 1 }, 'Click a card'], [1300, '45 46 47 35', '64 74', { on: 1, tap: '55' }, 'Click the square to summon it on'], [1500, '45 46 47 35 55h', '64 74', { pop: '55', next: '54 64 65 66 56 44' }, 'Green squares: where it can move'], [1000, '45 46 47 35 55h', '64 74', { next: '54 64 65 66 56 44', tap: '64' }, 'Click one'],
+      [1300, '45 46 47 35 64h', '74', { mv: '55 64', next: '53 63 73 54 74 55 65 75' }, 'And again'], [900, '45 46 47 35 64h', '74', { next: '53 63 73 54 74 55 65 75', tap: '74' }, 'And again'], [1300, '45 46 47 35 74h', '', { mv: '64 74' }, 'Both are destroyed'], [1200, '45 46 47 35 74h', '', { ui: 'submit' }, 'Submit your turn'], [2800, '45 46 47 35 74h', '', { ui: 'solved' }, 'Solved!']] },
+];
+const ptSq = t => (t || '').split(' ').filter(Boolean).map(x => (+x[1] - 1) * 9 + +x[0] - 1);
+function ptBoard(own, enemy) { const b = new Int8Array(81); for (const [l, g] of [[own, 1], [enemy, -1]]) for (const x of l.split(' ').filter(Boolean)) b[ptSq(x)[0]] = g * (x[2] === 'l' ? 3 : x[2] === 'h' ? 2 : 1); return b; }
+let PT = null; // { i: scene, k: frame, go: playing, timer }
+const ptStop = () => { if (PT) clearTimeout(PT.timer); };
+function pageTutorial() {
+  ptStop(); PT = { i: 0, k: 0, go: true, timer: 0 }; store.set('tk-puzzle-help', 1);
+  const done = pzSolved(), G = pzGroups(true).find(g => g.tut);
+  $('#app').innerHTML = `<div class="pztool"><a class="pzic" href="#/puzzles">← <span>All puzzles</span></a><h1 data-nocard>Learn to play</h1></div>
+  <div class="pttut"><div class="panel"><div class="ptgoal" id="ptG"></div><div id="ptB"></div><p class="ptnote" id="ptN" aria-live="off"></p><div class="pzbar" id="ptU"></div></div>
+    <div class="ptside"><div class="ptnav"><button class="pzpill" id="ptBack">Back</button><button class="pzpill dark" id="ptNext">Next</button><button class="pzpill" id="ptPlay"></button></div><div class="ptdots">${PT_SCENES.map((s, i) => `<button data-i="${i}" aria-label="Step ${i + 1}: ${esc(s.h)}" title="${esc(s.h)}"></button>`).join('')}</div><div id="ptT" aria-live="polite"></div></div></div>
+  ${G ? `<section class="small ptprac" style="--c:${G.col}"><div class="pzsec"><h3 data-nocard>Practice</h3><p>${esc(G.about)}</p></div><div class="pztiles">${G.list.map(x => pzTile(x, G, done.includes(x.id))).join('')}</div></section>` : ''}`;
+  $('#ptBack').onclick = () => ptScene(PT.i - 1); $('#ptPlay').onclick = () => { PT.go = !PT.go; ptFrame(); };
+  $('#ptNext').onclick = () => { if (PT.i < PT_SCENES.length - 1) ptScene(PT.i + 1); else location.hash = G ? `#/puzzles/${(G.list.find(x => !done.includes(x.id)) || G.list[0]).id}` : '#/puzzles'; };
+  document.querySelectorAll('.ptdots button').forEach(b => b.onclick = () => ptScene(+b.dataset.i)); ptScene(0);
+}
+function ptScene(i) {
+  const s = PT_SCENES[i]; if (!s) return; PT.i = i; PT.k = 0; const last = i === PT_SCENES.length - 1, name = s.card || s.task || (s.flare && `Flare #${s.flare}`), c = name && allCards().find(x => x.name === name);
+  const rank = (r, n) => `<span><svg width="54" height="54" viewBox="0 0 54 54" aria-hidden="true">${artOn() ? artPieceSVG(27, 27, 54, PZ_SKINS[0], r) : `${r === 2 ? '<circle cx="27" cy="27" r="24" fill="#d9a520"/>' : ''}<circle cx="27" cy="27" r="18" fill="var(--alex)"/>${r === 1 ? '<circle cx="27" cy="27" r="8" fill="none" stroke="#fff" stroke-width="3"/>' : r ? '<text x="27" y="32" text-anchor="middle" font-size="15" font-weight="700" style="fill:#fff">L</text>' : ''}`}</svg>${n}</span>`;
+  $('#ptT').innerHTML = `<div class="ptstep">${i + 1} of ${PT_SCENES.length}</div><h2>${esc(s.h)}</h2><div class="${name ? 'ptwith' : ''}"><div>${s.t.map(x => `<p>${artOn() ? x : x.replace('<b>teal</b>', '<b>blue</b>').replace('<b>red</b>.', '<b>orange</b>.')}</p>`).join('')}</div>${name ? `<div class="ptcard ${s.task ? 'wide' : ''}" id="ptC" data-nocard>${artOn() ? artHTML(name, PZ_SKINS[0]) : `<span class="pztxt"><b>${esc(name)}</b>${c ? patternHTML(c.pattern, 12) + `<small>${esc(c.effect)}</small>` : ''}</span>`}</div>` : ''}</div>${s.ranks ? `<div class="ptranks">${rank(0, 'Common')}${rank(1, 'Heroic')}${rank(2, 'Legendary')}</div>` : ''}`;
+  $('#ptBack').disabled = !i; $('#ptNext').textContent = last ? 'Start practice' : 'Next'; document.querySelectorAll('.ptdots button').forEach((b, j) => j === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'));
+  $('#ptG').innerHTML = s.goal ? `<b>${esc(s.goal)}</b>` : ''; $('#ptU').innerHTML = s.goal ? '<span class="pzpill">Undo</span><span class="pzpill">Reset</span><span class="pzpill dark">Submit</span>' : ''; ptFrame();
+}
+function ptFrame() {
+  ptStop(); const B = $('#ptB'); if (!B) return; const s = PT_SCENES[PT.i], [ms, own, enemy, o, note] = s.f[PT.k], q = {};
+  for (const k of ['next', 'used', 'mark', 'pop']) if (o[k]) q[k] = ptSq(o[k]);
+  B.innerHTML = pzBoard({ b: ptBoard(own, enemy), gw: -1 }, null, { ...q, hop: o.hop });
+  B.querySelectorAll('[tabindex]').forEach(g => { g.removeAttribute('tabindex'); g.removeAttribute('role'); });
+  if (o.mv) { const [a, b] = ptSq(o.mv), g = B.querySelector(`[data-sq="${b}"] .pzpc`); g.style.setProperty('--dx', `${(a % 9 - b % 9) * 48}px`); g.style.setProperty('--dy', `${(Math.floor(a / 9) - Math.floor(b / 9)) * 48}px`); g.classList.add('slide'); }
+  if (o.tap) { const i = ptSq(o.tap)[0]; B.querySelector('svg').insertAdjacentHTML('beforeend', `<circle class="pttap" cx="${(i % 9 + .5) * 48}" cy="${(Math.floor(i / 9) + .5) * 48}" r="17"/>`); }
+  $('#ptN').textContent = note; const C = $('#ptC'); if (C) C.classList.toggle('on', !!o.on);
+  $('#ptG').className = `ptgoal ${o.ui === 'goal' ? 'on' : o.ui === 'solved' ? 'yes' : ''}`; const sub = $('#ptU .dark'); if (sub) sub.classList.toggle('on', o.ui === 'submit');
+  $('#ptPlay').textContent = PT.go ? 'Pause' : 'Play';
+  if (PT.go) PT.timer = setTimeout(() => { if (!$('#ptB')) return; PT.k = (PT.k + 1) % s.f.length; ptFrame(); }, ms);
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('hashchange', ptStop);
+  window.addEventListener('keydown', e => { if (!$('#ptB') || e.altKey || e.ctrlKey || e.metaKey || document.querySelector('dialog[open]')) return; if (e.key === 'ArrowRight') ptScene(PT.i + 1); else if (e.key === 'ArrowLeft') ptScene(PT.i - 1); });
+}
