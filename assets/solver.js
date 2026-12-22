@@ -385,13 +385,29 @@ const SV = (() => {
     return [line, line.slice().reverse()].map(L => { const t = clone(s); if (HAND) { const d = STEP[L[0]].indexOf(L[1]); note(t, 'dir', d); clk(t, [L[L.length - 1]], ['dir'], null, { dir: d, ray: L.slice(5) }); } for (let k = L.length - 1; k >= 0; k--) { if (!t.b[L[k]]) continue; let p = k; while (p < L.length - 1 && canCmb(t, L[p], L[p + 1])) { moveP(t, L[p], L[p + 1]); p++; } } return t; }); };
   E['Iron Marshal'] = s => H.mk(s, mkOf(-1, ['sVL', 'sVL', 'sVL'], { u: [] }));
   E['Fabricator'] = s => { s.fab = 1; return [s]; };
-  H.boom = (s, st) => { const u = clone(s); kill(u, st.p); for (const j of NEI[st.p]) if (R(u.b[j]) === 1) kill(u, j); return [s, clk(u, [st.p], ['boom'])]; };
-  E['Reactor Knight'] = (s, st) => {
-    const out = [clk(push(clone(s), { k: 'boom', p: st.sq }), [], [], 'Stay here')];
-    for (let d = 0; d < 8; d++) for (const [t] of mkMoves(s, st.sq, d, 'cPL')) out.push(push(t, { k: 'boom', p: STEP[st.sq][d] }));
+  // The Reactor Knight's shockwave from square c: every adjacent non-legendary piece (squares still to do in st.left, null = not set off yet) does a
+  // standard move straight away from c, or is destroyed. Your own pieces may Push or Pull with it (Alex), so the order can matter: by hand any order,
+  // the computer takes the opponent's pieces first and pulls only those.
+  H.blast = (s, st) => {
+    const start = !st.left, left = st.left || NEI[st.c].filter(i => NLP(s, i)), out = start ? [s] : []; if (!left.length) return [s];
+    // [state, {old: new}] for the piece on j; plain = its simplest move only
+    const step = (t, j, plain) => {
+      const d = STEP[st.c].indexOf(j), l = t.b[j] > 0 ? mkMoves(t, j, d, plain ? 'sP' : 'sPL', HAND ? 0 : 1) : []; if (l.length) return l;
+      const u = clone(t), e = STEP[j][d]; if (canStd(u, j, e)) moveP(u, j, e); else kill(u, j); return [[clk(u, [j], ['wave']), {}]];
+    };
+    if (HAND) {
+      if (start || left.length > 1) out.push(clk(left.reduce((t, j) => step(t, j, true)[0][0], s), [], [], start ? 'Move them all' : 'Move the rest'));
+    } else left.sort((a, b) => (s.b[a] > 0) - (s.b[b] > 0));
+    for (const j of HAND ? left : left.slice(0, 1)) for (const [t, mp] of step(s, j)) { const rest = left.filter(i => i !== j).map(i => mp[i] ?? i); out.push(rest.length ? push(t, { ...st, left: rest }) : t); }
     return out;
   };
-  E['Overclock Priest'] = s => { const c = myPieces(s, r => r === 1), out = [s]; for (const a of c) { const rest = c.filter(i => i !== a); const t = clone(s); kill(t, a); t.act++; if (!rest.length) out.push(clk(t, [a], ['kill'])); for (const i of rest) out.push(...withT(t, u => { upg(u, i); clk(u, [a, i], ['kill', 'up']); })); } return out; };
+  E['Reactor Knight'] = (s, st) => {
+    const out = [clk(push(clone(s), { k: 'blast', c: st.sq }), [], [], 'Stay here')];
+    for (let d = 0; d < 8; d++) for (const [t] of mkMoves(s, st.sq, d, 'cPL')) out.push(push(t, { k: 'blast', c: STEP[st.sq][d] }));
+    return out;
+  };
+  // 1 standard move, and an action if it was a Push or a Pull (then a second piece moved).
+  E['Dynamo'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) for (const [t, mp] of mkMoves(s, st.sq, d, 'sPL')) { if (Object.keys(mp).length > 1) t.act++; out.push(t); } return out; };
   E['Assembly Master'] = s => { const q = s.sup[0] > 0 ? empties(s, i => NEI[i].filter(j => s.b[j] > 0).length >= 2) : []; if (!q.length) return [s]; const out = []; for (const i of q) { const t = clone(s); place(t, i, 1, 1); out.push(clk(t, [i], ['place1'])); for (const j of NEI[i]) if (t.b[j] === 1) out.push(...withT(t, u => { upg(u, j); clk(u, [i, j], ['place1', 'up']); })); } return out; };
   // One step at a time: a piece in the way is pushed, else crushed; onto an empty square the move may be a Pull.
   H.ram = (s, st) => {

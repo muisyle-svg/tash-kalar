@@ -137,8 +137,8 @@ const MKG = (() => {
 const MK_KEY = 'tk-mekari', MK_GAME = 'tk-mekari-game', MK_SPEED = { 1: ['Fast', 1500, 3e5], 2: ['Normal', 5000, 1e6], 3: ['Strong', 15000, 3e6] };
 const MK_VERDICT = { weak: 'Too weak', ok: 'Fine', strong: 'Too strong', unclear: 'Unclear', dull: 'Not fun' };
 const MK = { data: null, g: null, snaps: [], T: null, box: null, show: null, wait: null, tab: '' };
-// Saved data from before the Replicator became the Fabricator.
-const mkRead = (k, d) => JSON.parse(JSON.stringify(store.get(k, d)).replace(/Replicator/g, 'Fabricator'));
+// Saved data from before two cards were renamed.
+const mkRead = (k, d) => JSON.parse(JSON.stringify(store.get(k, d)).replace(/Replicator/g, 'Fabricator').replace(/Overclock Priest/g, 'Dynamo'));
 const mkSaved = () => ({ notes: [], games: [], patterns: {}, hints: true, both: false, speed: 1, ...mkRead(MK_KEY, {}) });
 const mkSave = o => store.set(MK_KEY, { ...mkSaved(), ...o });
 const mkVersion = () => (([...document.scripts].map(s => s.src).find(s => /app\.js\?v=/.test(s)) || '').match(/v=(\d+)/) || [])[1] || '';
@@ -269,7 +269,7 @@ function mkMark(T) { const k = JSON.stringify([T.hist.length, T.card, T.sq, T.mo
 function mkUndo(T) { T.past.pop(); const { k, n, ...x } = T.past[T.past.length - 1]; T.hist.length = n; Object.assign(T, x, { clicks: x.clicks && x.clicks.slice(), ret: x.ret && x.ret.slice(), discarded: x.discarded.slice(), retd: MKG.copy(x.retd) }); }
 // The card or flare whose effect is resolving.
 function mkSource(T) { for (let i = T.hist.length - 1; i > 0; i--) { const l = T.hist[i].lab; if (l) return l[0] === 'flare' ? `Flare #${l[1] + 1}` : l[1]; } return 'Fabricator'; }
-const MK_ASK = { away: 'the enemy piece to move away', flip: 'the piece to flip', pull: 'the piece that slides to the Magnetar', tow: 'the piece to pull along', boom: 'the Reactor Knight to destroy it and everything common around it', dir: 'a direction', to: 'where it moves', move: 'the piece to move', kill: 'a piece to destroy', up: 'a piece to upgrade', place1: 'a square to place a piece on', fab: 'a square for the heroic piece' };
+const MK_ASK = { away: 'the enemy piece to move away', flip: 'the piece to flip', pull: 'the piece that slides to the Magnetar', tow: 'the piece to pull along', wave: 'a piece to move it away', dir: 'a direction', to: 'where it moves', move: 'the piece to move', kill: 'a piece to destroy', up: 'a piece to upgrade', place1: 'a square to place a piece on', fab: 'a square for the heroic piece' };
 const mkAsk = ks => ks.every(k => MK_ASK[k]) ? `Click ${[...new Set(ks.map(k => MK_ASK[k]))].join(' or ')}.` : PZE.askText(ks);
 // Settle a state without choices left; a Fabricator's piece at the start of the turn is a step of its own.
 const mkGo = (T, t) => { mkStep(T, PZE.settle(t)); };
@@ -288,7 +288,7 @@ function mkTurnView(T, redraw) {
     let cands = st.cands.filter(c => c.sq.length); if (kinds && !T.mode) cands = []; else if (kinds) cands = cands.filter(c => c.ks[0] === T.mode);
     if (!T.clicks) T.clicks = PZE.opening(cands); const lead = PZE.opening(cands).length, r = PZE.narrow(cands, T.clicks);
     const side = c => PZE.sideText(st.base, c.t).join(', '), next = t => { const q = t.q[t.q.length - 1]; return q && q.k === 'G' ? PZE.cap(PZE.moveText(q.m, q.n)) : ''; };
-    const txt = c => c.label || PZE.cap(side(c)) || next(c.t) || (w.k === 'boom' ? 'Keep it' : going ? 'Stop here' : 'Do nothing');
+    const txt = c => c.label || PZE.cap(side(c)) || next(c.t) || (w.k === 'blast' ? 'Move none' : going ? 'Stop here' : 'Do nothing');
     b.next = r.next || []; b.sel = T.clicks; b.arrows = Object.fromEntries((r.open || []).filter(c => c.dir != null).map(c => [c.sq[0], c.dir]));
     shown = { ...st.base, b: PZE.soFar(st.base, cands.length ? cands : st.cands, T.clicks) };
     const out = [];
