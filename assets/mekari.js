@@ -288,7 +288,7 @@ function mkTurnView(T, redraw) {
     let cands = st.cands.filter(c => c.sq.length); if (kinds && !T.mode) cands = []; else if (kinds) cands = cands.filter(c => c.ks[0] === T.mode);
     if (!T.clicks) T.clicks = PZE.opening(cands); const lead = PZE.opening(cands).length, r = PZE.narrow(cands, T.clicks);
     const side = c => PZE.sideText(st.base, c.t).join(', '), next = t => { const q = t.q[t.q.length - 1]; return q && q.k === 'G' ? PZE.cap(PZE.moveText(q.m, q.n)) : ''; };
-    const txt = c => c.label || PZE.cap(side(c)) || next(c.t) || (going ? 'Stop here' : 'Do nothing');
+    const down = w.k === 'chain' && cands.some(c => c.ks[0] === 'down'), txt = c => down && !w.n ? "Don't downgrade" : c.label || PZE.cap(side(c)) || next(c.t) || (going ? 'Stop here' : 'Do nothing');
     b.next = r.next || []; b.sel = T.clicks; b.arrows = Object.fromEntries((r.open || []).filter(c => c.dir != null).map(c => [c.sq[0], c.dir]));
     shown = { ...st.base, b: PZE.soFar(st.base, cands.length ? cands : st.cands, T.clicks) };
     const out = [];
@@ -298,7 +298,7 @@ function mkTurnView(T, redraw) {
     if (T.clicks.length <= lead) for (const c of none) out.push(btn(txt(c), () => play(c), 'ghost', c.t.b));
     if (T.clicks.length > lead || T.mode) out.push(btn('Choose again', () => { T.clicks = T.mode = null; }));
     if (cancel) out.push(btn('Cancel summon', cancel));
-    prompt = `<b data-nocard>${w.k === 'fab' ? 'Fabricator: the supply has too few pieces, so choose where to create one' : esc(src)}</b>${w.k === 'fab' ? '' : fx(src)}<p class="mkask">${kinds && !T.mode ? 'Choose what to do first:' : b.next.length ? mkAsk(r.ks) : 'Choose one:'}</p><div class="mkbtns">${out.join('')}</div>`;
+    prompt = `<b data-nocard>${w.k === 'fab' ? 'Fabricator: the supply has too few pieces, so choose where to create one' : esc(src)}</b><p class="mkask">${kinds && !T.mode ? 'Choose what to do first:' : down && T.clicks.length <= lead ? w.n ? 'Click the Chain Warden to move again, or click the piece it pulled to downgrade it now.' : 'Click the piece it pulled to downgrade it.' : b.next.length ? mkAsk(r.ks) : 'Choose one:'}</p><div class="mkbtns">${out.join('')}</div>${w.k === 'fab' ? '' : fx(src)}`;
     return i => {
       const far = cands.find(c => c.ray && c.ray.includes(i)); if (far) { play(far); return redraw(); }
       if (T.clicks.length > lead && T.clicks.includes(i) && !b.next.includes(i)) { T.clicks = cands.some(c => c.ord) ? null : T.clicks.filter(x => x !== i); return redraw(); }
