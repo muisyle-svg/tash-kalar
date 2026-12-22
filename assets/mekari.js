@@ -143,7 +143,7 @@ const mkSaved = () => ({ notes: [], games: [], patterns: {}, hints: true, both: 
 const mkSave = o => store.set(MK_KEY, { ...mkSaved(), ...o });
 const mkVersion = () => (([...document.scripts].map(s => s.src).find(s => /app\.js\?v=/.test(s)) || '').match(/v=(\d+)/) || [])[1] || '';
 const mkBase = n => MK.data.cards.find(c => c.name === n);
-const mkMarks = p => p.join('').split('r').length;
+const mkMarks = p => p.join('').replace(/[^r\/]/g, '');
 const mkCardOf = n => { const c = mkBase(n), p = mkSaved().patterns[n]; return c && p && mkMarks(p) === mkMarks(c.pattern) ? { ...c, pattern: p, changed: true } : c; };
 const mkCards = () => MK.data.cards.map(c => mkCardOf(c.name));
 const mkFull = () => ({ ...S.cards, decks: [...S.cards.decks, { name: 'Mekari', cards: mkCards() }] });
@@ -175,6 +175,9 @@ function mkPattern(c, u = 27) {
   p.forEach((r, y) => [...r.padEnd(w, '.')].forEach((ch, x) => { o += `<rect x="${x * u + 2}" y="${y * u + 2}" width="${u}" height="${u}" fill="${ch === 'r' ? '#e8702a' : '#0e1715'}" fill-opacity="${ch === 'r' ? .85 : .6}" stroke="#e9dfc6" stroke-opacity=".55"/>`; }));
   p.forEach((r, y) => [...r].forEach((ch, x) => { const X = x * u + 2, Y = y * u + 2; if ('SX'.includes(ch)) o += `<rect x="${X + 1}" y="${Y + 1}" width="${u - 2}" height="${u - 2}" fill="#fff" fill-opacity=".3" stroke="#fff" stroke-width="3.5"/>`; if ('1X'.includes(ch)) o += `<circle cx="${X + u / 2}" cy="${Y + u / 2}" r="8.5" fill="#f0cf83" stroke="#2b1c08" stroke-width="2"/>`; }));
   if (c.name === 'Conveyor Belt') { const y = p.findIndex(r => /r/.test(r)) * u + 2; o += `<path d="M${u * .72 + 2} ${y + 7}L8 ${y + u / 2}L${u * .72 + 2} ${y + u - 7}M${(w - .72) * u + 2} ${y + 7}L${w * u - 4} ${y + u / 2}L${(w - .72) * u + 2} ${y + u - 7}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`; }
+  // The direction of the effect: an arrow from the summoning square, outward.
+  const S = p.flatMap((r, y) => [...r].map((ch, x) => ({ ch, x, y }))).find(q => q.ch === 'S' || q.ch === 'X');
+  p.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '/' && S) o += `<path transform="translate(${(x + .5) * u + 2} ${(y + .5) * u + 2}) rotate(${Math.atan2(y - S.y, x - S.x) * 180 / Math.PI})" d="M-9 0H5M0-7L8 0L0 7" fill="none" stroke="#7fe3cf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`; }));
   return { svg: o, w: w * u + 4, h: p.length * u + 4 };
 }
 const mkRankIcon = r => r === 1 ? '<path d="M-6 5L0-6L6 5Z" fill="#f0cf83"/>' : '<path d="M-6 0L0-9L6 0ZM-6 9L0 0L6 9Z" fill="#f0cf83"/>';
@@ -247,7 +250,7 @@ function mkRulesPage() {
     <div class="mkrules">${MK.data.terms.map(t => `<section class="panel"><h2>${esc(t.name)}</h2><p>${esc(t.text)}</p>${mkExample(t)}<p class="small muted">${t.base || t.name === 'Slide' ? `Used by ${uses(t)}` : 'Any standard or combat move of your pieces'}</p></section>`).join('')}</div>
     <p class="small muted">In the pictures, gears are yours, and the yellow ring marks the piece that does the Push or Pull.</p>
     ${MK.data.rules.map(x => `<section class="panel"><h2>${esc(x.title)}</h2><ul class="mkrl" data-nocard>${x.items.map(l => `<li>${esc(l)}</li>`).join('')}</ul></section>`).join('')}
-    <section class="panel"><h2>On the cards</h2><ul class="mkrl"><li>Brass dot: one of your pieces, of any rank.</li><li>White frame: the square you summon on.</li><li>Orange: a marked square, used by the effect. It doesn't need to be empty or full to summon.</li><li>Formations can be turned and mirrored, as in every school.</li></ul></section>
+    <section class="panel"><h2>On the cards</h2><ul class="mkrl"><li>Brass dot: one of your pieces, of any rank.</li><li>White frame: the square you summon on.</li><li>Orange: a marked square, used by the effect. It doesn't need to be empty or full to summon.</li><li>Arrow: the direction the effect works in, all the way to the edge of the board. It turns with the formation.</li><li>Formations can be turned and mirrored, as in every school.</li></ul></section>
     <section class="panel"><h2>Reminder: normal moves</h2><dl class="mkterms"><dt>Standard move</dt><dd>One square in any direction, onto an empty square or a piece of lower rank, which is destroyed.</dd><dt>Combat move</dt><dd>The same, but the piece destroyed may also be of the same rank.</dd><dt>Leap</dt><dd>Like a move, but straight to the square the card names, however far, over anything in between.</dd></dl></section>`;
 }
 const mkEffect = name => { const c = mkCardOf(name) || allCards().find(x => x.name === name), f = /^Flare #(\d+)/.exec(name); return c ? c.effect : f ? `Upper half: ${S.cards.flares[f[1] - 1].heroic_effect} Lower half: ${S.cards.flares[f[1] - 1].total_effect}` : ''; };
@@ -266,7 +269,7 @@ function mkMark(T) { const k = JSON.stringify([T.hist.length, T.card, T.sq, T.mo
 function mkUndo(T) { T.past.pop(); const { k, n, ...x } = T.past[T.past.length - 1]; T.hist.length = n; Object.assign(T, x, { clicks: x.clicks && x.clicks.slice(), ret: x.ret && x.ret.slice(), discarded: x.discarded.slice(), retd: MKG.copy(x.retd) }); }
 // The card or flare whose effect is resolving.
 function mkSource(T) { for (let i = T.hist.length - 1; i > 0; i--) { const l = T.hist[i].lab; if (l) return l[0] === 'flare' ? `Flare #${l[1] + 1}` : l[1]; } return 'Fabricator'; }
-const MK_ASK = { away: 'the enemy piece to move away', flip: 'the piece to flip', pull: 'a piece to pull in', tow: 'the piece to pull along', boom: 'the Reactor Knight to destroy it and everything common around it', dir: 'a direction', to: 'where it moves', move: 'the piece to move', kill: 'a piece to destroy', up: 'a piece to upgrade', place1: 'a square to place a piece on', fab: 'a square for the heroic piece' };
+const MK_ASK = { away: 'the enemy piece to move away', flip: 'the piece to flip', pull: 'the piece that slides to the Magnetar', tow: 'the piece to pull along', boom: 'the Reactor Knight to destroy it and everything common around it', dir: 'a direction', to: 'where it moves', move: 'the piece to move', kill: 'a piece to destroy', up: 'a piece to upgrade', place1: 'a square to place a piece on', fab: 'a square for the heroic piece' };
 const mkAsk = ks => ks.every(k => MK_ASK[k]) ? `Click ${[...new Set(ks.map(k => MK_ASK[k]))].join(' or ')}.` : PZE.askText(ks);
 // Settle a state without choices left; a Fabricator's piece at the start of the turn is a step of its own.
 const mkGo = (T, t) => { mkStep(T, PZE.settle(t)); };
@@ -285,7 +288,7 @@ function mkTurnView(T, redraw) {
     let cands = st.cands.filter(c => c.sq.length); if (kinds && !T.mode) cands = []; else if (kinds) cands = cands.filter(c => c.ks[0] === T.mode);
     if (!T.clicks) T.clicks = PZE.opening(cands); const lead = PZE.opening(cands).length, r = PZE.narrow(cands, T.clicks);
     const side = c => PZE.sideText(st.base, c.t).join(', '), next = t => { const q = t.q[t.q.length - 1]; return q && q.k === 'G' ? PZE.cap(PZE.moveText(q.m, q.n)) : ''; };
-    const txt = c => c.label || PZE.cap(side(c)) || next(c.t) || (w.k === 'mag' ? 'Pull no more' : w.k === 'boom' ? 'Keep it' : going ? 'Stop here' : 'Do nothing');
+    const txt = c => c.label || PZE.cap(side(c)) || next(c.t) || (w.k === 'boom' ? 'Keep it' : going ? 'Stop here' : 'Do nothing');
     b.next = r.next || []; b.sel = T.clicks; b.arrows = Object.fromEntries((r.open || []).filter(c => c.dir != null).map(c => [c.sq[0], c.dir]));
     shown = { ...st.base, b: PZE.soFar(st.base, cands.length ? cands : st.cands, T.clicks) };
     const out = [];
@@ -544,6 +547,7 @@ function mkCheckPattern(name, grid) {
   const p = n('1X'); if (p < 1) bad.push('Place at least one piece.');
   if (need && name === 'Conveyor Belt') { const c = []; grid.forEach((r, y) => r.forEach((ch, x) => { if (ch === 'r') c.push([x, y]); })); if (c.length < 2 || !(c.every(q => q[1] === c[0][1]) || c.every(q => q[0] === c[0][0]))) bad.push('The belt needs its marked squares in one line.'); }
   else if (need !== n('r')) bad.push(need ? `${name}'s effect needs ${mkBase(name).twin ? 'a second summoning square' : `${need} marked squares`}.` : `${name}'s effect does not use marked squares.`);
+  if (/\//.test(base.pattern.join(''))) { const at = ch => { for (let y = 0; y < 5; y++) for (let x = 0; x < 5; x++) if (ch.includes(grid[y][x])) return [x, y]; }, a = at('/'), q = at('SX'); if (n('/') !== 1 || !q || Math.max(Math.abs(a[0] - q[0]), Math.abs(a[1] - q[1])) !== 1) bad.push(`${name} needs one direction, next to the summoning square.`); }
   const rows = mkTrim(grid), same = rows.length ? mkCards().filter(c => c.name !== name && mkShape(c.pattern) === mkShape(rows)).map(c => c.name) : [];
   if (same.length) warn.push(`Same arrangement of pieces as ${same.join(' and ')}.`);
   const usual = base.level === 1 ? [2, 3] : [3, 4]; if (p && (p < usual[0] || p > usual[1])) warn.push(`${p} piece${p === 1 ? '' : 's'}: official ${base.level === 1 ? 'common' : 'heroic'} beings mostly need ${usual.join(' or ')}.`);
@@ -557,15 +561,15 @@ function mkCardsPage() {
       <p class="small muted">${s ? `Drawn ${s.drawn}, summoned ${s.summoned} in your games.` : 'Not played yet.'}</p><div class="mkbtns"><a class="mkbtn" href="#/mekari/try/${encodeURIComponent(c.name)}">Try it</a><button type="button" class="ghost" data-edit="${esc(c.name)}">Change formation</button>${c.changed ? `<button type="button" class="ghost" data-orig="${esc(c.name)}">Original formation</button>` : ''}</div>`}</div></article>`; }).join('')}</div>`;
   document.querySelectorAll('[data-edit]').forEach(el => el.onclick = () => { const c = mkCardOf(el.dataset.edit), w = Math.max(...c.pattern.map(r => r.length)), g = Array.from({ length: 5 }, () => Array(5).fill('.')), oy = Math.floor((5 - c.pattern.length) / 2), ox = Math.floor((5 - w) / 2); c.pattern.forEach((r, y) => [...r].forEach((ch, x) => { g[oy + y][ox + x] = ch; })); MK.edit = { name: c.name, g, brush: '1' }; mkCardsPage(); });
   document.querySelectorAll('[data-orig]').forEach(el => el.onclick = () => { const p = mkSaved().patterns; delete p[el.dataset.orig]; mkSave({ patterns: p }); mkCardsPage(); });
-  document.querySelectorAll('[data-cell]').forEach(el => el.onclick = () => { const [x, y] = el.dataset.cell.split(',').map(Number), g = E.g, was = g[y][x]; if (E.brush === 'S') { if (was === 'S') g[y][x] = '.'; else if (was === 'X') g[y][x] = '1'; else { g.forEach(r => r.forEach((c, i) => { if (c === 'S') r[i] = '.'; if (c === 'X') r[i] = '1'; })); g[y][x] = was === '1' ? 'X' : 'S'; } } else if (E.brush === '1') g[y][x] = { '1': '.', X: 'S', S: 'X' }[was] || '1'; else g[y][x] = was === 'r' ? '.' : 'r'; mkCardsPage(); const n = $(`[data-cell="${x},${y}"]`); if (n) n.focus(); });
+  document.querySelectorAll('[data-cell]').forEach(el => el.onclick = () => { const [x, y] = el.dataset.cell.split(',').map(Number), g = E.g, was = g[y][x]; if (E.brush === 'S') { if (was === 'S') g[y][x] = '.'; else if (was === 'X') g[y][x] = '1'; else { g.forEach(r => r.forEach((c, i) => { if (c === 'S') r[i] = '.'; if (c === 'X') r[i] = '1'; })); g[y][x] = was === '1' ? 'X' : 'S'; } } else if (E.brush === '1') g[y][x] = { '1': '.', X: 'S', S: 'X' }[was] || '1'; else if (E.brush === '/') { g.forEach(r => r.forEach((c, i) => { if (c === '/') r[i] = '.'; })); g[y][x] = was === '/' ? '.' : '/'; } else g[y][x] = was === 'r' ? '.' : 'r'; mkCardsPage(); const n = $(`[data-cell="${x},${y}"]`); if (n) n.focus(); });
   document.querySelectorAll('[data-cb]').forEach(el => el.onclick = () => { E.brush = el.dataset.cb; mkCardsPage(); });
   const sv = $('#mkSaveP'), no = $('#mkNoP'); if (no) no.onclick = () => { MK.edit = null; mkCardsPage(); };
   if (sv) sv.onclick = () => { const r = mkCheckPattern(E.name, E.g); if (r.bad.length) return; const p = mkSaved().patterns; if (r.rows.join('/') === mkBase(E.name).pattern.join('/')) delete p[E.name]; else p[E.name] = r.rows; mkSave({ patterns: p }); MK.edit = null; MKG.setCards(mkFull()); mkCardsPage(); toast(MK.g && !MK.g.over ? 'Saved. The game you are playing uses it from now on.' : 'Saved.'); };
 }
 function mkEditor() {
-  const { name, g, brush } = MK.edit, r = mkCheckPattern(name, g), nm = { '.': 'empty', 1: 'your piece', S: 'summoning square', X: 'summoning square on your piece', r: 'marked square' }, marks = /r/.test(mkBase(name).pattern.join(''));
-  return `<div class="mked"><h3>${esc(name)}: formation</h3><div class="mkseg">${[['1', 'Your piece'], ['S', 'Summoning square'], ...(marks ? [['r', mkBase(name).twin ? 'Second summoning square' : 'Marked square']] : [])].map(([k, l]) => `<button type="button" class="${brush === k ? '' : 'ghost'}" data-cb="${k}" aria-pressed="${brush === k}">${l}</button>`).join('')}</div>
-    <div class="mkcells">${g.map((row, y) => row.map((c, x) => `<button type="button" data-cell="${x},${y}" class="c${c === '.' ? '0' : c}" aria-label="Column ${x + 1}, row ${y + 1}: ${nm[c]}"></button>`).join('')).join('')}</div>
+  const { name, g, brush } = MK.edit, r = mkCheckPattern(name, g), nm = { '.': 'empty', 1: 'your piece', S: 'summoning square', X: 'summoning square on your piece', r: 'marked square', '/': 'direction' }, marks = /r/.test(mkBase(name).pattern.join(''));
+  return `<div class="mked"><h3>${esc(name)}: formation</h3><div class="mkseg">${[['1', 'Your piece'], ['S', 'Summoning square'], ...(marks ? [['r', mkBase(name).twin ? 'Second summoning square' : 'Marked square']] : []), ...(/\//.test(mkBase(name).pattern.join('')) ? [['/', 'Direction']] : [])].map(([k, l]) => `<button type="button" class="${brush === k ? '' : 'ghost'}" data-cb="${k}" aria-pressed="${brush === k}">${l}</button>`).join('')}</div>
+    <div class="mkcells">${g.map((row, y) => row.map((c, x) => `<button type="button" data-cell="${x},${y}" class="c${c === '.' ? '0' : c === '/' ? 'd' : c}" aria-label="Column ${x + 1}, row ${y + 1}: ${nm[c]}"></button>`).join('')).join('')}</div>
     ${[...r.bad.map(t => `<p class="bad small">${esc(t)}</p>`), ...r.warn.map(t => `<p class="small mkwarn">${esc(t)}</p>`)].join('')}
     <div class="mkbtns"><button type="button" id="mkSaveP" ${r.bad.length ? 'disabled' : ''}>Save formation</button><button type="button" class="ghost" id="mkNoP">Cancel</button></div></div>`;
 }

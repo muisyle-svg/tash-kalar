@@ -364,10 +364,12 @@ const SV = (() => {
   // Its pattern has two summoning squares: S and r. The mirrored formation swaps them, so either can be clicked, also when a legend blocks the other.
   // Two pieces but one being (Alex): for the color tasks that being stands on both squares.
   E['Duplicator'] = (s, st, v) => { const j = markSq(st, v, 'r')[0]; if (j == null || R(s.b[j]) === 3 || (s.b[j] <= 0 && s.sup[0] <= 0)) return [s]; const t = clone(s); extraHeroic(t, j, 'Duplicator'); const o = st.sq; if (RED[j] && !RED[o]) t.sm[1]++; if (GREEN[j] && !GREEN[o]) t.sm[2]++; if ((RED[j] || GREEN[j]) && !RED[o] && !GREEN[o]) t.sm[3]++; return [clk(t, [j], ['fab'])]; };
-  H.mag = (s, st) => { const out = [push(clone(s), { k: 'magk', p: st.p })]; if (st.n > 0) for (let d = 0; d < 8; d++) { const y = ray(st.p, d), k = y.findIndex(j => s.b[j]); if (k <= 0 || R(s.b[y[k]]) > 2) continue; const t = clone(s); moveP(t, y[k], y[0]); out.push(clk(push(t, { k: 'mag', p: st.p, n: st.n - 1 }), [y[k]], ['pull'])); } return out; };
-  H.magk = (s, st) => opt(s, NEI[st.p].filter(j => s.b[j] === -1).map(j => withT(s, t => kill(t, j))[0]));
-  E['Magnetar'] = (s, st) => { if (HAND) return H.mag(s, { p: st.sq, n: 3 }); const ds = []; for (let d = 0; d < 8; d++) { const y = ray(st.sq, d), k = y.findIndex(j => s.b[j]); if (k > 0 && R(s.b[y[k]]) < 3) ds.push([y[k], y[0]]); }
-    const out = []; for (const set of subsets(ds, 0, 3)) { const t = clone(s); for (const [a, b] of set) moveP(t, a, b); out.push(t); for (const j of NEI[st.sq]) if (t.b[j] === -1) out.push(...withT(t, u => kill(u, j))); } return out; };
+  // Any piece on the arrow's line slides to the Magnetar; one that destroys it is destroyed as well (legends too).
+  E['Magnetar'] = (s, st, v) => {
+    const out = [], y = v.arrows.length ? ray(st.sq, v.arrows[0]) : [];
+    y.forEach((j, n) => { if (!s.b[j]) return; const t = clone(s); let p = j; for (let k = n - 1; k >= -1; k--) { const b = k < 0 ? st.sq : y[k]; if (!canCmb(t, p, b)) break; moveP(t, p, b); p = b; } if (p === st.sq) kill(t, p); out.push(clk(t, [j], ['pull'])); });
+    return out.length ? out : [s];
+  };
   E['Mass Driver'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { let p = STEP[st.sq][d]; if (p < 0 || !(s.b[p] > 0 && s.b[p] < 3)) continue; const t = clone(s); for (;;) { const b = STEP[p][d]; if (!canCmb(t, p, b)) break; const same = R(t.b[b]) === R(t.b[p]); moveP(t, p, b); p = b; out.push(clone(t)); if (same) break; } } return out; };
   E['Chain Warden'] = (s, st) => H.mk(s, mkOf(st.sq, ['sPD', 'sPD']));
   E['Conveyor Belt'] = (s, st, v) => { const [x, y] = xy(st.sq), o = v.r; const same = o[0][0] === o[1][0], line = SQS.filter(i => same ? xy(i)[0] === x + o[0][0] : xy(i)[1] === y + o[0][1]); if (!line.some(i => s.b[i])) return [s];
