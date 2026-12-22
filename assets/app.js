@@ -1850,6 +1850,7 @@ function openMekari(...args) {
 function route() {
   const [, page, arg, arg2, arg3] = (location.hash || '#/stats').split('/');
   document.querySelectorAll('#nav a, #more a').forEach(a => a.classList.toggle('on', a.getAttribute('href').split('/')[1] === page));
+  const nav = document.getElementById('nav'), cur = nav.querySelector('.on'); if (cur) nav.scrollLeft = cur.offsetLeft - nav.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2; // on a phone the bar scrolls sideways: keep the current page in view
   const more = document.getElementById('more'); if (more) { more.open = false; more.classList.toggle('on', ['add', 'import', 'settings'].includes(page)); }
   document.body.classList.toggle('pzmode', page === 'puzzles');
   window.scrollTo(0, 0);

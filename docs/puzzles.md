@@ -1,6 +1,6 @@
 # Puzzle Mode (`#/puzzles`, `#/puzzles/<id>`)
 
-A set-up from `data/puzzles.json`, one turn to play on the board, one or more goals (`win`, `legend`, `kill`, `{task}`, `{points}` = net n points, `{want, n}` = a made-up task), all to be met at the end of the turn. A test version: not in the navigation yet.
+A set-up from `data/puzzles.json`, one turn to play on the board, one or more goals (`win`, `legend`, `kill`, `{task}`, `{points}` = net n points, `{want, n}` = a made-up task), all to be met at the end of the turn.
 
 ## What Alex decided (2026-12-21)
 

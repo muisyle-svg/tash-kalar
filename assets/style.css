@@ -389,6 +389,7 @@ button.cklink{padding:1px 8px;font-size:12px}
 .pzmode{--bg:#fff;--line:#dfdfdf;--ink:#121212;--muted:#5e5e5e;--accent:#121212;--slab:"Zilla Slab",Rockwell,Georgia,serif}
 .pzmode .top{background:#fff;color:#121212;border-bottom:1px solid var(--line)}.pzmode .brand{color:#121212;font-family:var(--slab);font-size:21px}
 .pzmode nav a,.pzmode .more summary{color:#5e5e5e}.pzmode nav a:hover,.pzmode .more summary:hover,.pzmode .more[open] summary{background:#f1f1f1;color:#121212}
+.pzmode #nav a.on{background:#ededed;color:#121212;font-weight:600}
 .pzmode #toast{top:120px;bottom:auto;background:#121212;font-weight:600}
 .pzpill{display:inline-block;padding:10px 22px;border:1px solid #121212;border-radius:999px;background:#fff;color:#121212;font-weight:600;line-height:1.3;text-decoration:none;cursor:pointer}.pzpill:hover:not(:disabled){background:#f1f1f1}
 .pzpill.dark{background:#121212;color:#fff}.pzpill.dark:hover:not(:disabled){background:#3a3a3a}.pzpill:disabled{opacity:.35}
