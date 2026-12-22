@@ -27,7 +27,7 @@ This file is loaded in full by every session: keep it under ~6 KB. Details live 
 | Card effects, legal moves, "possible?" answers | `solver.js` | docs/solver.md, docs/rules.md |
 | Import, data files, BGA notifications | `bga-import.js`, `derive.js`, `data/` | docs/bga-data.md |
 | Puzzle Mode (`#/puzzles`) | `puzzle.js`, `data/puzzles.json`, `tools/puzzles/` | docs/puzzles.md |
-| Mekari playtest page (`#/mekari`, not in the menu) | `mekari.js`, `data/mekari.json`, `tools/mekari/` | docs/mekari.md |
+| Mekari playtest page (`#/mekari`, "Playtesting" in the menu) | `mekari.js`, `data/mekari.json`, `tools/mekari/` | docs/mekari.md |
 | Scoring, end of game, supply, schools | | docs/rules.md |
 | Tuning, calibration | `tools/tune-bestmove/` | its README.md |
 

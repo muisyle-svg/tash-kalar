@@ -1,4 +1,4 @@
-# Mekari playtest page (`#/mekari`, not in the menu)
+# Mekari playtest page (`#/mekari`, "Playtesting" in the menu)
 
 Mekari is Alex's own school (18 cards, still a draft). The page is for playtesting it: whole games, single cards on a free board, formation changes, notes. Nothing of it touches the stats, and Mekari cards never appear on the other pages.
 
