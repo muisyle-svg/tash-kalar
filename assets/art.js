@@ -23,6 +23,7 @@ function artTile(name, deck) {
     const i = list.indexOf(name);
     if (i >= 0) return { file: (d === 'Northern' && deck === 'Southern' ? 'southern' : d.toLowerCase()) + '_big.jpg', i, n: 18, kind: 'card' };
   }
+  if (typeof mkCard === 'function' && S.cards && S.cards.decks.some(d => d.name === 'Mekari' && d.cards.some(c => c.name === name))) return { mek: true, kind: 'card' }; // a playtest game on the Replay page
   const li = S.cards ? S.cards.legends.findIndex(c => c.name === name) : -1;
   if (li >= 0) return { file: 'legends_big.jpg', i: li, n: 12, kind: 'card' };
   const ti = S.cards ? S.cards.tasks.findIndex(t => t.name === name) : -1;
@@ -33,10 +34,11 @@ function artTile(name, deck) {
 function artHTML(name, deck, w, cls = '') {
   const t = artTile(name, deck); if (!t) return '';
   const ratio = t.kind === 'task' ? '406/240' : '250/420';
-  return `<div class="art ${t.kind === 'task' ? 'art-task' : 'art-card'} ${cls}" role="img" aria-label="${esc(name)}" style="${w ? `width:${w}px;` : ''}aspect-ratio:${ratio};${artBg(t.file, t.i, t.n)}"></div>`;
+  return `<div class="art ${t.kind === 'task' ? 'art-task' : 'art-card'} ${cls}" role="img" aria-label="${esc(name)}" style="${w ? `width:${w}px;` : ''}aspect-ratio:${ratio};${t.mek ? '' : artBg(t.file, t.i, t.n)}">${t.mek ? mkCard(name) : ''}</div>`;
 }
 // Piece image for the replay board (SVG), cropped from the sprite by a nested <svg> viewBox.
 function artPieceSVG(cx, cy, size, deck, rank) {
+  if (deck === 'Mekari' && typeof mkPieceSVG === 'function') return mkPieceSVG(cx, cy, size, rank + 1);
   const col = Math.max(0, ART_COLORS.indexOf(deck === 'Imperial' ? 'Northern' : deck));
   const file = ['common', 'heroic', 'legendary'][rank] || 'common', h = rank === 1 ? 360 : 45;
   return `<svg x="${cx - size / 2}" y="${cy - size / 2}" width="${size}" height="${size}" viewBox="${col * 45} 0 45 45"><image href="img/${file}.png" width="315" height="${h}"/></svg>`;

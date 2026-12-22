@@ -271,7 +271,7 @@ button.cklink{padding:1px 8px;font-size:12px}
 .ckflslot.on .ckflb{background:#2f8a48}.ckflslot.on .ckslot .art{box-shadow:0 0 0 3px #3d9a55}
 .ckflslot:not(.on) .ckslot .art{filter:saturate(.5) brightness(.9)}
 /* Game analysis test page: replay controls + checker scoreboard on top, checker board + turn log left, hands + checks right. */
-.azbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.azstate{margin-left:auto}
+.azbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.azbar select{max-width:100%;min-width:0}.azstate{margin-left:auto}
 .azgrid{margin-top:12px}.azleft #azLog .panel{margin-top:12px}.azleft .rplog{max-height:320px;overflow:auto}
 .azhands>.panel{margin-bottom:12px}
 .azstale{opacity:.45;pointer-events:none;transition:opacity .2s}

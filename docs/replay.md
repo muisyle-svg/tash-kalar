@@ -32,6 +32,8 @@ The pages it replaced on 2026-12-10 (Games list, Game page, Task checker) are in
 - Steps carry `discPile`, `stasis` (piece on each Merchant of Time), `frozen`, `pending`, `supply`, `removed`. The checker loads them as `CK.discard` (`ckDiscOf`: only cards that matter) and `CK.mot`.
 - Moves with no log text are folded into the previous step with ALL state (hand, deck, tasks, Gateway), or draws show one step late.
 
+- Playtest games (Mekari page) come from `PLG.steps` instead: docs/mekari.md, "Recorded games". Look games up with `gameOf(n)`, never `S.games` alone.
+
 ## Turn checks (checker.js)
 
 - **Only possible / not possible / couldn't tell. "Show how" (`trace`) appears ONLY for a position loaded from a game and unchanged (`ckPristine()`: `CK.loadedSig` equals `ckPos()` now); for any edited position it must stay hidden (Alex: that would be cheating).**

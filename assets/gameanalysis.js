@@ -256,7 +256,7 @@ async function gaFetch(g) {
 }
 // The saved analysis, or this browser's own when that is newer or the only finished one.
 async function gaPick(g) {
-  const r = await gaFetch(g), l = gaLocal(g);
+  const r = g.play ? null : await gaFetch(g), l = gaLocal(g);
   if (r && r.done && (!l || !l.done || (r.engine === l.engine && r.done >= l.done))) return { A: r, saved: true, part: l && !l.done ? l : null };
   return { A: l && l.done ? l : null, saved: !!(l && l.done && l.saved), // (saved from here, but not on the site yet)
      part: l && !l.done && Object.keys(l.turns).length ? l : null };
@@ -271,7 +271,7 @@ async function gaStart(g, fresh) {
   if (fresh) try { localStorage.removeItem(GA_KEY + g.table); } catch (e) { /* storage blocked */ }
   gaMsg = null; let A = null;
   try { A = await gaRun(g); } catch (e) { gaMsg = { n: g.n, html: `<span class="bad">The analysis stopped: ${esc(e.message)}</span>` }; }
-  if (A && A.done && adminUnlocked()) { gaMsg = { n: g.n, html: 'Saving it for everyone…' }; gaRefresh(); await gaSaveNow(g, A); }
+  if (A && A.done && !g.play && adminUnlocked()) { gaMsg = { n: g.n, html: 'Saving it for everyone…' }; gaRefresh(); await gaSaveNow(g, A); }
   gaRefresh();
 }
 async function gaSaveNow(g, A) {
@@ -284,8 +284,8 @@ let gaRefresh = () => {}, gaCursor = () => {}; // set by gaMount for the page on
 function gaMount(el, btn, g, go) {
   let cur = null, tok = 0; const here = () => el.isConnected;
   const label = s => { btn.textContent = s; };
-  const warn = `It looks for the best move of every turn, which usually takes 2 to 10 minutes on a computer and longer on a phone. You can use the rest of the site meanwhile. Closing or reloading the page pauses it; you can resume later.`;
-  const where = () => adminUnlocked() ? 'When it is done it is saved to the site, so nobody has to generate it again.' : 'The result stays in this browser. To save it for everyone, <a href="#/settings">add a GitHub token</a> that can write to the site first.';
+  const warn = g.play ? 'It looks for the best move of every turn, which usually takes 2 to 10 minutes on a computer and longer on a phone. Leaving this game pauses it; you can resume later.' : `It looks for the best move of every turn, which usually takes 2 to 10 minutes on a computer and longer on a phone. You can use the rest of the site meanwhile. Closing or reloading the page pauses it; you can resume later.`;
+  const where = () => g.play ? 'The result stays in this browser.' : adminUnlocked() ? 'When it is done it is saved to the site, so nobody has to generate it again.' : 'The result stays in this browser. To save it for everyone, <a href="#/settings">add a GitHub token</a> that can write to the site first.';
   const prog = () => { const j = gaJob; return `${j.pass ? 'Second look at the turns with the most possible moves' : 'First look at every turn'}: ${j.done} of ${j.of} done`; };
   const report = A => { const R = gaReport(A, g), st = gaStory(R, g); return [gaReportHTML(g, R, st, innerWidth < 560), R]; };
   const wire = R => {
@@ -312,7 +312,7 @@ function gaMount(el, btn, g, go) {
     if (x.A) {
       const old = x.A.engine !== GA_ENGINE, [html, R] = report(x.A);
       label('View full game analysis');
-      el.innerHTML = `${msg}${old ? `<div class="gabox"><p class="small"><span class="tag trig">Older engine</span> Made on ${esc(x.A.done)} with an earlier version of the best move engine. ${x.part ? '' : warn}</p>${busy}<button class="ghost" id="gaGo" ${dis}>${x.part ? 'Resume the new analysis' : 'Analyze it again'}</button></div>` : ''}${!x.saved ? `<div class="gabox"><p class="small">Only in this browser so far.${adminUnlocked() ? '' : ' To save it for everyone, <a href="#/settings">add a GitHub token</a> that can write to the site.'}</p>${adminUnlocked() ? '<button id="gaPut">Save it for everyone</button>' : ''}</div>` : ''}${html}<p class="small muted">Analyzed on ${esc(x.A.done)}.</p>`;
+      el.innerHTML = `${msg}${old ? `<div class="gabox"><p class="small"><span class="tag trig">Older engine</span> Made on ${esc(x.A.done)} with an earlier version of the best move engine. ${x.part ? '' : warn}</p>${busy}<button class="ghost" id="gaGo" ${dis}>${x.part ? 'Resume the new analysis' : 'Analyze it again'}</button></div>` : ''}${!x.saved && !g.play ? `<div class="gabox"><p class="small">Only in this browser so far.${adminUnlocked() ? '' : ' To save it for everyone, <a href="#/settings">add a GitHub token</a> that can write to the site.'}</p>${adminUnlocked() ? '<button id="gaPut">Save it for everyone</button>' : ''}</div>` : ''}${html}<p class="small muted">Analyzed on ${esc(x.A.done)}.</p>`;
       wire(R); const p = $('#gaPut', el); if (p) p.onclick = async () => { p.disabled = true; p.textContent = 'Saving…'; await gaSaveNow(g, x.A); draw(); };
     } else {
       const n = x.part ? Object.keys(x.part.turns).length : 0; label(n ? 'Resume full game analysis' : 'Generate full game analysis');

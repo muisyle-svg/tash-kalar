@@ -68,6 +68,7 @@ function ckSupplyFrom(board, cap) {
 function ckPos(ck = CK) {
   const hand = [...ck.hand, ...ck.legends].filter(Boolean);
   return { board: ck.board, gateway: ck.gateway, hand, ...(ck.mot ? { mot: ck.mot } : {}), ...(ck.cap ? { supply: ckSupplyFrom(ck.board, ck.cap) } : {}), pending: ck.school === 'Etherweave' ? ck.pending || null : null, frozen: ck.school === 'Everfrost' ? ck.frozen || null : null,
+    ...(ck.fab != null ? { mek: ck.school === 'Mekari', fab: ck.fab, ofab: ck.ofab, ogw: ck.ogw, start: !ck.midStep } : {}),
     discard: ck.discard, flare: ck.flare, actions: ck.actions, first: ck.first, ...(ck.done ? { done: ck.done } : {}),
     offer: ck.offer.filter(Boolean), myPoints: +ck.myPoints || 0, oppPoints: +ck.oppPoints || 0, oppPending: !!ck.oppPending, lastTurn: !!ck.lastTurn, deck: ck.deck === '' || ck.deck == null ? null : +ck.deck };
 }
@@ -318,6 +319,8 @@ function ckWire() {
 /* Copy the position at the start of turn `t` of game `n` (from the replay data), seen from the player to move. */
 /* Game bar: pick a game (or step to the previous/next one) and scrub through its turns; each change loads that turn. */
 const CK_STEPS = new Map();
+// A game by its number: a real one, or a recorded playtest game open on the Replay page (assets/mekari.js).
+const gameOf = n => S.games.find(x => x.n === n) || (typeof MK !== 'undefined' && MK.plays && MK.plays.get(n)) || null;
 async function ckSteps(g) {
   if (CK_STEPS.has(g.n)) return CK_STEPS.get(g.n);
   const [log, raw] = [await loadLog(g.table), await loadRaw(g.table)];
@@ -360,6 +363,7 @@ function ckDoneSoFar(steps, i, at, p, o) {
   }
   d.used = used; d.n = at - i + 1; return d;
 }
+const ckIx = k => { const [c, r] = k.split(',').map(Number); return (r - 1) * 9 + c - 1; };
 // The checker's fields (see ckDefault) for the start of turn t of a game, or for step `at` within it; null if there is no such turn.
 function ckFromGame(g, steps, t, at = null) {
   const n = g.n, i = steps.findIndex(x => x.turn === t && x.p); if (i < 1) return null;
@@ -380,10 +384,12 @@ function ckFromGame(g, steps, t, at = null) {
     pending: (st.pending && st.pending[p]) || '', frozen: ((st.frozen && st.frozen[p]) || [])[0] || '', discard: ckDiscOf(st, p, school), cap: ckCapOf(st, p), mot: st.stasis && st.stasis[p] && st.pending && st.pending[p] === 'Merchant of Time' ? (st.stasis[p].p === p ? 1 : -1) * (st.stasis[p].rank + 1) : 0, gateway: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === p ? st.gateway : null,
     ...(() => { const base = Math.max(0, (firstTurn && steps.slice(0, i).every(x => !x.p) ? 1 : 2) - ckLostActions(steps, i, p, o)); if (!mid) return { actions: base, done: null, midStep: 0 }; const dn = ckDoneSoFar(steps, i, at, p, o); return { actions: Math.max(0, base - dn.used), done: { d: dn.d, sm: dn.sm, du: dn.du, ...(dn.al ? { al: dn.al } : {}), ...(dn.xd ? { xd: dn.xd } : {}) }, midStep: dn.n }; })(), first: firstTurn, tasks: offer.slice(), offer: [0, 1, 2].map(k => offer[k] || ''), next: st.nextTask || '', myPoints: taskPts(p), oppPoints: taskPts(o), oppPending: pend(o), lastTurn: trig.some(d => d.includes(`${p} will play the last turn`)), me: p, opp: o, endTrig: trig.length > 0,
     endTrigTurn: trigStep ? trigStep.turn : null, endTrigBy: trigBy, deck: st.deckLeft && st.deckLeft[p] != null ? st.deckLeft[p] : '', oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : '', legend: false, endgame: false, lead: false, reach: false, summon: '', summonSq: '', killLeg: false, from: `game ${n}, turn ${t}${mid ? ' (mid-turn)' : ''} (${p} to play)`,
-    mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '', game: n, turn: t, at: mid ? at : null };
+    mySkin: (steps.school && steps.school[p]) || '', oppSkin: (steps.school && steps.school[o]) || (g.decks && g.decks[o]) || '', game: n, turn: t, at: mid ? at : null,
+    // Playtest games: Fabricators in front of the players, and the opponent's Gateway (a Mekari piece can move it).
+    ...(st.fab ? { fab: st.fab[p] || 0, ofab: st.fab[o] || 0, ogw: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === o ? ckIx(st.gateway) : -1 } : {}) };
 }
 async function ckLoadGame(n, t, at = null) {
-  const g = S.games.find(x => x.n === n); if (!g || !g.table) { toast('Game not found.'); return false; }
+  const g = gameOf(n); if (!g || !g.table) { toast('Game not found.'); return false; }
   const steps = await ckSteps(g); if (!steps) { toast('This game has no full data to load from.'); return false; }
   const x = ckFromGame(g, steps, t, at); if (!x) { toast(`Game ${n} has no turn ${t}.`); return false; }
   Object.assign(CK, x); if (!CK_EMBED) { store.set('tk-ck-game', n); store.set('tk-ck-turn', t); }

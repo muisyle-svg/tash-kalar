@@ -1440,21 +1440,29 @@ function gameLogHTML(log, desc, showUndone) {
 */
 let azTimer = null;
 // The Replay page: board and tasks left; both hands side by side, a folded options window and one tool at a time (best move or turn check) right.
+let checkPlays = false; // the box was just ticked: say how many playtest games there are
 async function pageAnalyze(n, t, card) {
-  const base = '#/replay/';
-  const games = S.games.filter(g => g.exact && g.table).sort((a, b) => b.n - a.n);
-  const any = S.games.find(x => x.n === +n);
-  const info = x => [x.winner && `${who(x.winner)} won${x.scores && x.scores.Alex != null ? ` ${x.scores.Alex}–${x.scores.Furf} (Alex–Furf)` : ''}${x.ended_by === 'concession' ? ' by concession' : ''}`,
+  const base = '#/replay/', real = S.games.filter(g => g.exact && g.table).sort((a, b) => b.n - a.n);
+  // Recorded playtest games (assets/mekari.js) are listed when the box is ticked or when one is opened by its address; their numbers are times.
+  let plays = [];
+  if (store.get('tk-az-playtest', false) || +n > 1e11) {
+    const at = location.hash; $('#app').innerHTML = '<p class="muted">Loading…</p>';
+    try { await loadMekari(); await mkLoadData(); plays = await mkPlays(); } catch (e) { toast(`Could not load the playtest games: ${e.message}`); }
+    if (location.hash !== at) return;
+  }
+  const games = [...plays, ...real], any = plays.find(x => x.n === +n) || S.games.find(x => x.n === +n);
+  if (!any && +n > 1e11) toast('This playtest game is not saved in this browser.');
+  const info = x => x.play ? mkPlayInfo(x) : [x.winner && `${who(x.winner)} won${x.scores && x.scores.Alex != null ? ` ${x.scores.Alex}–${x.scores.Furf} (Alex–Furf)` : ''}${x.ended_by === 'concession' ? ' by concession' : ''}`,
     x.decks && `${who('Alex')} ${deckTag(x.decks.Alex)} vs ${who('Furf')} ${deckTag(x.decks.Furf)}`, x.first && `${who(x.first)} went first`, x.date && esc(x.date), x.duration_min && x.duration_min + ' min', x.notes && esc(x.notes)].filter(Boolean).join(' · ');
   if (any && !(any.exact && any.table)) { $('#app').innerHTML = `<h1>Replay · game ${any.n}</h1><div class="panel"><p class="small">${info(any)}</p><p class="muted">No replay for this game: it was ${any.type === 'bga' ? 'imported without move data' : 'played live'}, so there are no moves to show.</p></div><p><a href="#/stats/games">← All games</a></p>`; return; }
-  const g = any || games[0];
+  const g = any || real[0] || games[0];
   if (!g) { $('#app').innerHTML = '<p>No games with full data.</p>'; return; }
   let preset = card && t ? decodeURIComponent(card) : null;
   CK_EMBED = null;
   const opt = store.get('tk-az-opts', {});
   $('#app').innerHTML = `<h1>Replay</h1>
-    <div class="panel azbar"><button class="ghost" id="azPrev" title="Older game" aria-label="Older game">‹</button><select id="azGame" aria-label="Game">${games.map(x => `<option value="${x.n}" ${x.n === g.n ? 'selected' : ''}>Game ${x.n}${x.date ? ' · ' + esc(x.date) : ''}${x.winner ? ' · ' + esc(x.winner) + ' won' : ''}</option>`).join('')}</select><button class="ghost" id="azNext" title="Newer game" aria-label="Newer game">›</button>
-      ${g.type === 'bga' ? `<a class="small" href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a>` : ''}<a class="small" href="#/stats/games">all games</a><span class="azstate small">Position: <span id="ckState"></span></span><div class="azinfo small muted">${info(g)}</div></div>
+    <div class="panel azbar"><button class="ghost" id="azPrev" title="Older game" aria-label="Older game">‹</button><select id="azGame" aria-label="Game">${games.map(x => `<option value="${x.n}" ${x.n === g.n ? 'selected' : ''}>${x.play ? esc(mkPlayLabel(x)) + '</option>' : `Game ${x.n}${x.date ? ' · ' + esc(x.date) : ''}${x.winner ? ' · ' + esc(x.winner) + ' won' : ''}</option>`}`).join('')}</select><button class="ghost" id="azNext" title="Newer game" aria-label="Newer game">›</button>
+      ${g.type === 'bga' ? `<a class="small" href="https://boardgamearena.com/gamereview?table=${g.table}" target="_blank" rel="noopener">open on BGA</a>` : ''}<a class="small" href="#/stats/games">all games</a><label class="small" title="Also list the games recorded on the Playtesting page"><input type="checkbox" id="azPt" ${store.get('tk-az-playtest', false) ? 'checked' : ''}> Include playtest games</label><span class="azstate small">Position: <span id="ckState"></span></span><div class="azinfo small muted">${info(g)}</div></div>
     <div id="azTop"></div>
     <div class="ckgrid azgrid az2"><div class="azleft"><div class="panel azwin"><div class="azhead"><div id="azTurn"></div><button class="ghost small" id="azWide"></button></div><div id="azIn"><div id="azCtl"><p class="muted">Loading…</p></div></div><p id="azNote" class="small muted aznote"></p><div id="azBoard"></div></div><div class="panel az2tasks" id="azTasks"></div><div id="azLog"></div><details class="panel logacc" id="azFull"><summary><b>Whole game log</b></summary><div class="log" id="azFullLog"><p class="muted small">Loading…</p></div></details></div>
       <div class="az2right"><div id="azHands" class="azhands az2hands"></div>
@@ -1474,7 +1482,9 @@ async function pageAnalyze(n, t, card) {
   const pick = d => { const i = games.indexOf(g) + d; if (games[i]) location.hash = base + games[i].n; };
   $('#azGame').onchange = e => { location.hash = base + e.target.value; };
   $('#azPrev').onclick = () => pick(1); $('#azNext').onclick = () => pick(-1);
-  const steps = await ckSteps(g);
+  $('#azPt').onchange = e => { store.set('tk-az-playtest', e.target.checked); if (e.target.checked || !g.play) { history.replaceState(null, '', base + g.n); route(); if (e.target.checked) checkPlays = true; } else location.hash = base; };
+  if (checkPlays) { checkPlays = false; toast(plays.length ? `${plays.length} playtest game${plays.length === 1 ? '' : 's'} added to the list of games.` : 'No playtest games saved yet. Games played on the Playtesting page appear here.'); }
+  const steps = g.play ? await mkPlayOn(g) : await ckSteps(g);
   if (!$('#azCtl')) return;
   if (!steps || !steps.length) { $('#azCtl').innerHTML = '<p class="muted">This game has no replay data.</p>'; return; }
   // A turn in the address starts at the start of that turn (the last step before it).
@@ -1512,11 +1522,11 @@ async function pageAnalyze(n, t, card) {
     const icon = p => artOn() && R.decks ? `<svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true">${artPieceSVG(13, 13, 26, R.decks[p], 0)}</svg>` : '';
     const frame = (p, role, score, line, cards, turn) => `<div class="panel az2hand ${turn ? 'turn' : ''}" style="--c:var(--${p === 'Alex' ? 'alex' : 'furf'})"><div class="az2hh">${icon(p)}<b class="p-${p}">${esc(p)}</b><span class="ckyou ${role === 'you' ? '' : 'opp'}">${role}</span>${score}</div>
       <p class="small muted az2line">${line}</p><div class="az2cards" data-nocard>${cards}</div></div>`;
-    const op = CK.opp, cap = (h, t) => `<div class="az2cap">${h}<span class="small muted">${t}</span></div>`;
+    const front = p => st.fab && st.fab[p] ? ' · in front: Fabricator' : '', op = CK.opp, cap = (h, t) => `<div class="az2cap">${h}<span class="small muted">${t}</span></div>`;
     const oppCards = (st.hand && st.hand[op] || []).map((x, k) => [ord(x), k, x]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => R.cardBox(x[2], op)).join('')
       + (st.pending && st.pending[op] ? cap(R.cardBox(st.pending[op], op), 'pending (−2)') : '') + (st.frozen && st.frozen[op] || []).map(x => cap(R.cardBox(x, op, true), 'frozen effect')).join('');
-    $('#azHands').innerHTML = frame(CK.me, 'you', ckScoreSideHTML('me'), `${c.mn} pieces on the board (${c.mu} upgraded)`, parts.slotsHTML, true)
-      + frame(op, 'opponent', ckScoreSideHTML('opp'), `${c.on} pieces on the board (${c.ou} upgraded)`, oppCards || '<span class="small muted">no cards</span>', false);
+    $('#azHands').innerHTML = frame(CK.me, 'you', ckScoreSideHTML('me'), `${c.mn} pieces on the board (${c.mu} upgraded)${front(CK.me)}`, parts.slotsHTML, true)
+      + frame(op, 'opponent', ckScoreSideHTML('opp'), `${c.on} pieces on the board (${c.ou} upgraded)${front(op)}`, oppCards || '<span class="small muted">no cards</span>', false);
     $('#azOpts').innerHTML = parts.cardsExtra;
     // The tasks on offer and the next one, always in view (the checker's tick boxes stay in its own tab).
     const tk = (t, next) => { const d = t && S.cards.tasks.find(x => x.name === t);
@@ -1838,16 +1848,20 @@ function pageLocked() {
 
 // The Mekari playtest page (assets/mekari.js) is loaded only when it is opened.
 let mekariReady = null;
-function openMekari(...args) {
-  $('#app').innerHTML = '<p class="muted">Loading…</p>';
+function loadMekari() {
   const v = ([...document.scripts].map(s => s.src).find(s => /app\.js\?v=/.test(s)) || '').match(/v=(\d+)/), q = v ? '?v=' + v[1] : '';
   const script = f => new Promise((ok, no) => { const el = document.createElement('script'); el.src = `assets/${f}${q}`; el.onload = ok; el.onerror = () => no(new Error(f)); document.head.append(el); });
-  mekariReady = mekariReady || (async () => { await new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'assets/mekari.css' + q; l.onload = l.onerror = ok; document.head.append(l); }); await script('mekari-art.js'); await script('mekari.js'); })();
-  mekariReady.then(() => { if (/^#\/mekari/.test(location.hash)) pageMekari(...args); }).catch(e => { mekariReady = null; $('#app').innerHTML = `<p class="bad">Could not load the page: ${esc(e.message)}</p>`; });
+  mekariReady = mekariReady || (async () => { await new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'assets/mekari.css' + q; l.onload = l.onerror = ok; document.head.append(l); }); await script('mekari-art.js'); await script('playlog.js'); await script('mekari.js'); })();
+  return mekariReady;
+}
+function openMekari(...args) {
+  $('#app').innerHTML = '<p class="muted">Loading…</p>';
+  loadMekari().then(() => { if (/^#\/mekari/.test(location.hash)) pageMekari(...args); }).catch(e => { mekariReady = null; $('#app').innerHTML = `<p class="bad">Could not load the page: ${esc(e.message)}</p>`; });
 }
 
 /* ---------------- router ---------------- */
 function route() {
+  if (typeof mkPlayOff === 'function') mkPlayOff();
   const [, page, arg, arg2, arg3] = (location.hash || '#/stats').split('/');
   document.querySelectorAll('#nav a, #more a').forEach(a => a.classList.toggle('on', a.getAttribute('href').split('/')[1] === page));
   const nav = document.getElementById('nav'), cur = nav.querySelector('.on'); if (cur) nav.scrollLeft = cur.offsetLeft - nav.offsetLeft - (nav.clientWidth - cur.offsetWidth) / 2; // on a phone the bar scrolls sideways: keep the current page in view

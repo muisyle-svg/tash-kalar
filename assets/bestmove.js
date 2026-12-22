@@ -89,6 +89,7 @@ function bmActual(g, steps, i, pos, at = null) {
   const end = { ...pos, board, hand: kept, pending: school === 'Etherweave' ? (st.pending && st.pending[p]) || null : null,
     frozen: school === 'Everfrost' ? ((st.frozen && st.frozen[p]) || [])[0] || null : null, discard: ckDiscOf(st, p, school), flare: fl, actions: 0,
     myPoints: (pos.myPoints || 0) + tasks.slice(0, -1).reduce((a, x) => a + pts(x), 0) };
+  if (st.fab) { delete end.start; end.fab = st.fab[p] || 0; end.ofab = st.fab[PEOPLE.find(q => q !== p)] || 0; } // playtest games
   delete end.mot; end.supply = ckSupplyFrom(board, ckCapOf(st, p));
   const summ = ev.filter(x => x.k === 'summon' || x.k === 'legend').map(x => x.card || x.name);
   // The turn as it was played, one group per BGA move: what the player did (from the replay's plain-English log) and the board after.
@@ -165,7 +166,7 @@ function bmRemember(id, sig, size, r) {
 function bmRecall(id, sig) { const e = store.get(BM_IDX, []).find(x => x.id === id && x.sig === sig); return e ? store.get(BM_PRE + id, null) : null; }
 // Everything a search of the position on screen needs, and its signature.
 async function bmSetup(peek) {
-  const g = S.games.find(x => x.n === CK.game), id = bmId(peek), steps = g && await ckSteps(g); if (!steps || !ckPristine() || bmId(peek) !== id) return null;
+  const g = gameOf(CK.game), id = bmId(peek), steps = g && await ckSteps(g); if (!steps || !ckPristine() || bmId(peek) !== id) return null;
   const i = steps.findIndex(x => x.turn === CK.turn && x.p); if (i < 1) return null;
   const info = bmInfo(g, steps, i, peek), pos = ckPos();
   info.doneSoFar = bmDoneSoFar(steps, i, CK.at, steps[i].p);
