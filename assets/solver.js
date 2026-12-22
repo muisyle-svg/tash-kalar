@@ -59,6 +59,7 @@ const SV = (() => {
       }
       const eff = c.effect || '';
       CID[c.name] = Object.keys(CID).length + 1;
+      if (c.lt) { CARD_LT[c.name] = c.lt; CARD_PTS[c.name] = c.pts; }
       CARD[c.name] = { name: c.name, deck, rank: c.level, hasX, xNeed, special, vars, warp: /🌀\s*Warp/.test(eff), frozen: /❄\s*Frozen/.test(eff), legend: deck === 'Legends' };
     };
     for (const d of cards.decks) for (const c of d.cards) add(c, d.name);
@@ -98,7 +99,7 @@ const SV = (() => {
   const quiet = f => { const r = REC; REC = false; try { return f(); } finally { REC = r; } };
   const clone = s => { const t = clone0(s); if (REC) t.ops = s.ops; return t; };
   const clone0 = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
-    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh });
+    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, tok: s.tok, otok: s.otok, ogw: s.ogw });
   // Boards are copied for every position looked at. Chrome's engine copies a plain array much faster than an Int8Array (short turns
   // took about half the time, 2026-12-21); Safari's (every iPhone browser) is the other way round. Same results either way.
   const PLAIN = typeof navigator !== 'undefined' && /Chrome\//.test(navigator.userAgent || '') || typeof process !== 'undefined' && !!process.versions && !!process.versions.v8 && !process.versions.bun;
@@ -114,7 +115,7 @@ const SV = (() => {
     feed(s.act + 100); for (const c of s.hand) feed(cid(c)); feed(1000); feed(cid(s.pend)); feed(cid(s.frozen)); feed(s.flare + 2000);
     for (const c of s.disc) feed(cid(c)); feed(1001); feed(s.gw + 3000);
     for (const x of s.sup) feed(x); for (const x of s.d) feed(Math.min(x, 9)); for (const x of s.sm) feed(Math.min(x, 3));
-    feed(s.hit); feed(s.xd); feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000); if (s.al) feed(6000 + s.al); if (s.hh) feed(6100);
+    feed(s.hit); feed(s.xd); feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000); if (s.al) feed(6000 + s.al); if (s.hh) feed(6100); if (s.tok >= 0) feed(6200 + s.tok); if (s.otok >= 0) feed(6300 + s.otok); if (s.ogw >= 0) feed(6400 + s.ogw);
     if (s.q.length) { const k = JSON.stringify(s.q); for (let i = 0; i < k.length; i++) feed(k.charCodeAt(i)); }
     return [(H1 >>> 0) || 1, H2 >>> 0];
   }
@@ -125,16 +126,21 @@ const SV = (() => {
   const empties = (s, f) => SQS.filter(i => s.b[i] === 0 && (!f || f(i)));
   const counts = s => { let mn = 0, mu = 0, on = 0, ou = 0, mc = 0, oc = 0; for (const i of SQS) { const v = s.b[i]; if (v > 0) { mn++; if (v > 1) mu++; else mc++; } else if (v < 0) { on++; if (v < -1) ou++; else oc++; } } return { mn, mu, on, ou, mc, oc }; };
 
+  // Marks on pieces besides your own Gateway (s.gw): the Replicator token (tok = yours, otok = the opponent's) and the opponent's
+  // Gateway (ogw). Only the Mekari page (assets/mekari.js) sets them; -1 everywhere else.
+  const dropMarks = (s, i) => { if (s.tok === i) s.tok = -1; if (s.otok === i) s.otok = -1; if (s.ogw === i) s.ogw = -1; };
+  const moveMarks = (s, a, b) => { if (s.tok === a) s.tok = b; if (s.otok === a) s.otok = b; if (s.ogw === a) s.ogw = b; };
+  const swapMarks = (s, a, b) => { for (const k of ['tok', 'otok', 'ogw']) s[k] = s[k] === a ? b : s[k] === b ? a : s[k]; };
   // Destroy the piece on square i (enemy pieces count for destruction tasks unless `free`; `x` = how many it counts as).
   function kill(s, i, free = false, x = 1, removed = false) {
     const v = s.b[i]; if (!v) return; note(s, 'kill', i);
     if (v < 0 && !free) s.d[R(v) - 1] += x * s.mult;
     if (!removed) s.sup[(v > 0 ? 0 : 2) + (R(v) === 3 ? 1 : 0)]++;
-    if (s.gw === i) s.gw = -1;
+    if (s.gw === i) s.gw = -1; dropMarks(s, i);
     s.b[i] = 0;
   }
   // s.mv: the last move made in this state (not cloned, not hashed): lets the step-by-step text name moves onto your own pieces.
-  function moveP(s, a, b) { s.mv = [a, b, s.b[b]]; note(s, 'move', a, b); if (s.b[b]) { if (REC) quiet(() => kill(s, b)); else kill(s, b); } s.b[b] = s.b[a]; s.b[a] = 0; if (s.gw === a) s.gw = b; }
+  function moveP(s, a, b) { s.mv = [a, b, s.b[b]]; note(s, 'move', a, b); if (s.b[b]) { if (REC) quiet(() => kill(s, b)); else kill(s, b); } s.b[b] = s.b[a]; s.b[a] = 0; if (s.gw === a) s.gw = b; moveMarks(s, a, b); }
   // Put a new piece of `owner` (+1 / −1) and rank r on empty square i, if the supply has one.
   function place(s, i, owner, r) {
     const k = (owner > 0 ? 0 : 2) + (r === 3 ? 1 : 0); if (s.sup[k] <= 0 || s.b[i]) return false;
@@ -142,7 +148,8 @@ const SV = (() => {
   }
   function upg(s, i) {
     const v = s.b[i], r = R(v), o = v > 0 ? 0 : 2; if (!v || r === 3) return false;
-    if (r === 2) { if (s.sup[o + 1] <= 0) return false; s.sup[o + 1]--; s.sup[o]++; if (s.gw === i) s.gw = -1; }
+    if (r === 2) { if (s.sup[o + 1] <= 0) return false; s.sup[o + 1]--; s.sup[o]++; if (s.gw === i) s.gw = -1; if (s.ogw === i) s.ogw = -1; }
+    if (s.tok === i) s.tok = -1; if (s.otok === i) s.otok = -1;
     s.b[i] = Math.sign(v) * (r + 1); note(s, 'up', i); return true;
   }
   function downg(s, i) {
@@ -279,7 +286,7 @@ const SV = (() => {
     t.q.push(c.frozen ? { k: 'frz', c: name, ...(kl ? { kd: kd0 } : {}) } : { k: 'disc', c: name, ...(kl ? { kd: kd0 } : {}) });
     t.q.push({ k: '@' + name, sq, v: vi, u: used, des: des ? 1 : 0, ...(own ? { own: 1 } : {}) }); // des / own: an enemy / own piece was destroyed by the summoning
     if (!picks) return [t];
-    return picks.map(i => { const u = clone(t); u.b[i] = 0; if (u.gw === i) u.gw = c.deck === 'Nethervoid' && r < 3 ? sq : -1; u.lab = ['summon', name, sq, i]; return u; });
+    return picks.map(i => { const u = clone(t); u.b[i] = 0; dropMarks(u, i); if (u.gw === i) u.gw = c.deck === 'Nethervoid' && r < 3 ? sq : -1; u.lab = ['summon', name, sq, i]; return u; });
   }
 
   /* ---------- card effects ---------- */
@@ -290,6 +297,58 @@ const SV = (() => {
   // All subsets of `arr` with size between lo and hi.
   function subsets(arr, lo, hi) { const out = []; const rec = (i, cur) => { if (cur.length >= lo) out.push(cur.slice()); if (cur.length === hi) return; for (let j = i; j < arr.length; j++) { cur.push(arr[j]); rec(j + 1, cur); cur.pop(); } }; rec(0, []); return out; }
   const withT = (s, f) => { const t = clone(s); return f(t) === false ? [] : [t]; };
+
+  // ---- Mekari (Alex's own school, data/mekari.json; played on #/mekari only) ----
+  // While a person plays (HAND), a state may carry `clk`: the squares to click for it on the board (assets/mekari.js), and long effects
+  // are cut into steps. The end positions are the same either way.
+  let HAND = false;
+  const clk = (t, sq, ks, label, o) => { if (HAND) t.clk = { sq, ks, label, ...o }; return t; };
+  const MKN = { s: 'Move', c: 'Combat move', P: 'Push', Q: 'Combat Push', L: 'Pull', D: 'Drag' };
+  H.repl = s => { if (s.tok < 0 || s.sup[0] <= 0) return [s]; const q = NEI[s.tok].filter(j => !s.b[j]); if (!q.length) return [s]; return q.map(j => { const t = clone(s); place(t, j, 1, 1); return t; }); };
+  const NLP = (s, i) => i >= 0 && s.b[i] !== 0 && R(s.b[i]) < 3;
+  // One Mekari move of own piece a in direction d: s/c = standard/combat move, P/Q = push / combat push, L/D = pull / drag. -> [state, {old: new}]
+  function mkMove(s, a, d, m) {
+    const b = STEP[a][d]; if (b < 0) return null;
+    if (m === 's' || m === 'c') { if (!(m === 's' ? canStd : canCmb)(s, a, b)) return null; const t = clone(s); moveP(t, a, b); return [t, { [a]: b }]; }
+    if (m === 'P' || m === 'Q') { if (!s.b[b] || R(s.b[b]) > R(s.b[a])) return null; const c = STEP[b][d]; if (c < 0 || !(m === 'P' ? canStd : canCmb)(s, b, c)) return null;
+      const t = clone(s); moveP(t, b, c); moveP(t, a, b); return [t, { [a]: b, [b]: c }]; }
+    const e = STEP[a][(d + 4) % 8]; if (e < 0 || !s.b[e] || R(s.b[e]) > R(s.b[a]) + (m === 'D' ? 1 : 0) || !canStd(s, a, b)) return null;
+    const t = clone(s); moveP(t, a, b); moveP(t, e, a); return [t, { [a]: b, [e]: a }];
+  }
+  // Up to n such moves (ms = allowed kinds). p: a given piece; x: excluded square; u: squares of pieces already used (null = may repeat).
+  H.mk = (s, st) => {
+    const out = [s], from = st.p >= 0 ? (s.b[st.p] > 0 ? [st.p] : []) : SQS.filter(i => s.b[i] > 0 && i !== st.x && !(st.u && st.u.includes(i)));
+    for (const a of from) for (let d = 0; d < 8; d++) for (const m of st.ms) { const r = mkMove(s, a, d, m); if (!r) continue; const [t, mp] = r, g = i => mp[i] ?? i;
+      if (st.n > 1) push(t, { ...st, n: st.n - 1, p: st.p >= 0 ? g(st.p) : -1, x: st.x >= 0 ? g(st.x) : -1, u: st.u ? [...st.u.map(g), g(a)] : null, ...(st.once ? { ms: st.ms.replace(m, '') } : {}) });
+      out.push(clk(t, [a, STEP[a][d]], ['move', 'to'], MKN[m])); }
+    return out;
+  };
+  E['Shifter'] = (s, st) => H.mk(s, { k: 'mk', n: 2, p: -1, x: st.sq, u: null, ms: 'sP' });
+  E['Redirector'] = (s, st) => H.mk(s, { k: 'mk', n: 2, p: st.sq, x: -1, u: null, ms: 'sL' });
+  E['Actuator'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { const j = STEP[st.sq][d]; if (!NLP(s, j)) continue; const e = STEP[j][d]; if (e < 0 || s.b[e]) out.push(...withT(s, t => kill(t, j))); } return out; };
+  E['Transposer'] = s => { const out = [s]; for (const a of SQS) if (NLP(s, a)) for (const b of NEI[a]) if (b > a && NLP(s, b)) {
+    const t = clone(s), v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; note(t, 'swap', a, b); for (const k of ['tok', 'otok', 'ogw', 'gw']) t[k] = t[k] === a ? b : t[k] === b ? a : t[k]; out.push(t);
+    if (t.b[a] > 0 && t.b[b] > 0) for (const i of [a, b]) if (t.b[i] === 1) out.push(...withT(t, u => { upg(u, i); })); } return out; };
+  E['Adjuster'] = (s, st) => H.mk(s, { k: 'mk', n: 2, p: st.sq, x: -1, u: null, ms: 'cQ', once: 1 });
+  E['Leverguard'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { const j = STEP[st.sq][d]; if (j < 0 || s.b[j] >= 0) continue; const e = STEP[j][d]; if (!canStd(s, j, e)) continue; const t = clone(s); if (R(t.b[j]) === 3) t.act++; moveP(t, j, e); out.push(clk(t, [j], ['away'])); } return out; };
+  E['Flipper Robot'] = (s, st, v) => { const q = markSq(st, v, 'r'); if (q.length < 2) return [s]; const out = [s]; for (const [a, b] of [q, [q[1], q[0]]]) if (s.b[a] && (R(s.b[a]) === 3 ? canStd : canCmb)(s, a, b)) out.push(...withT(s, t => { moveP(t, a, b); clk(t, [a], ['flip']); })); return out; };
+  E['Duplicator'] = (s, st, v) => { const pl = markSq(st, v, 'r').filter(j => !s.b[j] && place(s, j, 1, 1)); const out = [s]; for (const a of pl) for (const b of NEI[a]) if (canStd(s, a, b)) out.push(...withT(s, t => moveP(t, a, b))); return out; };
+  H.mag = (s, st) => { const out = [push(clone(s), { k: 'magk', p: st.p })]; if (st.n > 0) for (let d = 0; d < 8; d++) { const y = ray(st.p, d), k = y.findIndex(j => s.b[j]); if (k <= 0 || R(s.b[y[k]]) > 2) continue; const t = clone(s); moveP(t, y[k], y[0]); out.push(clk(push(t, { k: 'mag', p: st.p, n: st.n - 1 }), [y[k]], ['pull'])); } return out; };
+  H.magk = (s, st) => opt(s, NEI[st.p].filter(j => s.b[j] === -1).map(j => withT(s, t => kill(t, j))[0]));
+  E['Magnetar'] = (s, st) => { if (HAND) return H.mag(s, { p: st.sq, n: 3 }); const ds = []; for (let d = 0; d < 8; d++) { const y = ray(st.sq, d), k = y.findIndex(j => s.b[j]); if (k > 0 && R(s.b[y[k]]) < 3) ds.push([y[k], y[0]]); }
+    const out = []; for (const set of subsets(ds, 0, 3)) { const t = clone(s); for (const [a, b] of set) moveP(t, a, b); out.push(t); for (const j of NEI[st.sq]) if (t.b[j] === -1) out.push(...withT(t, u => kill(u, j))); } return out; };
+  E['Mass Driver'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { let p = STEP[st.sq][d]; if (p < 0 || !(s.b[p] > 0 && s.b[p] < 3)) continue; const t = clone(s); for (;;) { const b = STEP[p][d]; if (!canCmb(t, p, b)) break; const same = R(t.b[b]) === R(t.b[p]); moveP(t, p, b); p = b; out.push(clone(t)); if (same) break; } } return out; };
+  E['Chain Warden'] = (s, st) => H.mk(s, { k: 'mk', n: 2, p: st.sq, x: -1, u: null, ms: 'sD' });
+  E['Conveyor Belt'] = (s, st, v) => { const [x, y] = xy(st.sq), o = v.r; const same = o[0][0] === o[1][0], line = SQS.filter(i => same ? xy(i)[0] === x + o[0][0] : xy(i)[1] === y + o[0][1]); if (!line.some(i => s.b[i])) return [s];
+    return [line, line.slice().reverse()].map(L => { const t = clone(s); if (HAND) { const d = STEP[L[0]].indexOf(L[1]); note(t, 'dir', d); clk(t, [L[L.length - 1]], ['dir'], null, { dir: d, ray: L.slice(5) }); } for (let k = L.length - 1; k >= 0; k--) { if (!t.b[L[k]]) continue; let p = k; while (p < L.length - 1 && canCmb(t, L[p], L[p + 1])) { moveP(t, L[p], L[p + 1]); p++; } } return t; }); };
+  E['Iron Marshal'] = s => H.mk(s, { k: 'mk', n: 3, p: -1, x: -1, u: [], ms: 'PL' });
+  E['Replicator'] = (s, st) => { s.tok = st.sq; return [s]; };
+  H.boom = (s, st) => { const u = clone(s); kill(u, st.p); for (const j of NEI[st.p]) if (R(u.b[j]) === 1) kill(u, j); return [s, clk(u, [st.p], ['boom'])]; };
+  E['Reactor Knight'] = (s, st) => { if (HAND) return [st.sq, ...NEI[st.sq]].filter(b => b === st.sq || canCmb(s, st.sq, b)).map(b => { const t = clone(s); if (b !== st.sq) moveP(t, st.sq, b); return clk(push(t, { k: 'boom', p: b }), b === st.sq ? [] : [b], b === st.sq ? [] : ['to'], b === st.sq ? 'Stay here' : null); }); const out = []; for (const b of [st.sq, ...NEI[st.sq]]) { if (b !== st.sq && !canCmb(s, st.sq, b)) continue; const t = clone(s); if (b !== st.sq) moveP(t, st.sq, b); out.push(t); out.push(...withT(t, u => { kill(u, b); for (const j of NEI[b]) if (R(u.b[j]) === 1) kill(u, j); })); } return out; };
+  E['Overclock Priest'] = s => { const c = myPieces(s, r => r === 1), out = [s]; for (const a of c) { const rest = c.filter(i => i !== a); const t = clone(s); kill(t, a); t.act++; if (!rest.length) out.push(clk(t, [a], ['kill'])); for (const i of rest) out.push(...withT(t, u => { upg(u, i); clk(u, [a, i], ['kill', 'up']); })); } return out; };
+  E['Assembly Master'] = s => { const q = s.sup[0] > 0 ? empties(s, i => NEI[i].filter(j => s.b[j] > 0).length >= 2) : []; if (!q.length) return [s]; const out = []; for (const i of q) { const t = clone(s); place(t, i, 1, 1); out.push(clk(t, [i], ['place1'])); for (const j of NEI[i]) if (t.b[j] === 1) out.push(...withT(t, u => { upg(u, j); clk(u, [i, j], ['place1', 'up']); })); } return out; };
+  E['Ram Unit'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { const t = clone(s); let p = st.sq; for (let n = 0; n < 2; n++) { const b = STEP[p][d]; if (b < 0 || R(t.b[b]) === 3) break; if (t.b[b]) { const c = STEP[b][d]; if (c >= 0 && canStd(t, b, c)) moveP(t, b, c); } moveP(t, p, b); p = b; out.push(clk(clone(t), [b], ['to'])); } } return out; };
+
 
   // Imperial
   E['Swordmaster'] = (s, st) => opt(s, each(DIAG[st.sq].filter(j => s.b[j] === -1), j => withT(s, t => { kill(t, j); if (t.b[st.sq] > 0) upg(t, st.sq); })));
@@ -500,10 +559,10 @@ const SV = (() => {
   E['Greater Shadow Twin'] = s => s.disc.includes('Lesser Shadow Twin') ? opt(s, allPieces(s, (r, i) => r === 2 && NEI[i].filter(j => s.b[j] > 0).length >= 2).map(j => withT(s, t => kill(t, j))[0])) : [s];
   E['Lesser Shadow Twin'] = s => { if (!s.disc.includes('Greater Shadow Twin')) return [s]; const out = [s]; for (const p of myPieces(s)) for (const set of subsets(NEI[p].filter(j => R(s.b[j]) === 1), 1, 2)) { const t = clone(s); for (const j of set) kill(t, j); out.push(t); } return out; };
   E['Iris of Eternity'] = (s, st) => opt(s, NEI[st.sq].filter(j => R(s.b[j]) === 3).map(j => withT(s, t => kill(t, j))[0]), withT(s, t => { if (!upg(t, st.sq)) return false; if (t.b[st.sq] === 3) { t.sm[4]++; t.hand = t.hand.filter(c => !CARD[c].legend); } }));
-  W['Merchant of Time'] = s => { const c = allPieces(s, (r, i) => !RED[i] && !GREEN[i]); if (!c.length) return [s]; return c.map(i => { const t = clone(s); t.mot = t.b[i]; if (t.gw === i) t.gw = -1; t.b[i] = 0; note(t, 'take', i); return t; }); };
+  W['Merchant of Time'] = s => { const c = allPieces(s, (r, i) => !RED[i] && !GREEN[i]); if (!c.length) return [s]; return c.map(i => { const t = clone(s); t.mot = t.b[i]; if (t.gw === i) t.gw = -1; dropMarks(t, i); t.b[i] = 0; note(t, 'take', i); return t; }); };
   E['Merchant of Time'] = s => { if (!s.mot) return [s]; const r = R(s.mot), out = []; for (const b of SQS) if (!RED[b] && !GREEN[b] && R(s.b[b]) < r) { const t = clone(s); if (t.b[b]) kill(t, b); t.b[b] = t.mot; t.mot = 0; note(t, 'place', b, t.b[b]); out.push(t); } return out.length ? out : [s]; };
   W['Paradox Worm'] = s => { const c = enPieces(s, r => r === 1); const base = c.length ? c.map(j => withT(s, t => upg(t, j))[0]) : [s]; return each(base, t => t.pend && t.pend !== 'Merchant of Time' ? [t, withT(t, u => { u.disc = addDisc(u.disc, u.pend); u.pend = null; })[0]] : [t]); };
-  E['Paradox Worm'] = s => { const out = [s]; for (const a of myPieces(s, r => r < 3)) for (const b of enPieces(s, r => r === R(s.b[a]))) { const t = clone(s); const v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; if (t.gw === a) t.gw = b; note(t, 'swap', a, b); out.push(t); } return out; };
+  E['Paradox Worm'] = s => { const out = [s]; for (const a of myPieces(s, r => r < 3)) for (const b of enPieces(s, r => r === R(s.b[a]))) { const t = clone(s); const v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; if (t.gw === a) t.gw = b; swapMarks(t, a, b); note(t, 'swap', a, b); out.push(t); } return out; };
   W['Polarity Queen'] = s => { const e = s.sup[0] > 0 ? empties(s, i => NEI[i].some(j => s.b[j] < 0)) : []; return e.length ? e.map(i => withT(s, t => place(t, i, 1, 1))[0]) : [s]; };
   E['Polarity Queen'] = (s, st) => {
     const out = [], ps = myPieces(s, (r, i) => r < 3 && i !== st.sq);
@@ -518,7 +577,7 @@ const SV = (() => {
   W['Translocationist'] = s => { s.act++; return [s]; };
   E['Translocationist'] = s => {
     const out = [s]; const hs = myPieces(s, r => r === 2), cs = myPieces(s, r => r === 1);
-    const swap = (t, a, b) => { const v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; if (t.gw === a) t.gw = b; else if (t.gw === b) t.gw = a; note(t, 'swap', a, b); };
+    const swap = (t, a, b) => { const v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; if (t.gw === a) t.gw = b; else if (t.gw === b) t.gw = a; swapMarks(t, a, b); note(t, 'swap', a, b); };
     for (const h of hs) for (const c of cs) { const t = clone(s); swap(t, h, c); out.push(t); for (const h2 of hs) for (const c2 of cs) if (h2 !== h && c2 !== c && h2 > h) { const u = clone(t); swap(u, h2, c2); out.push(u); } }
     return out;
   };
@@ -720,7 +779,7 @@ const SV = (() => {
     const b = newBoard();
     for (const [k, v] of Object.entries(pos.board || {})) { const [x, y] = k.split(',').map(Number); const i = at(x, y); if (i >= 0) b[i] = v; }
     const s = { b, act: pos.actions ?? 2, hand: (pos.hand || []).filter(c => CARD[c]).sort(), pend: pos.pending && CARD[pos.pending] ? pos.pending : null, frozen: pos.frozen && CARD[pos.frozen] ? pos.frozen : null,
-      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null };
+      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: pos.repl ? [{ k: 'repl' }] : [], hit: 0, xd: 0, pr: null, tok: pos.tok ?? -1, otok: pos.otok ?? -1, ogw: pos.ogw ?? -1 };
     for (const c of pos.discard || []) s.disc = addDisc(s.disc, c);
     // Mid-turn start: what was already done this turn (enemy pieces destroyed, beings summoned, discard action used).
     if (pos.al) s.al = pos.al; if (pos.hh) s.hh = 1; if (pos.xd) s.xd = pos.xd; if (pos.done) { if (pos.done.al) s.al = pos.done.al; if (pos.done.xd && !pos.xd) s.xd = pos.done.xd; if (pos.done.d) s.d = pos.done.d.slice(0, 3); if (pos.done.sm) s.sm = pos.done.sm.slice(0, 5); if (pos.done.du) s.du = 1; }
@@ -1111,7 +1170,7 @@ const SV = (() => {
     const flares = (info.flares || []).filter(i => FLARES[i]);
     REL = null; DISC_ANY = true;
     const s0 = initState(pos);
-    const count = s => { let mL = 0, oL = 0; const c = counts(s); for (const i of SQS) { if (s.b[i] === 3) mL++; else if (s.b[i] === -3) oL++; } return { ...c, mL, oL }; };
+    const count = s => { let mL = 0, oL = 0; const c = counts(s); for (const i of SQS) { if (s.b[i] === 3) mL++; else if (s.b[i] === -3) oL++; } return { ...c, mL, oL, tk: (s.tok >= 0 ? 1 : 0) - (s.otok >= 0 ? 1 : 0) }; };
     const NOGOAL = {};
     // Score, end trigger and draws at the end of the turn for a claim.
     const endOf = (s, c, claim) => {
@@ -1166,7 +1225,7 @@ const SV = (() => {
       return { P, m, Rm: best.Rm, Ro: best.Ro, RmA: Rm, RoA: Ro, sd: best.sd };
     };
     const tbOf = c => c.mu !== c.ou ? Math.sign(c.mu - c.ou) : Math.sign(c.mn - c.on);
-    const matOf = c => W.up * (c.mu - c.ou) + W.pc * (c.mn - c.on);
+    const matOf = c => W.up * (c.mu - c.ou) + W.pc * (c.mn - c.on + 1.7 * (c.tk || 0)); // tk: a Replicator token makes about 1.7 more pieces
     // Quick score for every end position: score, trigger, flare exposure, material; average next turns.
     // The opponent's expected task points next turn, from the board alone (cheap enough for every end position).
     // Also their set-ups for the turn after (two-turn plans), so that positions that break them up get a full rating.
@@ -1537,7 +1596,7 @@ const SV = (() => {
     conf = Math.max(.3, Math.min(.92, conf));
     mark('done');
     return { W, ok: true, phases, pvN, mode, beam: beamW, beamP, stop: complete ? 'done' : stopWhy || 'time', seeds, limit, nodes, ends, complete, ms: Date.now() - t0, groups: groups.size, evaluated: ev.length, conf, gap, teN, sameVariants, nextVariant: nextVariant ? { P: nextVariant.P } : null,
-      best: out(best), alts: plans.slice(1, 7).map(out), ...(opts.debug ? { debug: plans.filter(x => opts.debug.test(x.sig)).slice(0, 2).map(out) } : {}), plans: plans.length, planList: plans.slice(0, 80).map(x => [x.sig, Math.round(x.P * 1000) / 1000, Math.round(x.m * 100) / 100]) };
+      best: out(best), alts: plans.slice(1, opts.state ? 40 : 7).map(out), ...(opts.debug ? { debug: plans.filter(x => opts.debug.test(x.sig)).slice(0, 2).map(out) } : {}), plans: plans.length, planList: plans.slice(0, 80).map(x => [x.sig, Math.round(x.P * 1000) / 1000, Math.round(x.m * 100) / 100]) };
   }
 
   // Which halves of the flare are usable on this board (the same rule the site uses elsewhere).
@@ -1545,9 +1604,10 @@ const SV = (() => {
   const MODELLED = () => Object.keys(CARD).filter(n => !E[n]);
   /* ---------- playing a turn by hand (puzzles) ---------- */
   // Every legal next state from s, each with s.ops = what it changes on the board (see REC). The discard action is always offered.
-  function choices(s) {
-    const d = DISC_ANY; REL = null; REC = true; DISC_ANY = true;
-    try { const t = clone(s); t.ops = []; t.lab = null; return successors(t, {}); } finally { REC = false; DISC_ANY = d; }
+  // flat: keep the effects as the search resolves them (to follow a searched line), instead of the steps for playing by hand.
+  function choices(s, flat) {
+    const d = DISC_ANY; REL = null; REC = true; DISC_ANY = true; HAND = !flat;
+    try { const t = clone(s); t.ops = []; t.lab = null; return successors(t, {}); } finally { REC = HAND = false; DISC_ANY = d; }
   }
   return { persist, setCards, solve, choices, judge, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy, readyCost, patternGap, spotCount, NEI: () => NEI, CENTRAL: () => CENTRAL, placementsFor, RED, GREEN, SQS, colorKey, summonKey, H2BAR } };
 })();
@@ -1556,9 +1616,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = SV;
 else if (typeof importScripts === 'function' && typeof document === 'undefined') {
   // Web Worker: {cards, pos, goals: [goal...], limit} -> one {i, ok, nodes} message per goal, then {done:true}.
   self.onmessage = e => {
-    const { cards, pos, goals, limit, trace, best, ms, actual } = e.data;
+    const { cards, pos, goals, limit, trace, best, ms, actual, play } = e.data;
     try {
       SV.setCards(cards);
+      if (play) { const r = SV.bestMove(pos, play, { limit, ms, state: true }); self.postMessage({ play: { best: r.best, alts: r.alts } }); return; } // the computer's turn on the Mekari page
       if (best) { const r = SV.bestMove(pos, best, { limit, ms, progress: p => self.postMessage({ progress: p }) });
         // The move actually played (end of the turn rebuilt from the replay), rated the same way.
         if (actual) try { const [a] = SV.bestMove({ ...pos, myPoints: actual.pos.myPoints }, best, { rate: [{ s: SV._.initState(actual.pos), claim: actual.claim, disc: actual.disc ? 1 : 0, ret: actual.ret }], endInfo: true }); r.actual = { P: a.P, m: a.m, f: a.f, end: a.end }; } catch (err) { r.actualError = String(err && err.message || err); }
