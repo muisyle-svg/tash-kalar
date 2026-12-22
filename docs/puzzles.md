@@ -20,6 +20,7 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 
 - `PZE` (top half, also runs in Node) is the engine. Every choice comes from `SV.choices(state)` = the solver's own `successors`, so play and search follow the same rules. In that mode the solver notes each board change in `state.ops`; searches leave it off.
 - Effects are played on the board (Alex: not in a submenu). `clickable` turns each option into the squares to click, `narrow` reads the clicks, `soFar` shows the board with the clicks carried out so far. Direction cards (Cannon, Gun Tower, Fire Dragon) show arrows: click one, or any square that way, and everything in that direction resolves (the solver notes `['dir', d]`).
+- `options(s, true)` (what the pages click on) also keeps different ways to the same end position, such as every placement of the Storm Elemental's piece; `options(s)` keeps one per position (solutions, automatic steps).
 - The window asks only what the board cannot show: `modes` = the same square could mean two things (move or upgrade, rank of Storm Elemental's piece), either/or cards (`MENU`), stopping early, and options off the board (gain an action, discard).
 - A summon that fits in several ways goes straight to its effect over all ways (`fold`); only a missing piece in the supply asks first which piece to pick up. Steps with one option play themselves (`settle`).
 - The card stays in the hand, marked "resolving", until its effect has finished. Reset also works while the solution is showing.
