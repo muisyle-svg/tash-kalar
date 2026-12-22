@@ -229,6 +229,7 @@ async function pzLoad() {
 }
 const pzSolved = () => store.get('tk-puzzles', []);
 const pzScored = p => p.goals.some(g => g === 'win' || g.points); // the tasks on offer matter
+const PZ_SKINS = ['Northern', 'Southern']; // the same pieces for you (teal) and the opponent (red) in every puzzle, whatever the cards
 const pzHand = h => { const L = legendSet(); return h.slice().sort((a, b) => L.has(a) - L.has(b) || a.localeCompare(b)); }; // beings, then legends (the flare is drawn last)
 const pzGoals = p => p.goals.map(PZE.goalText);
 const pzName = p => { const b = p.title ? null : PZ_BATCH.find(b => b.key === p.batch); return p.title || (b ? `${b.title} ${PZ_LIST.filter(x => x.batch === b.key).indexOf(p) + 1}` : `Puzzle ${p.id}`); };
@@ -281,7 +282,7 @@ function pzBoard(s, p, o = {}) {
     if (v) {
       out += `<g class="pzpc ${o.hop && v > 0 ? 'hop' : has(o.pop, i) ? 'pop' : ''}" ${o.hop ? `style="animation-delay:${(c + 9 - r) * 45}ms"` : ''}>`;
       const cx = x + cell / 2, cy = y + cell / 2, a = Math.abs(v), rad = cell * .34;
-      if (art) out += artPieceSVG(cx, cy, cell * .86, v > 0 ? p.skins[0] : p.skins[1], a - 1);
+      if (art) out += artPieceSVG(cx, cy, cell * .86, PZ_SKINS[v > 0 ? 0 : 1], a - 1);
       else out += `${a === 3 ? `<circle cx="${cx}" cy="${cy}" r="${rad + 5}" fill="#d9a520" stroke="#fff" stroke-width="2"/>` : ''}<circle cx="${cx}" cy="${cy}" r="${rad}" fill="var(--${v > 0 ? 'alex' : 'furf'})" stroke="#fff" stroke-width="2"/>${a === 2 ? `<circle cx="${cx}" cy="${cy}" r="${rad * .45}" fill="none" stroke="#fff" stroke-width="2.5"/>` : ''}${a === 3 ? `<text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="14" font-weight="700" style="fill:#fff">L</text>` : ''}`;
       out += '</g>';
     }
@@ -294,7 +295,7 @@ function pzBoard(s, p, o = {}) {
   }
   return out + '</svg>';
 }
-const pzPiece = (v, p) => `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${artOn() ? artPieceSVG(12, 12, 24, v > 0 ? p.skins[0] : p.skins[1], 0) : `<circle cx="12" cy="12" r="9" fill="var(--${v > 0 ? 'alex' : 'furf'})"/>`}</svg>`;
+const pzPiece = (v, p) => `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${artOn() ? artPieceSVG(12, 12, 24, PZ_SKINS[v > 0 ? 0 : 1], 0) : `<circle cx="12" cy="12" r="9" fill="var(--${v > 0 ? 'alex' : 'furf'})"/>`}</svg>`;
 function pzOpen(p, fresh) {
   const old = fresh && PZ && PZ.p === p ? PZ : store.get('tk-puzzle-save', {})[p.id] || {};
   PZ = { p, hist: [{ s: PZE.start(p.pos), lines: [], path: [] }], card: null, sq: null, clicks: null, res: null, sol: null, at: 0, past: [], t: old.t || 0, tries: old.tries || 0, seen: !!old.seen, done: !!old.done };
@@ -415,7 +416,7 @@ function pzRender() {
   }
   const e = PZE.check(p.pos, p.goals, s), res = PZ.res, used = PZ.hist.length > 1;
   const canFl = kind('flare');
-  const card = (name, k, note, on) => `<button type="button" class="ckslot pzc ${PZ.card && PZ.card.name === name && PZ.card.k === k ? 'on' : ''} ${on ? '' : 'dim'}" data-card-k="${k}" data-name="${esc(name)}" ${view || eff ? 'disabled' : ''} ${note === 'resolving' ? 'aria-current="step"' : ''} title="${esc(name)}">${artOn() ? artHTML(name, p.skins[0]) : `<span class="pztxt" data-nocard><b>${esc(name)}</b>${patternHTML((allCards().find(c => c.name === name) || {}).pattern, 12)}</span>`}<small>${esc(note)}</small></button>`;
+  const card = (name, k, note, on) => `<button type="button" class="ckslot pzc ${PZ.card && PZ.card.name === name && PZ.card.k === k ? 'on' : ''} ${on ? '' : 'dim'}" data-card-k="${k}" data-name="${esc(name)}" ${view || eff ? 'disabled' : ''} ${note === 'resolving' ? 'aria-current="step"' : ''} title="${esc(name)}">${artOn() ? artHTML(name, PZ_SKINS[0]) : `<span class="pztxt" data-nocard><b>${esc(name)}</b>${patternHTML((allCards().find(c => c.name === name) || {}).pattern, 12)}</span>`}<small>${esc(note)}</small></button>`;
   if (!view) pzMark();
   // A card stays in the hand until its effect has finished.
   const live = !view && eff ? pzSource() : PZ.sq != null && PZ.card ? PZ.card.name : '', busyFl = /^Flare/.test(live) && s.flare < 0, handNow = pzHand(eff && live && !busyFl && !s.hand.includes(live) && live !== s.pend && live !== s.frozen ? [...s.hand, live] : s.hand);
@@ -427,7 +428,7 @@ function pzRender() {
   <div class="pzgoal"><div class="pzgoals">${p.goals.map((g, i) => `<div class="pzg ${res ? (res.met[i] ? 'yes' : 'no') : ''}">${g.task ? artOn() ? artHTML(g.task, null, 150) : '' : ''}<div><b>${res ? (res.met[i] ? '✓ ' : '✗ ') : ''}${esc(PZE.goalText(g))}</b>${g.want ? `<div class="small">${esc(PZE.goalNote(g))}${g.n > 1 ? ` <b>${PZE.reached(g, shown)} of ${g.n}</b> now.` : ''}</div>` : ''}${g.task ? `<div class="small">${esc(S.cards.tasks.find(t => t.name === g.task).task)}</div>` : g.points ? `<div class="small">Your score minus your opponent's has to go up by ${g.points}. You score one task on offer (${p.pos.offer.map(n => `${esc(n)} ${(S.cards.tasks.find(t => t.name === n) || {}).value}`).join(', ')}) and 1 for each legendary piece you add. Destroying an opposing legendary piece scores you nothing, but costs your opponent 1. Losing one of yours costs you 1.</div>` : g === 'win' ? '<div class="small">This is the last turn. Points decide, then upgraded pieces, then pieces on the board.</div>' : ''}</div></div>`).join('')}</div>
       ${res && (res.ok || pzScored(p)) ? `<p class="pzres ${res.ok ? 'yes' : 'no'}" role="status">${res.ok ? '<b>Solved!</b> ' : '<b>Not yet.</b> '}${pzResText(res, p)}${res.ok && pzAfter(p) ? ` <a class="pzpill dark" href="#/puzzles/${pzAfter(p).id}">Next puzzle</a>` : ''}</p>` : ''}</div>
   <div class="ckgrid pz"><div>
-    <div class="panel"><div id="pzB">${board(fresh && !view ? { pop: h.last } : hop ? { hop } : {})}</div>
+    <div class="panel"><div class="pzwho"><span>${pzPiece(1, p)}<b>You</b></span><span>${pzPiece(-1, p)}Opponent</span></div><div id="pzB">${board(fresh && !view ? { pop: h.last } : hop ? { hop } : {})}</div>
       <div class="pzbar"><button class="pzpill" id="pzUndo" ${PZ.past.length > 1 && !view ? '' : 'disabled'}>Undo</button><button class="pzpill" id="pzReset" ${used || view ? '' : 'disabled'}>Reset</button><button class="pzpill dark" id="pzGo" ${eff || view ? 'disabled' : ''}>Submit</button></div></div>
   </div><div>
     <div class="panel pzstrip" id="pzF">${pzFlare(shown, p, view)}</div>

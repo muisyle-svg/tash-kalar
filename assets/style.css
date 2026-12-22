@@ -365,6 +365,7 @@ button.cklink{padding:1px 8px;font-size:12px}
 .pzboard .mark{stroke:#ff6b5a}.pzboard .gw{stroke:#a66bff;stroke-dasharray:4 3}
 .pzboard text.pzarr{font-size:26px;font-weight:700;fill:#fff;stroke:#123d22;stroke-width:4px;paint-order:stroke;pointer-events:none}.pzask{font-weight:600}.pzc[aria-current] .art,.pzc[aria-current] .pztxt{box-shadow:0 0 0 4px #d9a520}.pzc[aria-current] small{color:var(--ink);font-weight:700}
 .pzstrip{padding:8px 14px;font-size:14px}.pzcount,.pzflh{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}.pzcount>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.pzcount svg{width:18px;height:18px}.pzcount b{margin-right:4px}.pzstrip small{color:var(--muted);font-size:12px}
+.pzwho{display:flex;justify-content:center;gap:24px;margin:0 0 8px;font-size:15px}.pzwho span{display:inline-flex;align-items:center;gap:7px}
 .pzflh{gap:4px 10px;min-height:32px;margin-top:2px}.pzhalf{padding:1px 8px;border-radius:999px;background:#eee7da}.pzhalf.on{background:#d8ecd9;color:#235c35;font-weight:600}.pzflh button{margin-left:auto;padding:3px 12px}
 .pzbar,.pzbtns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.pzbtns.col{flex-direction:column;align-items:flex-start}.pzbtns.col button{text-align:left}
 .pzprompt p{margin:6px 0}.pz .panel h3{margin-top:0}
