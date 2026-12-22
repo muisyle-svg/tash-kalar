@@ -261,9 +261,13 @@ const mkTerms = n => {
 };
 function mkRulesPage() {
   const uses = t => mkCards().filter(c => mkTermsOf(c.effect).includes(t)).map(c => `<span class="cn" data-card="${esc(c.name)}">${esc(c.name)}</span>`).join(', ');
-  $('#mk').innerHTML = `<section class="panel mkintro"><h2>The Mekari</h2>${MK.data.intro.map(t => `<p>${esc(t)}</p>`).join('')}</section>
-    <section class="panel mkintro"><h2>School rule: Push and Pull</h2><p>${esc(MK.data.rule)}</p><p>Card texts do not repeat this rule. They only name the stronger versions, Shove and Drag.</p></section>
-    <div class="mkrules">${MK.data.terms.map(t => `<section class="panel"><h2>${esc(t.name)}</h2><p>${esc(t.text)}</p>${mkExample(t)}<p class="small muted">${t.base || t.name === 'Slide' ? `Used by ${uses(t)}` : 'Any standard or combat move of your pieces'}</p></section>`).join('')}</div>
+  const T = MK.data.terms, R = MK.data.rule, main = t => t.name === 'Push' || t.name === 'Pull';
+  $('#mk').innerHTML = `<section class="panel mkrule" aria-labelledby="mkRuleH"><p class="mkrk">The Mekari rule</p><h2 id="mkRuleH">${esc(R.head)}</h2><p class="mkrs">${esc(R.text)}</p>
+      <div class="mkr2">${T.filter(main).map(t => `<div><h3>${esc(t.name)}</h3><p>${esc(t.text)}</p>${mkExample(t)}</div>`).join('')}</div>
+      <div class="mkr2 mkryn"><div><b>Counts for</b><ul class="mkrl">${R.yes.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div><div><b>Does not count for</b><ul class="mkrl">${R.no.map(l => `<li>${esc(l)}</li>`).join('')}</ul></div></div></section>
+    <section class="panel mkintro"><h2>The Mekari</h2>${MK.data.intro.map(t => `<p>${esc(t)}</p>`).join('')}</section>
+    <h2>Words on the cards</h2>
+    <div class="mkrules">${T.filter(t => !main(t)).map(t => `<section class="panel"><h2>${esc(t.name)}</h2><p>${esc(t.text)}</p>${mkExample(t)}<p class="small muted">Used by ${uses(t)}</p></section>`).join('')}</div>
     <p class="small muted">In the pictures, gears are yours, and the yellow ring marks the piece that does the Push or Pull.</p>
     ${MK.data.rules.map(x => `<section class="panel"><h2>${esc(x.title)}</h2><ul class="mkrl" data-nocard>${x.items.map(l => `<li>${esc(l)}</li>`).join('')}</ul></section>`).join('')}
     <section class="panel"><h2>On the cards</h2><ul class="mkrl"><li>Brass dot: one of your pieces, of any rank.</li><li>White frame: the square you summon on.</li><li>Orange: a marked square, used by the effect. It doesn't need to be empty or full to summon.</li><li>Arrows: the directions the effect works in, all the way to the edge of the board. They turn with the formation.</li><li>Formations can be turned and mirrored, as in every school.</li></ul></section>`;
