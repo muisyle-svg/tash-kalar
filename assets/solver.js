@@ -305,12 +305,12 @@ const SV = (() => {
   const MKN = { s: 'Move', c: 'Combat move', P: 'Push', V: 'Shove', L: 'Pull', D: 'Drag' };
 // Where the Fabricator's formation stands for sign g (+1 yours, -1 the opponent's) around a square without a legendary piece.
   const fabSpots = (b, g) => { const c = CARD.Fabricator; return c ? SQS.filter(i => R(b[i]) < 3 && (!c.hasX || b[i] * g > 0) && c.vars.some(v => { const [x, y] = xy(i); return v.req.every(([dx, dy, r]) => { const j = at(x + dx, y + dy); return j >= 0 && b[j] * g >= r; }); })) : []; };
-  // A heroic piece summoned by a card's text on square i (not legendary), which replaces what is there; `who` names the card in the turn's text.
+  // A heroic piece made by a card's text on square i (not legendary), which replaces what is there; `who` names the card in the turn's text.
   const extraHeroic = (t, i, who) => { if (t.b[i] < 0) kill(t, i); if (!t.b[i]) t.sup[0]--; t.b[i] = 2; note(t, 'extra', i, who); };
-  // The start of a turn with a Fabricator: a heroic piece on every such square at once. A choice only when the supply has too few pieces.
+  // The start of a turn with a Fabricator: a heroic piece on every such square at once. It creates pieces and summons no being, so tasks don't count it (Alex). A choice only when the supply has too few pieces.
   H.fab = s => {
-    const sq = fabSpots(s.b, 1), need = sq.filter(i => s.b[i] <= 0), n = Math.min(need.length, s.sup[0]);
-    return subsets(need, n, n).map(l => { const t = clone(s); for (const i of sq) { if (s.b[i] <= 0 && !l.includes(i)) continue; extraHeroic(t, i, 'Fabricator'); summoned(t, i); } return n < need.length ? clk(t, l, l.map(() => 'fab')) : t; });
+    const sq = fabSpots(s.b, 1).filter(i => s.b[i] !== 2), need = sq.filter(i => s.b[i] <= 0), n = Math.min(need.length, s.sup[0]);
+    return subsets(need, n, n).map(l => { const t = clone(s); for (const i of sq) { if (s.b[i] <= 0 && !l.includes(i)) continue; extraHeroic(t, i, 'Fabricator'); } return n < need.length ? clk(t, l, l.map(() => 'fab')) : t; });
   };
   const NLP = (s, i) => i >= 0 && s.b[i] !== 0 && R(s.b[i]) < 3;
   // One Mekari move of own piece a in direction d: s/c = standard/combat move, P/V = push / shove, L/D = pull / drag of the piece on e (any neighbour of a: it follows into a, like a trailer). -> [state, {old: new}]
@@ -797,7 +797,7 @@ const SV = (() => {
       flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null, fab: pos.fab ? 1 : 0, ofab: pos.ofab ? 1 : 0, ogw: pos.ogw ?? -1 };
     for (const c of pos.discard || []) s.disc = addDisc(s.disc, c);
     // Mid-turn start: what was already done this turn (enemy pieces destroyed, beings summoned, discard action used).
-    if (pos.start && s.fab && fabSpots(b, 1).length) s.q.push({ k: 'fab' }); // the start of the turn
+    if (pos.start && s.fab && fabSpots(b, 1).some(i => b[i] !== 2)) s.q.push({ k: 'fab' }); // the start of the turn
     if (pos.al) s.al = pos.al; if (pos.hh) s.hh = 1; if (pos.xd) s.xd = pos.xd; if (pos.done) { if (pos.done.al) s.al = pos.done.al; if (pos.done.xd && !pos.xd) s.xd = pos.done.xd; if (pos.done.d) s.d = pos.done.d.slice(0, 3); if (pos.done.sm) s.sm = pos.done.sm.slice(0, 5); if (pos.done.du) s.du = 1; }
     if (pos.gateway) { const [x, y] = pos.gateway.split(',').map(Number); const i = at(x, y); if (i >= 0 && b[i] > 0 && b[i] < 3) s.gw = i; }
     const c = { m: [0, 0], o: [0, 0] }; for (const i of SQS) { const v = b[i]; if (v) (v > 0 ? c.m : c.o)[R(v) === 3 ? 1 : 0]++; }

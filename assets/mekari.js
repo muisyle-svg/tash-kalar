@@ -196,7 +196,7 @@ function mkPiece(v, cx, cy, size, opp) {
   if (artOn()) return artPieceSVG(cx, cy, size, mkSkin(opp), -v - 1);
   return `<circle cx="${cx}" cy="${cy}" r="${size * .4}" fill="var(--${opp},var(--furf))" stroke="#fff" stroke-width="2"/>${v < -1 ? `<text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="14" font-weight="700" style="fill:#fff">${v < -2 ? 'L' : 'H'}</text>` : ''}`;
 }
-/* The board, always + = Mekari. o: opp (school), next / sel / fits / last / arrows (squares), fab (where a Fabricator will summon), gw (marked squares), act (squares are buttons), mini. */
+/* The board, always + = Mekari. o: opp (school), next / sel / fits / last / arrows (squares), fab (where a Fabricator creates pieces), gw (marked squares), act (squares are buttons), mini. */
 const MK_ARROW = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
 function mkBoard(b, o = {}) {
   const art = artOn(), size = 432, cell = 48, k0 = cell / 47.6, R = new Set(RP_RED), G = new Set(RP_GREEN), has = (l, i) => !!l && l.includes(i);
@@ -206,7 +206,7 @@ function mkBoard(b, o = {}) {
   for (let i = 0; i < 81; i++) {
     const c = i % 9 + 1, r = Math.floor(i / 9) + 1; if (!RP_ON(c, r)) continue;
     const x = (c - 1) * cell, y = (r - 1) * cell, v = b[i], k = `${c},${r}`, box = (cls, d = 2) => `<rect class="${cls}" x="${x + d}" y="${y + d}" width="${cell - 2 * d}" height="${cell - 2 * d}" rx="4"/>`;
-    const mark = `${has(o.fab, i) ? ', the Fabricator summons here at the start of the next turn' : ''}${has(o.gw, i) ? ', Gateway' : ''}`, what = (v ? `${v > 0 ? 'Mekari' : o.opp || 'enemy'} ${['', 'common', 'heroic', 'legendary'][Math.abs(v)]} piece` : 'empty') + mark, act = has(o.next, i) || (o.act && (o.act === true || o.act.includes(i)));
+    const mark = `${has(o.fab, i) ? ', the Fabricator creates a heroic piece here at the start of the next turn' : ''}${has(o.gw, i) ? ', Gateway' : ''}`, what = (v ? `${v > 0 ? 'Mekari' : o.opp || 'enemy'} ${['', 'common', 'heroic', 'legendary'][Math.abs(v)]} piece` : 'empty') + mark, act = has(o.next, i) || (o.act && (o.act === true || o.act.includes(i)));
     out += `<g ${o.mini ? '' : `data-sq="${i}" ${act ? 'tabindex="0" role="button"' : ''} aria-label="${PZE.nm(i)}, ${what}"`} class="${act ? 'can' : ''}">${art ? box('hot', 1) : `<rect x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="4" fill="${R.has(k) ? '#e3a596' : G.has(k) ? '#b9d6a3' : (c + r) % 2 ? '#efe3cf' : '#e8dac2'}"/>`}${o.mini ? '' : `<title>${PZE.nm(i)}: ${what}</title>`}`;
     if (has(o.last, i)) out += box('last', 1);
     if (v) out += mkPiece(v, x + cell / 2, y + cell / 2, cell * .86, o.opp);
@@ -259,9 +259,9 @@ function mkMark(T) { const k = JSON.stringify([T.hist.length, T.card, T.sq, T.mo
 function mkUndo(T) { T.past.pop(); const { k, n, ...x } = T.past[T.past.length - 1]; T.hist.length = n; Object.assign(T, x, { clicks: x.clicks && x.clicks.slice(), ret: x.ret && x.ret.slice(), discarded: x.discarded.slice(), retd: MKG.copy(x.retd) }); }
 // The card or flare whose effect is resolving.
 function mkSource(T) { for (let i = T.hist.length - 1; i > 0; i--) { const l = T.hist[i].lab; if (l) return l[0] === 'flare' ? `Flare #${l[1] + 1}` : l[1]; } return 'Fabricator'; }
-const MK_ASK = { away: 'the enemy piece to move away', flip: 'the piece to flip', pull: 'a piece to pull in', tow: 'the piece to pull along', boom: 'the Reactor Knight to destroy it and everything common around it', dir: 'a direction', to: 'where it moves', move: 'the piece to move', kill: 'a piece to destroy', up: 'a piece to upgrade', place1: 'a square to place a piece on', fab: 'a square to summon a heroic piece on' };
+const MK_ASK = { away: 'the enemy piece to move away', flip: 'the piece to flip', pull: 'a piece to pull in', tow: 'the piece to pull along', boom: 'the Reactor Knight to destroy it and everything common around it', dir: 'a direction', to: 'where it moves', move: 'the piece to move', kill: 'a piece to destroy', up: 'a piece to upgrade', place1: 'a square to place a piece on', fab: 'a square for the heroic piece' };
 const mkAsk = ks => ks.every(k => MK_ASK[k]) ? `Click ${[...new Set(ks.map(k => MK_ASK[k]))].join(' or ')}.` : PZE.askText(ks);
-// Settle a state without choices left; a Fabricator's summon at the start of the turn is a step of its own.
+// Settle a state without choices left; a Fabricator's piece at the start of the turn is a step of its own.
 const mkGo = (T, t) => { mkStep(T, PZE.settle(t)); };
 
 /* Everything the page needs to draw the turn: { shown (state), board (options for mkBoard), prompt (html), onSq, wire } */
@@ -288,7 +288,7 @@ function mkTurnView(T, redraw) {
     if (T.clicks.length <= lead) for (const c of none) out.push(btn(txt(c), () => play(c), 'ghost', c.t.b));
     if (T.clicks.length > lead || T.mode) out.push(btn('Choose again', () => { T.clicks = T.mode = null; }));
     if (cancel) out.push(btn('Cancel summon', cancel));
-    prompt = `<b data-nocard>${w.k === 'fab' ? 'Fabricator: the supply has too few pieces, so choose where to summon' : esc(src)}</b>${w.k === 'fab' ? '' : fx(src)}<p class="mkask">${kinds && !T.mode ? 'Choose what to do first:' : b.next.length ? mkAsk(r.ks) : 'Choose one:'}</p><div class="mkbtns">${out.join('')}</div>`;
+    prompt = `<b data-nocard>${w.k === 'fab' ? 'Fabricator: the supply has too few pieces, so choose where to create one' : esc(src)}</b>${w.k === 'fab' ? '' : fx(src)}<p class="mkask">${kinds && !T.mode ? 'Choose what to do first:' : b.next.length ? mkAsk(r.ks) : 'Choose one:'}</p><div class="mkbtns">${out.join('')}</div>`;
     return i => {
       const far = cands.find(c => c.ray && c.ray.includes(i)); if (far) { play(far); return redraw(); }
       if (T.clicks.length > lead && T.clicks.includes(i) && !b.next.includes(i)) { T.clicks = cands.some(c => c.ord) ? null : T.clicks.filter(x => x !== i); return redraw(); }

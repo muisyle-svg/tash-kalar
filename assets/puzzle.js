@@ -34,7 +34,7 @@ const PZE = (() => {
         out.push(`move ${pc(who)} from ${nm(from)} to ${nm(to)}${dead.length ? `, destroying ${dead.join(' and ')}` : ''}`);
       } else if (k === 'dir') out.push(`direction ${ARROW[i]}`);
       else if (k === 'kill') { out.push(`destroy ${pc(b[i])} on ${nm(i)}`); b[i] = 0; }
-      else if (k === 'extra') { out.push(`${j}: summon a heroic piece on ${nm(i)}`); b[i] = 2; }
+      else if (k === 'extra') { out.push(`${j}: ${j === 'Fabricator' ? 'create' : 'summon'} a heroic piece on ${nm(i)}`); b[i] = 2; }
       else if (k === 'place') { out.push(`place ${j > 0 ? 'a' : 'an enemy'} ${RK[Math.abs(j)]} piece on ${nm(i)}`); b[i] = j; }
       else if (k === 'up' || k === 'down') { const v = b[i]; b[i] = v + Math.sign(v) * (k === 'up' ? 1 : -1); out.push(`${k === 'up' ? 'upgrade' : 'downgrade'} ${pc(v)} on ${nm(i)} to ${RK[Math.abs(b[i])]}`); }
       else if (k === 'conv') { out.push(`turn ${pc(b[i])} on ${nm(i)} into ${pc(j)}`); b[i] = j; }
