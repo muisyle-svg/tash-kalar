@@ -1836,6 +1836,16 @@ function pageLocked() {
   };
 }
 
+// The Mekari playtest page (assets/mekari.js) is loaded only when it is opened.
+let mekariReady = null;
+function openMekari(...args) {
+  $('#app').innerHTML = '<p class="muted">Loading…</p>';
+  const v = ([...document.scripts].map(s => s.src).find(s => /app\.js\?v=/.test(s)) || '').match(/v=(\d+)/), q = v ? '?v=' + v[1] : '';
+  const script = f => new Promise((ok, no) => { const el = document.createElement('script'); el.src = `assets/${f}${q}`; el.onload = ok; el.onerror = () => no(new Error(f)); document.head.append(el); });
+  mekariReady = mekariReady || (async () => { await new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'assets/mekari.css' + q; l.onload = l.onerror = ok; document.head.append(l); }); await script('mekari-art.js'); await script('mekari.js'); })();
+  mekariReady.then(() => { if (/^#\/mekari/.test(location.hash)) pageMekari(...args); }).catch(e => { mekariReady = null; $('#app').innerHTML = `<p class="bad">Could not load the page: ${esc(e.message)}</p>`; });
+}
+
 /* ---------------- router ---------------- */
 function route() {
   const [, page, arg, arg2, arg3] = (location.hash || '#/stats').split('/');
@@ -1845,7 +1855,7 @@ function route() {
   if (['add', 'import', 'settings'].includes(page) && !adminUnlocked()) return pageLocked();
   // Old addresses (the Games list, Game page, Task checker and the test page) lead to the Replay page / Stats → Games.
   const to = h => location.replace(h);
-  ({ stats: pageStats, analysis: pageAnalysis, games: () => to('#/stats/games'), game: () => to('#/replay/' + (arg || '')), replay: () => pageAnalyze(arg, arg2, arg3), replay2: () => to('#/replay' + (arg ? '/' + arg + (arg2 ? '/' + arg2 : '') : '')), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, puzzles: () => pagePuzzles(arg),
+  ({ stats: pageStats, analysis: pageAnalysis, games: () => to('#/stats/games'), game: () => to('#/replay/' + (arg || '')), replay: () => pageAnalyze(arg, arg2, arg3), replay2: () => to('#/replay' + (arg ? '/' + arg + (arg2 ? '/' + arg2 : '') : '')), cards: () => pageCards(decodeURIComponent(arg || '')), tracker: pageTracker, puzzles: () => pagePuzzles(arg), mekari: () => openMekari(arg, arg2),
     checker: () => to('#/replay' + (arg && arg2 ? `/${arg}/${arg2}${arg3 ? '/' + arg3 : ''}` : '')), analyze: () => to('#/replay' + (arg ? '/' + arg + (arg2 ? '/' + arg2 : '') : '')), add: pageAdd, import: pageImport, settings: pageSettings }[page] || pageStats)();
 }
 /* ---------- hover cards: any card, legend or task name on the page shows the card ---------- */
