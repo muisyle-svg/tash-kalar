@@ -288,7 +288,7 @@ function mkTurnView(T, redraw) {
     let cands = st.cands.filter(c => c.sq.length); if (kinds && !T.mode) cands = []; else if (kinds) cands = cands.filter(c => c.ks[0] === T.mode);
     if (!T.clicks) T.clicks = PZE.opening(cands); const lead = PZE.opening(cands).length, r = PZE.narrow(cands, T.clicks);
     const side = c => PZE.sideText(st.base, c.t).join(', '), next = t => { const q = t.q[t.q.length - 1]; return q && q.k === 'G' ? PZE.cap(PZE.moveText(q.m, q.n)) : ''; };
-    const txt = c => c.label || PZE.cap(side(c)) || next(c.t) || (w.k === 'blast' ? 'Move none' : going ? 'Stop here' : 'Do nothing');
+    const txt = c => c.label || PZE.cap(side(c)) || next(c.t) || (going ? 'Stop here' : 'Do nothing');
     b.next = r.next || []; b.sel = T.clicks; b.arrows = Object.fromEntries((r.open || []).filter(c => c.dir != null).map(c => [c.sq[0], c.dir]));
     shown = { ...st.base, b: PZE.soFar(st.base, cands.length ? cands : st.cands, T.clicks) };
     const out = [];

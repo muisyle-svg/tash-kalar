@@ -380,7 +380,18 @@ const SV = (() => {
     }
     return out;
   };
-  E['Chain Warden'] = (s, st) => H.mk(s, mkOf(st.sq, ['sPD', 'sPD']));
+  // Up to 2 standard moves, each may Drag; st.dr = where the enemy pieces it pulled stand now, one of them may be downgraded at the end.
+  E['Chain Warden'] = (s, st) => H.chain(s, { p: st.sq, n: 2, dr: [] });
+  H.chain = (s, st) => {
+    const out = [s];
+    if (st.n) for (let d = 0; d < 8; d++) for (const [t, mp, m] of mkMoves(s, st.p, d, 'sPD')) {
+      const dr = st.dr.map(i => mp[i] ?? i).filter(i => t.b[i] < 0); if (m === 'D' && t.b[st.p] < 0 && !dr.includes(st.p)) dr.push(st.p);
+      if (st.n > 1 || dr.some(i => t.b[i] < -1)) push(t, { k: 'chain', p: STEP[st.p][d], n: st.n - 1, dr });
+      out.push(t);
+    }
+    for (const i of st.dr) if (s.b[i] < -1) out.push(...withT(s, t => { if (!downg(t, i)) return false; clk(t, [i], ['down']); }));
+    return out;
+  };
   E['Conveyor Belt'] = (s, st, v) => { const [x, y] = xy(st.sq), o = v.r; const same = o[0][0] === o[1][0], line = SQS.filter(i => same ? xy(i)[0] === x + o[0][0] : xy(i)[1] === y + o[0][1]); if (!line.some(i => s.b[i])) return [s];
     return [line, line.slice().reverse()].map(L => { const t = clone(s); if (HAND) { const d = STEP[L[0]].indexOf(L[1]); note(t, 'dir', d); clk(t, [L[L.length - 1]], ['dir'], null, { dir: d, ray: L.slice(5) }); } for (let k = L.length - 1; k >= 0; k--) { if (!t.b[L[k]]) continue; let p = k; while (p < L.length - 1 && canCmb(t, L[p], L[p + 1])) { moveP(t, L[p], L[p + 1]); p++; } } return t; }); };
   E['Iron Marshal'] = s => H.mk(s, mkOf(-1, ['sVL', 'sVL', 'sVL'], { u: [] }));
@@ -389,7 +400,7 @@ const SV = (() => {
   // standard move straight away from c, or is destroyed. Your own pieces may Push or Pull with it (Alex), so the order can matter: by hand any order,
   // the computer takes the opponent's pieces first and pulls only those.
   H.blast = (s, st) => {
-    const start = !st.left, left = st.left || NEI[st.c].filter(i => NLP(s, i)), out = start ? [s] : []; if (!left.length) return [s];
+    const start = !st.left, left = st.left || NEI[st.c].filter(i => NLP(s, i)), out = []; if (!left.length) return [s];
     // [state, {old: new}] for the piece on j; plain = its simplest move only
     const step = (t, j, plain) => {
       const d = STEP[st.c].indexOf(j), l = t.b[j] > 0 ? mkMoves(t, j, d, plain ? 'sP' : 'sPL', HAND ? 0 : 1) : []; if (l.length) return l;
@@ -409,17 +420,13 @@ const SV = (() => {
   // 1 standard move, and an action if it was a Push or a Pull (then a second piece moved).
   E['Dynamo'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) for (const [t, mp] of mkMoves(s, st.sq, d, 'sPL')) { if (Object.keys(mp).length > 1) t.act++; out.push(t); } return out; };
   E['Assembly Master'] = s => { const q = s.sup[0] > 0 ? empties(s, i => NEI[i].filter(j => s.b[j] > 0).length >= 2) : []; if (!q.length) return [s]; const out = []; for (const i of q) { const t = clone(s); place(t, i, 1, 1); out.push(clk(t, [i], ['place1'])); for (const j of NEI[i]) if (t.b[j] === 1) out.push(...withT(t, u => { upg(u, j); clk(u, [i, j], ['place1', 'up']); })); } return out; };
-  // One step at a time: a piece in the way is pushed, else crushed; onto an empty square the move may be a Pull.
+  // Up to 3 combat moves in one direction, each may be a Shove.
   H.ram = (s, st) => {
     const out = [s];
-    for (let d = 0; d < 8; d++) {
-      const b = STEP[st.p][d]; if ((st.d >= 0 && d !== st.d) || b < 0 || R(s.b[b]) === 3) continue;
-      let l = mkMoves(s, st.p, d, s.b[b] ? 'P' : 'sL').map(r => r[0]); if (!l.length) { const t = clone(s); moveP(t, st.p, b); l = [clk(t, [st.p, b], ['move', 'to'])]; }
-      for (const t of l) { if (st.n > 1) push(t, { k: 'ram', p: b, d, n: st.n - 1 }); out.push(t); }
-    }
+    for (let d = 0; d < 8; d++) if (st.d < 0 || d === st.d) for (const [t] of mkMoves(s, st.p, d, 'cVL')) { if (st.n > 1) push(t, { k: 'ram', p: STEP[st.p][d], d, n: st.n - 1 }); out.push(t); }
     return out;
   };
-  E['Ram Unit'] = (s, st) => H.ram(s, { p: st.sq, d: -1, n: 2 });
+  E['Ram Unit'] = (s, st) => H.ram(s, { p: st.sq, d: -1, n: 3 });
 
 
   // Imperial
