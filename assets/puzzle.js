@@ -254,10 +254,65 @@ function pzDaily() {
 function pzStreak() { const days = new Set(store.get('tk-puzzle-days', [])), d = new Date(); let n = 0; if (!days.has(pzDay(d))) d.setDate(d.getDate() - 1); while (days.has(pzDay(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
 const pzClock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 const pzTick = '<svg class="pztick" width="20" height="20" viewBox="0 0 20 20" role="img" aria-label="Solved"><circle cx="10" cy="10" r="10"/><path d="M5.5 10.5l3 3 6-7" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/* ---------- the same progress on every device ----------
+   In a browser with a GitHub token and a chosen name, progress is also saved to puzzles/<name>.json on the branch playtest (not main: every push there rebuilds the site). Reading merges, so nothing solved is ever lost. The name is asked for because two people may use the same token. */
+const PZ_BRANCH = 'playtest', PZS = { at: 0, busy: false, again: false, err: '', timer: 0 }, pzFile = n => `puzzles/${n.toLowerCase()}.json`;
+const pzName0 = () => { const n = store.get('tk-puzzle-me', null) || (store.get('tk-mekari', null) || {}).name; return PEOPLE.includes(n) ? n : ''; }; // a name chosen on the Mekari page counts here too
+const pzMe = () => store.get('tk-token', '') ? pzName0() : '';
+function pzClean(d) {
+  const o = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, L = x => Array.isArray(x) ? x : [], N = x => +x || 0, map = (m, f) => Object.fromEntries(Object.entries(o(m)).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([k, v]) => [k, f(o(v))])); d = o(d);
+  const old = Date.now() - 60 * 864e5, save = map(d.save, v => v.x ? { x: 1, at: N(v.at) } : { h: L(v.h).map(k => L(k).map(String)), t: N(v.t), tries: N(v.tries), seen: !!v.seen, at: N(v.at) });
+  for (const k in save) if (save[k].x && save[k].at < old) delete save[k];
+  return { solved: [...new Set(L(d.solved).filter(x => /^(number|string)$/.test(typeof x)))].sort((a, b) => String(a) < String(b) ? -1 : 1), log: map(d.log, v => ({ on: String(v.on || ''), t: N(v.t), plays: N(v.plays), tries: N(v.tries), seen: !!v.seen })), days: [...new Set(L(d.days).map(String))].sort(), save };
+}
+function pzMerge(a, b) {
+  const log = { ...a.log }, save = { ...a.save };
+  for (const [k, v] of Object.entries(b.log)) { const w = log[k]; if (!w) { log[k] = v; continue; } const first = v.on < w.on || (v.on === w.on && v.t < w.t) ? v : w, clean = [v, w].filter(x => !x.seen).map(x => x.plays); log[k] = { ...first, plays: first.seen || !clean.length ? first.plays : Math.min(...clean) }; }
+  for (const [k, v] of Object.entries(b.save)) { const w = save[k]; if (!w || v.at > w.at || (v.at === w.at && (v.t || 0) > (w.t || 0))) save[k] = v; }
+  return pzClean({ solved: [...a.solved, ...b.solved], log, days: [...a.days, ...b.days], save });
+}
+const pzMine = () => pzClean({ solved: store.get('tk-puzzles', []), log: store.get('tk-puzzle-log', {}), days: store.get('tk-puzzle-days', []), save: store.get('tk-puzzle-save', {}) });
+function pzKeep(d) { store.set('tk-puzzles', d.solved); store.set('tk-puzzle-log', d.log); store.set('tk-puzzle-days', d.days); store.set('tk-puzzle-save', d.save); }
+// Another name has its own progress. What was played before any name was chosen goes with the first one.
+function pzSetName(n) { const old = pzName0(); if (n !== old && old) { store.set('tk-puzzle-of-' + old, pzMine()); pzKeep(pzClean(store.get('tk-puzzle-of-' + n, {}))); } store.set('tk-puzzle-me', n); PZS.at = 0; }
+function pzShare(ms) { if (!pzMe()) return; clearTimeout(PZS.timer); PZS.timer = setTimeout(pzSync, ms); }
+async function pzSync() {
+  const me = pzMe(); if (!me) return; if (PZS.busy) { PZS.again = true; return; }
+  clearTimeout(PZS.timer); PZS.timer = 0; PZS.busy = true; PZS.err = ''; pzSyncShow(); const text = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+  try {
+    for (let i = 0; ; i++) {
+      let f = null; try { f = await gh(`/contents/${pzFile(me)}?ref=${PZ_BRANCH}&t=${Date.now()}`); } catch (e) { if (!/^GitHub 404/.test(e.message)) throw e; }
+      if (pzMe() !== me) { PZS.again = true; break; }
+      const far = pzClean(f ? JSON.parse(text(f.content)) : {}), mine = pzMine(), all = pzMerge(mine, far), was = JSON.stringify(mine);
+      if (JSON.stringify(all) !== was) { pzKeep(all); pzTakeUp(mine, all); }
+      if (JSON.stringify(all) === JSON.stringify(far)) break;
+      const content = btoa(Array.from(new TextEncoder().encode(JSON.stringify(all)), c => String.fromCharCode(c)).join(''));
+      try { await gh(`/contents/${pzFile(me)}`, { method: 'PUT', body: JSON.stringify({ message: `Puzzle progress: ${me}`, content, branch: PZ_BRANCH, ...(f ? { sha: f.sha } : {}) }) }); break; }
+      catch (e) { if (i > 1 || !/^GitHub (409|422)/.test(e.message)) throw e; } // saved from another device meanwhile: merge again
+    }
+    PZS.at = Date.now();
+  } catch (e) { PZS.err = /^GitHub (401|403)/.test(e.message) ? "GitHub didn't accept this browser's token for saving." : /^GitHub/.test(e.message) ? e.message.slice(0, 120) : 'No connection to GitHub.'; }
+  PZS.busy = false; if (PZS.again) { PZS.again = false; pzShare(500); } pzSyncShow();
+}
+// Newer progress arrived: redraw the menu, or take up the open puzzle where the other device left it.
+function pzTakeUp(was, all) {
+  if ($('.pzhome')) { const y = scrollY; pzMenu(); window.scrollTo(0, y); return; }
+  if (!$('#pzB') || !PZ || PZ.done || PZ.sol) return; const k = PZ.p.id, h = x => JSON.stringify((x && x.h) || []);
+  if (h(was.save[k]) !== h(all.save[k])) { pzOpen(PZ.p); toast('Continued from your other device.'); }
+}
+function pzSyncShow() {
+  const el = $('#pzSync'); if (!el) return; const tok = !!store.get('tk-token', ''), me = pzName0(), pick = l => l.map(n => `<button type="button" data-me="${n}">${n}</button>`).join('');
+  el.innerHTML = !tok ? 'Your progress is kept in this browser only. With a GitHub token on the <a href="#/settings">Settings</a> page it is saved for all your devices.'
+    : !me ? `Save your progress for all your devices as ${pick(PEOPLE)}`
+    : `${PZS.err ? `<span class="bad">${esc(PZS.err)}</span> Your progress is safe in this browser. <button type="button" id="pzRetry">Try again</button>` : PZS.busy ? `Saving as ${esc(me)}…` : `Saved for all your devices as ${esc(me)}.`} <span>Not ${esc(me)}? ${pick(PEOPLE.filter(n => n !== me))}</span>`;
+  el.querySelectorAll('[data-me]').forEach(b => b.onclick = () => { pzSetName(b.dataset.me); pzMenu(); pzSync(); }); const r = $('#pzRetry'); if (r) r.onclick = pzSync;
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden ? PZS.timer : ($('.pzhome') || $('#pzB')) && Date.now() - PZS.at > 30000) pzSync(); });
 async function pagePuzzles(id) {
   $('#app').innerHTML = '<p class="muted">Loading…</p>'; const at = location.hash;
   try { await pzLoad(); } catch (e) { $('#app').innerHTML = `<p class="bad">Could not load the puzzles: ${esc(e.message)}</p>`; return; }
   if (location.hash !== at) return;
+  if (pzMe() && Date.now() - PZS.at > 30000) pzSync(); // what other devices saved
   if (id === 'tutorial') return pageTutorial(); // tutorial.js
   const p = PZ_LIST.find(x => String(x.id) === id); if (p) return pzOpen(p); // batch puzzles have ids such as "movement-3"
   pzMenu();
@@ -265,12 +320,13 @@ async function pagePuzzles(id) {
 const pzMini = x => `<div class="pzmini">${pzBoard(PZE.start(x.pos), x, { mini: true })}</div>`;
 const pzTile = (x, g, solved, going) => `<a class="pztile" style="--c:${g.col}" href="#/puzzles/${x.id}" data-nocard>${pzMini(x)}<div class="pztt"><b>${esc(pzName(x))}</b>${solved ? pzTick : going ? '<span class="pzgoing">In progress</span>' : ''}</div><div class="pztg">${pzGoals(x).map(esc).join('<br>')}</div><div class="pztf">${x.batch ? `<span>${pzHand(x.pos.hand).map(esc).join(', ')}</span>` : deckTag(x.school)}${x.source && x.source.undos >= 10 ? `<span>${x.source.undos} undos in the real game</span>` : ''}</div></a>`;
 function pzMenu() {
-  const done = new Set(pzSolved()), save = store.get('tk-puzzle-save', {}), going = x => !!(save[x.id] && save[x.id].h.length), day = pzDaily(), today = store.get('tk-puzzle-days', []).includes(pzDay()), streak = pzStreak(), groups = pzGroups();
+  const done = new Set(pzSolved()), save = store.get('tk-puzzle-save', {}), going = x => !!(save[x.id] && save[x.id].h && save[x.id].h.length), day = pzDaily(), today = store.get('tk-puzzle-days', []).includes(pzDay()), streak = pzStreak(), groups = pzGroups();
   const mini = pzMini, show = x => PZ_SHOW === 'all' || done.has(x.id) === (PZ_SHOW === 'done'), tile = (x, g) => pzTile(x, g, done.has(x.id), going(x));
   $('#app').innerHTML = `<div class="pzhome"><header class="pzhead"><h1>Puzzles</h1><p>One turn. Meet every goal.</p></header>
     ${day ? `<a class="pzday" style="--c:${pzGroupOf(day).col}" href="#/puzzles/${day.id}" data-nocard>${mini(day)}<div><div class="pzdate">${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</div><h2>Puzzle of the day</h2><p>${pzGoals(day).map(esc).join('<br>')}</p><p class="pzdl">${esc(pzGroupOf(day).title)}</p><span class="pzpill dark">${today ? 'Solved today' : going(day) ? 'Continue' : 'Play'}</span></div></a>` : ''}
-    <div class="pzstats"><div><b>${groups.flatMap(g => g.list).filter(x => done.has(x.id)).length}<small>/${groups.flatMap(g => g.list).length}</small></b>solved</div><div><b>${streak}</b>day streak</div><div class="pzfilter" role="group" aria-label="Puzzles shown">${[['all', 'All'], ['todo', 'Unsolved'], ['done', 'Solved']].map(([k, l]) => `<button data-show="${k}" aria-pressed="${PZ_SHOW === k}">${l}</button>`).join('')}</div></div>
+    <div class="pzstats"><div><b>${groups.flatMap(g => g.list).filter(x => done.has(x.id)).length}<small>/${groups.flatMap(g => g.list).length}</small></b>solved</div><div><b>${streak}</b>day streak</div><div class="pzfilter" role="group" aria-label="Puzzles shown">${[['all', 'All'], ['todo', 'Unsolved'], ['done', 'Solved']].map(([k, l]) => `<button data-show="${k}" aria-pressed="${PZ_SHOW === k}">${l}</button>`).join('')}</div></div><div id="pzSync" data-nocard></div>
     ${groups.map((g, i) => { const nx = g.list.find(x => !done.has(x.id)), n = g.list.filter(x => done.has(x.id)).length, l = g.list.filter(show); return l.length ? `${g.key && !i ? '<div class="pzpart"><h2>Puzzle sets</h2><p>Harder as they go.</p></div>' : g.real && !(groups[i - 1] || {}).real ? '<div class="pzpart"><h2>From real games</h2><p>Full positions from the games between Alex and Furf.</p></div>' : ''}<section class="${g.key ? 'small' : ''}" style="--c:${g.col}"><div class="pzsec"><h3 data-nocard>${esc(g.title)}</h3>${g.key === 'easy' ? '<a class="pzlearn" href="#/puzzles/tutorial">New to the game? Learn to play</a>' : ''}<span class="pzprog" title="${n} of ${g.list.length} solved"><i style="width:${100 * n / g.list.length}%"></i></span><b>${n}/${g.list.length}</b>${nx ? `<a class="pzpill" href="#/puzzles/${nx.id}" aria-label="${n ? 'Continue' : 'Start'} ${esc(g.title)}">${n ? 'Continue' : 'Start'}</a>` : ''}<p>${esc(g.about)}</p></div><div class="pztiles">${l.map(x => tile(x, g)).join('')}</div></section>` : ''; }).join('') || '<p class="pznone">No puzzles here yet.</p>'}</div>`;
+  pzSyncShow();
   document.querySelectorAll('.pzfilter button').forEach(b => b.onclick = () => { PZ_SHOW = b.dataset.show; const y = scrollY; pzMenu(); window.scrollTo(0, y); });
 }
 // The board of a state. o.next = squares to click, o.sel = squares chosen, o.used / o.mark = outlined squares, o.last = squares changed by the last step.
@@ -315,7 +371,11 @@ function pzOpen(p, fresh) {
 }
 function pzSave() {
   const all = store.get('tk-puzzle-save', {}), h = PZ.hist.slice(1).map(x => x.keys);
-  if (PZ.done || !(h.length || PZ.tries || PZ.seen || PZ.t >= 5)) delete all[PZ.p.id]; else all[PZ.p.id] = { h, t: Math.round(PZ.t), tries: PZ.tries, seen: PZ.seen }; store.set('tk-puzzle-save', all);
+  // at = when the turn itself last changed (the clock alone does not count): the newer side wins between devices. x = finished, so an older copy elsewhere does not bring it back.
+  const old = all[PZ.p.id], sig = o => JSON.stringify([o.h || [], o.tries || 0, !!o.seen]), now = { h, t: Math.round(PZ.t), tries: PZ.tries, seen: PZ.seen };
+  if (PZ.done) { if (old && !old.x) { all[PZ.p.id] = { x: 1, at: Date.now() }; store.set('tk-puzzle-save', all); pzShare(1500); } return; }
+  if (!(h.length || PZ.tries || PZ.seen || PZ.t >= 5)) { if (!old || old.x) return; }
+  const same = sig(old || {}) === sig(now); all[PZ.p.id] = { ...now, at: same ? (old && old.at) || 0 : Date.now() }; store.set('tk-puzzle-save', all); if (!same) pzShare(15000);
 }
 // Counts only while the puzzle is on screen, unsolved and not behind a window. A click on the clock hides it.
 let PZ_INT = null;
@@ -365,6 +425,7 @@ function pzSubmit(p, s) {
     if (!pzSolved().includes(p.id)) store.set('tk-puzzles', [...pzSolved(), p.id]);
     if (!was) log[p.id] = { on: pzDay(), t: Math.round(PZ.t), plays, tries: PZ.tries, seen: PZ.seen }; else if (!PZ.seen && plays < was.plays) was.plays = plays; store.set('tk-puzzle-log', log);
     if (pzDaily() === p && !PZ.seen && !days.includes(pzDay())) store.set('tk-puzzle-days', [...days, pzDay()]);
+    pzShare(1500);
   }
   const mine = PZ; PZ.hop = true; pzRender(); setTimeout(() => { if (PZ === mine && PZ.res && PZ.res.ok && $('#pzB')) pzWon(p, PZ.res); }, matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 1300);
 }

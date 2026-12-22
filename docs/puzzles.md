@@ -34,6 +34,7 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 - Play page: goals across the top, clock (click hides it), Hints (number of plays of the stored solution, Show solution), how to play (opens by itself once), previous / next, and a row of numbers for the puzzles of the same group. Hints never name a card or a square.
 - A wrong submit shakes the board and says how many goals are met. A right one opens the result window (`pzWon`): time, plays, wrong tries, "Perfect!" when no shorter solution is stored, Next puzzle, Share (text without spoilers).
 - Browser storage: `tk-puzzles` solved ids, `tk-puzzle-log` how each was first solved, `tk-puzzle-save` turns in progress (choice keys, replayed on opening; dropped where they no longer fit), `tk-puzzle-days`, `tk-puzzle-clock`, `tk-puzzle-help`. Reset clears the turn, not the clock or the tries.
+- The same progress on every device (`pzSync`, Alex 2026-12-22): with a GitHub token and a name (Alex or Furf; one chosen on the Mekari page counts) solved marks, results, streak days and turns in progress are also saved to `puzzles/<name>.json` on the branch `playtest`, not on `main`, because every push there rebuilds the site. Saved 1.5 s after a solve, 15 s after the last change of a turn, or when the tab is left; read when a puzzle page opens. `pzMerge` never loses a solve; of a turn in progress the newer side wins (`at`), and `x` marks a finished one so that another device does not bring it back.
 
 ## Making puzzles (`tools/puzzles/`)
 
