@@ -1,28 +1,37 @@
-/* Builds data/puzzles.json from tools/puzzles/picks.json: for every pick it takes the position, searches the whole turn, counts the
-   solutions and stores the shortest one. Stops if a puzzle has no solution or its solution does not play back.
-     node tools/puzzles/make.js            build
+/* Builds data/puzzles.json from tools/puzzles/picks.json: takes the position of every pick and looks for the solution with the fewest plays
+   (all turns of 1 play, then of 2, ...). That number is the level: up to 3 plays, 4-5, 6 or more. Stops if a puzzle has no solution or it does not play back.
+     node tools/puzzles/make.js            build the new and changed picks (four at a time), keep the others
+     node tools/puzzles/make.js --all      build all of them again
      node tools/puzzles/make.js --check    only play back the stored solutions (run after changing solver.js or puzzle.js) */
 'use strict';
-const fs = require('fs'), { R, SV, E, positions, everyEnd, planOf } = require('./lib.js'), OUT = R + 'data/puzzles.json';
+const fs = require('fs'), { fork } = require('child_process'), { R, games, SV, E, positions, everyEnd, planOf, Seen } = require('./lib.js'), OUT = R + 'data/puzzles.json', PARTS = 4, CAP = 15e6;
 const solves = p => { const w = E.walk(p.pos, p.sol); if (!w) return false; const l = w[w.length - 1], s = l[l.length - 1]; return !s.q.length && E.check(p.pos, p.goals, s).met.every(Boolean); };
 // The solution as one key per choice (steps without a choice are played by themselves).
 function keysOf(trail) {
   const out = []; let i = 0; while (i < trail.length - 1) { const k = E.key(trail[i + 1]); out.push(k); const t = E.options(trail[i]).find(x => E.key(x) === k); if (!t) throw new Error('step not found'); i += E.settle(t).length; } return out;
 }
-async function build(pick, id) {
+// The real turn: who played it and how many undos it took.
+const source = k => { const g = games.find(x => x.n === k.n), i = k.turn - 1; return { n: k.n, turn: k.turn, by: g.turn_seq[i].toUpperCase() === 'A' ? 'Alex' : 'Furf', undos: (g.undo_seq || [])[i] || 0, ...(k.change ? { changed: 1 } : {}) }; };
+async function build(pick, seen) {
   const [src] = await positions([pick.n], [pick.turn]), pos = { ...src.pos, ...(pick.change || {}) };
-  if (pos.hand.includes('Time Elemental')) throw new Error('Time Elemental is not supported yet');
-  if (E.check(pos, pick.goals, E.start(pos)).met.every(Boolean)) throw new Error('already met at the start');
-  let best = null, ends = 0; const boards = new Set(), plans = {}, NEED = pick.goals.find(g => g.task), judge = SV.judge(pos, NEED ? { task: NEED.task } : {});
-  const ok = s => pick.goals.every(g => g === 'win' ? judge.ahead(s) : g === 'legend' ? s.sm[4] > 0 : g === 'kill' ? s.d[2] > 0 : SV.TASKS[g.task](s));
-  const all = everyEnd(pos, 6e6, (s, trail, labs) => { ends++; if (!ok(s)) return; boards.add(Array.from(s.b).join('')); const k = planOf(labs); plans[k] = (plans[k] || 0) + 1; const cost = labs.length * 3 + trail.length; if (!best || cost < best.cost) best = { cost, trail: trail.slice(), plan: k }; }, new (require('./lib.js').Seen)(24));
-  if (!best) throw new Error('no solution');
-  const p = { id, level: pick.level, goals: pick.goals, school: src.school, skins: src.skins, ...(pick.change ? {} : { source: { n: pick.n, turn: pick.turn } }), pos, sol: keysOf(best.trail) };
-  if (!solves(p)) throw new Error('the solution does not play back');
-  console.log(`${id} (game ${pick.n} turn ${pick.turn}, level ${pick.level}) ${pick.goals.map(E.goalText).join(' + ')}: ${boards.size} solving boards of ${ends}${all ? '' : '+'} ends; ${best.plan}`); return p;
+  pos.hand = pos.hand.filter(c => c !== 'Time Elemental'); // its extra turn is not supported
+  if (E.check(pos, pick.goals, E.start(pos)).met.every(Boolean)) throw new Error(pick.id + ': already met at the start');
+  const NEED = pick.goals.find(g => g.task), judge = SV.judge(pos, NEED ? { task: NEED.task } : {}), gain = E.gained(pos);
+  const ok = s => pick.goals.every(g => g.points ? gain(s) >= g.points : g === 'win' ? judge.ahead(s) : g === 'legend' ? s.sm[4] > 0 : g === 'kill' ? s.d[2] > 0 : SV.TASKS[g.task](s));
+  let best = null, sure = true;
+  for (let n = 1; !best && n <= 12; n++) if (!everyEnd(pos, CAP, (s, trail, labs) => { if (ok(s)) { best = { trail: trail.slice(), labs: labs.slice() }; return true; } }, seen, n) && !best) sure = false;
+  if (!best) throw new Error(pick.id + ': no solution');
+  const n = best.labs.length, p = { id: pick.id, level: n > 5 ? 3 : n > 3 ? 2 : 1, goals: pick.goals, school: src.school, skins: src.skins, pos, sol: keysOf(best.trail) };
+  if (!solves(p)) throw new Error(pick.id + ': the solution does not play back');
+  console.log(`${pick.id} (game ${pick.n} turn ${pick.turn}) ${pick.goals.map(E.goalText).join(' + ')}: ${n} plays${sure ? '' : ' (a shorter one is possible, search cut short)'}: ${planOf(best.labs)}`); return p;
 }
 (async () => {
-  if (process.argv.includes('--check')) { const bad = JSON.parse(fs.readFileSync(OUT)).puzzles.filter(p => !solves(p)); console.log(bad.length ? 'BROKEN: ' + bad.map(p => p.id).join(', ') : 'all solutions play back'); process.exit(bad.length ? 1 : 0); }
-  const picks = JSON.parse(fs.readFileSync(__dirname + '/picks.json')), out = []; for (const p of picks) out.push(await build(p, out.length + 1));
-  fs.writeFileSync(OUT, `{"note":"Generated by tools/puzzles/make.js from picks.json","puzzles":[\n${out.map(p => JSON.stringify(p)).join(',\n')}\n]}\n`);
+  const old = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT)).puzzles : [], arg = process.argv[2];
+  if (arg === '--check') { const bad = old.filter(p => !solves(p)); console.log(bad.length ? 'BROKEN: ' + bad.map(p => p.id).join(', ') : 'all solutions play back'); process.exit(bad.length ? 1 : 0); }
+  if (arg === '--part') { const seen = new Seen(24); for (const pick of JSON.parse(process.argv[3])) process.send(await build(pick, seen)); process.exit(0); }
+  const picks = JSON.parse(fs.readFileSync(__dirname + '/picks.json')), stamp = p => JSON.stringify([p.n, p.turn, p.goals, p.change || 0]), done = new Map();
+  if (arg !== '--all') for (const p of old) { const k = picks.find(x => x.id === p.id); if (k && p.stamp === stamp(k) && solves(p)) done.set(p.id, p); }
+  const todo = picks.filter(p => !done.has(p.id)), save = () => fs.writeFileSync(OUT, `{"note":"Generated by tools/puzzles/make.js from picks.json","puzzles":[\n${picks.filter(p => done.has(p.id)).map(p => JSON.stringify({ ...done.get(p.id), source: source(p), stamp: stamp(p) })).join(',\n')}\n]}\n`);
+  const codes = await Promise.all(Array.from({ length: PARTS }, (_, i) => new Promise(end => { const c = fork(__filename, ['--part', JSON.stringify(todo.filter((_, j) => j % PARTS === i))]); c.on('message', p => { done.set(p.id, p); save(); }); c.on('exit', end); })));
+  save(); if (codes.some(Boolean)) throw new Error('some puzzles were not built');
 })().catch(e => { console.error('FAILED', e.message); process.exit(1); });

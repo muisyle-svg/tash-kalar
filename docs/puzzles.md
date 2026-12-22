@@ -1,11 +1,13 @@
 # Puzzle Mode (`#/puzzles`, `#/puzzles/<id>`)
 
-A set-up from `data/puzzles.json`, one turn to play on the board, one or more goals (`win`, `legend`, `kill`, `{task}`), all to be met at the end of the turn. A test version: not in the navigation yet.
+A set-up from `data/puzzles.json`, one turn to play on the board, one or more goals (`win`, `legend`, `kill`, `{task}`, `{points}` = gain n points on the opponent), all to be met at the end of the turn. A test version: not in the navigation yet.
 
 ## What Alex decided (2026-12-21)
 
 - One turn per puzzle; any sequence that meets the goals counts. Unlimited undo and reset. "Show solution" is allowed (unlike edited positions in the turn checks).
 - Hard = many possible turns, very few that work, found by chaining extra actions, extra movement or destroying your own pieces to use a flare.
+- Two-play puzzles were too straightforward (Alex, 2026-12-22): look at the real turns that took the most undos, especially ones that ended in several summons and a task or a win.
+- Undo takes back one click (`pzMark` / `pzUndo`): a chosen piece, a mode, one step of an effect; never a whole summon with the steps played after it.
 - Never show that a being can be summoned, or where: no notes, dimmed cards or highlighted squares; a wrong square only says it cannot be summoned there. The flare status and both sides' piece counts are the first panel beside the board (`pzFlare`; below it on a phone) and update with every change, also while hovering an option: nobody should have to count pieces. It stays a slim strip: the cards get the space, large enough to read. Squares for an effect that is already resolving are highlighted.
 - No scores. Only a "solved" mark is kept in the browser (`tk-puzzles`).
 
@@ -21,6 +23,7 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 
 ## Making puzzles (`tools/puzzles/`)
 
-- `mine.js` searches real turns completely and lists goals with few solutions; `picks.json` is the hand-made choice; `make.js` proves each pick, counts its solutions and writes `data/puzzles.json` with the shortest solution.
+- `mine.js` searches the real turns with the most undos (`undo_seq` in games.json) and lists the goals that very few endings meet, with what every solution needs (extra action, a flare made usable, losing a piece of your own). Tasks not on offer (`*`) can be used with `change: {offer}`.
+- `picks.json` is the hand-made choice; ids are kept for good (solved marks use them). `make.js` finds the solution with the fewest plays, all turns of 1 play first, then 2...; several goals that looked long had a 3-play solution. The number of plays is the level: up to 3, 4-5, 6 or more.
 - After changing solver.js or puzzle.js run `node tools/puzzles/make.js --check` (a few seconds): stored solutions are keys of positions and must still play back.
 - `change` in a pick replaces parts of the position (hand, board, offer...) to make a new puzzle from a real one.

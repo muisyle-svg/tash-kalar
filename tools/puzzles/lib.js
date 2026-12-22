@@ -30,12 +30,13 @@ async function positions(ns, turns) {
 
 class Seen { constructor(bits = 22) { this.a = new Uint32Array(2 << bits); this.m = (1 << bits) - 1; } clear() { this.a.fill(0); }
   add([x, y]) { let i = x & this.m; for (;;) { const a = this.a[2 * i]; if (!a) { this.a[2 * i] = x; this.a[2 * i + 1] = y; return true; } if (a === x && this.a[2 * i + 1] === y) return false; i = (i + 1) & this.m; } } }
-// Visit every position in which the turn could end. visit(state, trail of states, labels). False when `cap` positions were not enough.
-function everyEnd(pos, cap, visit, seen = new Seen()) {
+// Visit every position in which the turn could end. visit(state, trail of states, labels); returning true stops the search. False when `cap`
+// positions were not enough. max = only turns of at most so many plays (a position is then searched again when reached with fewer or more plays).
+function everyEnd(pos, cap, visit, seen = new Seen(), max = 0) {
   const { initState, successors, hash } = SV._, s0 = initState(pos), trail = [s0], labs = []; let n = 0, over = false; seen.clear(); seen.add(hash(s0));
   const go = s => {
-    if (++n > cap) { over = true; return; } if (!s.q.length) visit(s, trail, labs);
-    for (const t of successors(s, {})) { if (over) return; if (!seen.add(hash(t))) continue; trail.push(t); if (t.lab) labs.push(t.lab); go(t); if (t.lab) labs.pop(); trail.pop(); }
+    if (++n > cap) { over = true; return; } if (!s.q.length && visit(s, trail, labs) === true) { over = true; return; }
+    for (const t of successors(s, {})) { if (over) return; if (max && t.lab && labs.length >= max) continue; const h = hash(t); if (max) { h[0] = (h[0] ^ Math.imul(labs.length + (t.lab ? 1 : 0) + 1, 0x9e3779b1)) >>> 0 || 1; } if (!seen.add(h)) continue; trail.push(t); if (t.lab) labs.push(t.lab); go(t); if (t.lab) labs.pop(); trail.pop(); }
   };
   go(s0); return !over;
 }
