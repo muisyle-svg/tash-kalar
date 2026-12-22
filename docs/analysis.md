@@ -4,11 +4,11 @@ Third tab of the Replay tools (Alex, 2026-12-21): every real turn against the be
 
 ## Search
 
-- `gaTurns` lists the turns: Time Elemental's extra turn is part of the turn that summoned it; a last turn left unfinished by conceding is skipped. `gaSetup` gives the worker exactly what the Best move panel gives it (never the opponent's hand). `ckFromGame` / `ckPos(ck)` build a position without touching the one on screen.
+- `gaTurns` lists the turns: Time Elemental's extra turn is part of the turn that summoned it; a last turn left unfinished by conceding has no move to rate, but is searched to say whether it could still be won (`conc`). `gaSetup` gives the worker exactly what the Best move panel gives it (never the opponent's hand). `ckFromGame` / `ckPos(ck)` build a position without touching the one on screen.
 - Two passes (`GA_PASS`), several workers: Quick for every turn, then Normal for turns Quick could not search completely. A deeper search can only find a better best move (the played move's rating doesn't depend on it), so the second pass is there to not miss mistakes.
 - 24 turns take about 2–4 minutes on 4 cores. The time limits are generous because the searches share the processor.
 - One analysis at a time (`gaJob`); it carries on while other pages are open. Each finished turn is kept in localStorage (`tk-ga:<table>`), so it can be paused and resumed.
-- `GA_ENGINE`: bump it when ratings or the search change. Saved analyses with another value still show, marked "Older engine" with a button to redo them; unfinished ones are dropped.
+- `GA_ENGINE`: bump it when ratings or the search change. Saved analyses with another value still show, marked "Older engine" with a button to redo them; unfinished ones are dropped. `GA_SAME` says which turns an older engine rated the same, so redoing keeps those.
 
 ## Saved files
 

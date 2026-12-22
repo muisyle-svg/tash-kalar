@@ -34,6 +34,8 @@ function bmInfo(g, steps, i, peek, cards = S.cards) {
   const myPool = deckOf(schoolOf(p)).filter(c => !usedMe.has(c) && !myHand.includes(c) && c !== mPend && c !== mFroz);
   const trig = steps.slice(0, i).flatMap(x => x.desc.map(d => d.text || '')).some(d => /end of the game has been triggered/i.test(d));
   return { next: st.nextTask || null, oppBeings, oppLegs, oppPend: oPend, flares, myPool, oppDeck: st.deckLeft && st.deckLeft[o] != null ? st.deckLeft[o] : null, endTrig: trig, peek: !!peek,
+    oppN: { b: oppHand.filter(c => !LEG.has(c) && !/^Flare/.test(c)).length, l: oppHand.filter(c => LEG.has(c)).length, f: oppHand.some(c => /^Flare/.test(c)) ? 1 : 0 }, // how many cards they hold is public
+    oppFrozen: oFroz, oppDiscard: schoolOf(o) === 'Etherweave' ? ckDiscOf(st, o, 'Etherweave') : [], oppGate: st.gateway && st.board.get(st.gateway) && st.board.get(st.gateway).p === o ? st.gateway : null,
     oppSchool: schoolOf(o), oppPoolSize: oppBeings.length, legPoolSize: oppLegs.length };
 }
 
@@ -90,6 +92,8 @@ function bmActual(g, steps, i, pos, at = null) {
     frozen: school === 'Everfrost' ? ((st.frozen && st.frozen[p]) || [])[0] || null : null, discard: ckDiscOf(st, p, school), flare: fl, actions: 0,
     myPoints: (pos.myPoints || 0) + tasks.slice(0, -1).reduce((a, x) => a + pts(x), 0) };
   if (st.fab) { delete end.start; end.fab = st.fab[p] || 0; end.ofab = st.fab[PEOPLE.find(q => q !== p)] || 0; } // playtest games
+  // A task that came on offer after the first of two turns (Time Elemental) counts as points too: it can't be claimed from the offer rated.
+  if (claim && !pos.offer.includes(claim)) end.myPoints += pts(tasks[tasks.length - 1]);
   delete end.mot; end.supply = ckSupplyFrom(board, ckCapOf(st, p));
   const summ = ev.filter(x => x.k === 'summon' || x.k === 'legend').map(x => x.card || x.name);
   // The turn as it was played, one group per BGA move: what the player did (from the replay's plain-English log) and the board after.
@@ -245,7 +249,7 @@ function bmActualHTML(r, act) {
   if (Math.abs(d) < .015) verdict = `About as good as the suggestion (${bmPct(a.P)} against ${bmPct(b.P)}).`;
   else if (d > 0) { verdict = `Rated lower than the suggestion: ${bmPct(a.P)} against ${bmPct(b.P)} estimated win chance (about ${pp(d)} fewer wins per 100 games).`; why = bmWhy(b, a).map(l => l.replace(/the alternative/g, 'the move played')); }
   else { verdict = `Rated higher than the suggestion: ${bmPct(a.P)} against ${bmPct(b.P)}. The search didn't find this line${r.complete ? ' among the positions it rated in detail' : ' (it didn\'t look at every way to play the turn)'}; a bigger search may.`; why = bmWhy(a, b).map(l => l.replace(/the suggested move/g, 'the move played').replace(/the alternative/g, 'the suggestion')); }
-  return `<div class="bmverd small"><p>${same ? '<b>Same plan as the suggestion</b> (the squares may differ). ' : ''}<b>${verdict}</b>${rank >= 0 ? ` The move played ranked ${rank + 1} of the ${plans.length} plans the search rated.` : ''}</p>
+  return `<div class="bmverd small"><p>${same ? '<b>Same plan as the suggestion</b> (the squares may differ). ' : ''}<b>${verdict}</b>${rank >= 0 && !r.final ? ` The move played ranked ${rank + 1} of the ${plans.length} plans the search rated.` : ''}</p>
     ${why.length ? `<ul>${why.map(l => `<li>${esc(l.charAt(0).toUpperCase() + l.slice(1))}</li>`).join('')}</ul>` : ''}</div>`;
 }
 
@@ -297,7 +301,27 @@ function bmPlansLine(f) {
   const tk = t => `${bmCard(t.t)} (${t.why ? t.why : t.k === 0 ? 'already met' : `${t.k} placement${t.k === 1 ? '' : 's'} away`})`;
   return `<li><b>Two turns ahead:</b> the opponent's set-up is worth ${word(f.h.o)}${o ? `; their closest board task is ${tk(o)}` : ''}${f.l2o >= .15 ? `; a legend of theirs is taking shape (${bmPct(f.l2o)} by their turn after next)` : ''}. Yours is worth ${word(f.h.m)}${m ? `; your closest board task is ${tk(m)}` : ''}${f.l2m >= .15 ? `; a legend in your hand is taking shape (${bmPct(f.l2m)})` : ''}.${f.h.o < -.08 && f.h.m < -.08 ? ' Both sides are far from what is on offer, so fewer points per turn are expected and a lead lasts longer.' : ''}</li>`;
 }
+// The final turns (r.final from SV.bestMove). bmTie: how a game level on points is decided.
+let bmFin = null;
+const bmTie = (c, me, op) => c.mu !== c.ou ? `level on points, and ${c.mu > c.ou ? me : op} wins on upgraded pieces, ${Math.max(c.mu, c.ou)} to ${Math.min(c.mu, c.ou)}`
+  : c.mn !== c.on ? `level on points and upgraded pieces, and ${c.mn > c.on ? me : op} wins on total pieces, ${Math.max(c.mn, c.on)} to ${Math.min(c.mn, c.on)}` : 'level on points, upgraded pieces and total pieces';
+const bmReplyText = (rp, op) => rp.w === rp.n ? `${op} wins with all ${rp.n} hands tried` : `${op} wins with ${rp.w} of the ${rp.n} hands tried${rp.u ? ` (${rp.u} more couldn't be settled)` : ''}`;
+function bmFinalHTML(r, me, op) {
+  const f = r.best.f, F = r.final; if (!F) return '';
+  const box = (cls, head, text) => `<div class="bmfinal ${cls}"><b>${head}</b> ${text}</div>`;
+  if (F.last) {
+    const e = f.te ? f.te.f : f, sc = `${esc(me)} ${e.me} – ${e.op} ${esc(op)}${e.me === e.op ? `: ${esc(bmTie(e.counts, me, op))}` : ''}`;
+    return F.win ? box('ok', 'This wins the game.', `Final score ${sc}.`)
+      : F.noWin ? box('bad', 'There is no way to win from here.', `This is the last turn of the game, and every way to play it was looked at, tiebreakers included (upgraded pieces, then total pieces). The move below ends at ${sc}.`)
+        : box('bad', 'No way to win was found.', 'This is the last turn of the game. Not every way to play it could be looked at, so a bigger search may still find one.');
+  }
+  if (!f.reply) return '';
+  return f.reply.w === f.reply.n ? box('bad', 'There is practically no way to win from here.', `This is ${esc(me)}'s last turn, and ${esc(op)} plays the last one of the game. Even after the best move found, ${esc(bmReplyText(f.reply, op))}.`)
+    : box('', `This is ${esc(me)}'s last turn.`, `${esc(op)} plays the last one of the game, so what counts is whether they can still win. After this move ${esc(bmReplyText(f.reply, op))}.`);
+}
 function bmWhy(best, alt) {
+  if (bmFin && bmFin.last) { const t = f => `${(f.te ? f.te.f : f).me}–${(f.te ? f.te.f : f).op}`, ps = x => x.P > .5; return [ps(best) === ps(alt) ? `both ${ps(best) ? 'win' : 'lose'} the game: ${t(best.f)} against ${t(alt.f)}` : `the suggested move wins the game (${t(best.f)}); the alternative doesn't (${t(alt.f)})`]; }
+  if (best.f.reply && alt.f.reply) return [`after the suggested move ${bmReplyText(best.f.reply, 'the opponent')}; after the alternative ${bmReplyText(alt.f.reply, 'the opponent')}`];
   const a = bmFactors(best.f), b = bmFactors(alt.f), lines = [];
   if (best.f.trig !== alt.f.trig) lines.push(best.f.trig ? `for the suggested move, ending the game now is worth more than playing on (${bmPct(best.P)} against ${bmPct(alt.P)} estimated win chance)` : `for the suggested move, not triggering the end keeps more turns to catch up or build on (${bmPct(best.P)} against ${bmPct(alt.P)})`);
   if (!!best.f.te !== !!alt.f.te) lines.push(best.f.te ? `the suggested move summons Time Elemental, and its extra turn (searched on the board it leaves) is worth more (${bmPct(best.P)} against ${bmPct(alt.P)})` : `the alternative summons Time Elemental, but its extra turn comes out worth less here (${bmPct(alt.P)} against ${bmPct(best.P)})`);
@@ -373,10 +397,11 @@ function bmWhyCards(r, info, actual) {
     const A = bmFactors(f), B = bmFactors(vs.x.f), rows = A.map(([k, v], i) => [k, v - B[i][1]]).filter(x => Math.abs(x[1]) >= .05).sort((x, y) => Math.abs(y[1]) - Math.abs(x[1])).slice(0, 5);
     const mx = Math.max(.5, ...rows.map(x => Math.abs(x[1]))), notes = [];
     if (f.trig !== vs.x.f.trig) notes.push(f.trig ? 'The suggestion ends the game now; the other move plays on.' : 'The suggestion plays on; the other move ends the game.');
-    if (!!f.te !== !!vs.x.f.te) notes.push(f.te ? 'The suggestion summons Time Elemental and gets an extra turn.' : 'The other move summons Time Elemental, but its extra turn is worth less here.');
+    const byResult = r.final && (r.final.last || (f.reply && vs.x.f.reply)); if (byResult) { notes.length = 0; notes.push(esc(bmWhy(b, vs.x)[0].replace(/the alternative/g, vs.name).replace(/the opponent/g, op).replace(/^./, c => c.toUpperCase())) + '.'); }
+    else if (!!f.te !== !!vs.x.f.te) notes.push(f.te ? 'The suggestion summons Time Elemental and gets an extra turn.' : 'The other move summons Time Elemental, but its extra turn is worth less here.');
     decided = `<div class="wdec"><div class="wt">What decided it <span class="muted">· suggestion against ${vs.name}: ${bmPct(b.P)} against ${bmPct(vs.x.P)}</span></div>
       ${notes.map(n => `<p class="small" style="margin:2px 0 6px">${n}</p>`).join('')}
-      ${rows.length ? `<div class="wdiv">${rows.map(([k, d]) => `<div class="wdr"><span class="wl">${BM_FLAB[k] || k}</span><span class="wneg">${d < 0 ? `<i style="width:${Math.abs(d) / mx * 100}%"></i>` : ''}</span><span class="wpos">${d > 0 ? `<i style="width:${d / mx * 100}%"></i>` : ''}</span><b class="${d > 0 ? 'ok' : 'bad'}">${bmPts(d)}</b></div>`).join('')}</div>
+      ${byResult ? '' : rows.length ? `<div class="wdiv">${rows.map(([k, d]) => `<div class="wdr"><span class="wl">${BM_FLAB[k] || k}</span><span class="wneg">${d < 0 ? `<i style="width:${Math.abs(d) / mx * 100}%"></i>` : ''}</span><span class="wpos">${d > 0 ? `<i style="width:${d / mx * 100}%"></i>` : ''}</span><b class="${d > 0 ? 'ok' : 'bad'}">${bmPts(d)}</b></div>`).join('')}</div>
       <p class="small muted" style="margin:4px 0 0">Points in the engine's rating. Green: the suggestion is better there; red: ${vs.name} is.</p>` : '<p class="small muted">The two are rated almost the same on every part.</p>'}</div>`;
   }
   const cards = [];
@@ -396,7 +421,8 @@ function bmWhyCards(r, info, actual) {
       : '<div class="wbig ok">None</div><p class="small">No card they might hold destroys your pieces with one summon.</p>', sev ? 'opp' : ''));
   }
   // Your next turn.
-  if (f.Rm === 0) cards.push(card('Your next turn', '<div class="wbig">None</div><p class="small">The game ends after the opponent\'s last turn.</p>'));
+  if (CK.lastTurn) { /* no turn after this one */ }
+  else if (f.Rm === 0) cards.push(card('Your next turn', '<div class="wbig">None</div><p class="small">The game ends after the opponent\'s last turn.</p>'));
   else {
     const bs = f.mine.filter(m => m.p >= .05).slice(0, 3), mt = f.myTasks.filter(t => t.p >= .1).slice(0, 2);
     cards.push(card('Your next turn', `${bs.map(m => meter(`${bmCard(m.n)}${m.src === 'draw' ? ' <small>if drawn</small>' : m.src === 'pending' ? ' <small>pending</small>' : ''}`, m.p, 'me')).join('') || '<p class="small muted">No being close to its pattern.</p>'}
@@ -417,7 +443,7 @@ function bmWhyCards(r, info, actual) {
   return `${decided}<div class="wgrid">${cards.join('')}</div>`;
 }
 function bmResultHTML(r, info, actual) {
-  bmW = r.W || {};
+  bmW = r.W || {}; bmFin = r.final || null;
   const b = r.best, f = b.f, me = CK.me || 'You', op = CK.opp || 'the opponent';
   const confWord = r.conf >= .8 ? 'high' : r.conf >= .6 ? 'medium' : 'low';
   const task = t => `${bmCard(t.t)} ${t.why ? `(${t.why}: ${bmPct(t.p)})` : t.k == null ? `<span class="muted">(needs beings or upgrades: about ${bmPct(t.p)})</span>` : t.k === 0 ? '(already met on the board)' : t.k <= 3 ? `(${t.k} placement${t.k === 1 ? '' : 's'} away: ${bmPct(t.p)})` : t.k >= 20 ? `(blocked by enemy pieces, needs beings: ${bmPct(t.p)})` : `(${t.k} placements away: ${bmPct(t.p)})`}`;
@@ -458,11 +484,12 @@ function bmResultHTML(r, info, actual) {
   if (f.flareKept && CK.flare >= 0) cav.push('Your flare is kept for later.');
   if (r.sameVariants > 1) cav.push(`${r.sameVariants} versions of this plan (different squares) rate almost the same; the one shown is the highest.`);
   if (!r.complete) cav.push(`Not every way to play this turn was looked at: the search went through ${Math.round(r.nodes / 1e3).toLocaleString()}k positions before it ${r.nodes >= r.limit ? `reached its limit of ${r.limit / 1e6}M` : 'ran out of time'} (the total number of ways to play the turn isn't known, only that it is larger). A bigger search setting looks at more.`);
-  cav.push('It looks two turns ahead only through set-ups (how often similar ones turned into points in real games), not by playing out the next turns. For the best positions it previews one summon of each card (yours, and those the opponent might hold) on the board the move leaves, with at most one placement first, as if that board stayed unchanged; it does not play out the opponent\'s turn in between. Time Elemental\'s extra turn is searched when you can summon it this turn.');
+  if (r.final && !r.final.last) cav.push('The hands tried are random picks from the cards the opponent could still hold, and each reply is searched only up to a limit. One that could not be settled counts as a win for them 1 time in 4, as in real games.');
+  if (!r.final) cav.push('It looks two turns ahead only through set-ups (how often similar ones turned into points in real games), not by playing out the next turns. For the best positions it previews one summon of each card (yours, and those the opponent might hold) on the board the move leaves, with at most one placement first, as if that board stayed unchanged; it does not play out the opponent\'s turn in between. Time Elemental\'s extra turn is searched when you can summon it this turn.');
   return `<div class="bm">
     ${info.doneSoFar ? `<div class="bmmid small"><b>Started mid-turn.</b> ${esc(me)} had already played this turn (these are not part of the suggestion):<ol>${info.doneSoFar.map(l => `<li>${esc(l.charAt(0).toUpperCase() + l.slice(1))}</li>`).join('')}</ol>The suggestion below is only for the rest of the turn: ${CK.actions} action${CK.actions === 1 ? '' : 's'} left${CK.done && CK.done.du ? ', discard action already used' : ''}. The score after the turn counts the whole turn.</div>` : ''}
-    ${bmCompareHTML(r, info, actual)}
-    <p class="small"><span class="bmconf ${confWord} bmconfs" title="How sure the suggestion is that this plan beats the next best one (${bmPct(r.gap)} estimated win chance ahead of it)">Confidence <b>${bmPct(r.conf)}</b> (${confWord})</span> Estimated win chance after this move: <b>${bmPct(b.P)}</b>${alts[0] ? `; next best plan ${bmPct(alts[0].P)}` : ''}. Rated ${r.evaluated} end positions in detail out of ${r.ends.toLocaleString()} (${r.plans} different plans); ${r.complete ? `every way to play the turn was looked at (${Math.round(r.nodes / 1e3).toLocaleString()}k positions)` : `${Math.round(r.nodes / 1e3).toLocaleString()}k positions searched in ${Math.round(r.ms / 1e3)} s (${bmStopText(r)}), not every way to play the turn: a bigger search may find more`}.</p>
+    ${bmFinalHTML(r, me, op)}${bmCompareHTML(r, info, actual)}
+    <p class="small">${r.final && r.final.last ? '' : `<span class="bmconf ${confWord} bmconfs" title="How sure the suggestion is that this plan beats the next best one (${bmPct(r.gap)} estimated win chance ahead of it)">Confidence <b>${bmPct(r.conf)}</b> (${confWord})</span> `}Estimated win chance after this move: <b>${bmPct(b.P)}</b>${alts[0] ? `; next best plan ${bmPct(alts[0].P)}` : ''}. Rated ${r.evaluated} end positions in detail out of ${r.ends.toLocaleString()} (${r.plans} different plans); ${r.complete ? `every way to play the turn was looked at (${Math.round(r.nodes / 1e3).toLocaleString()}k positions)` : `${Math.round(r.nodes / 1e3).toLocaleString()}k positions searched in ${Math.round(r.ms / 1e3)} s (${bmStopText(r)}), not every way to play the turn: a bigger search may find more`}.</p>
     <h4>Why</h4>${bmWhyCards(r, info, actual)}<details class="cksolw"><summary>All the details</summary><ul class="small">${facts.join('')}</ul></details>
     ${alts.length ? `<details class="cksolw bmaltw"><summary>Compared with other plans (${alts.length})</summary><ol class="bmalts">${altHTML}</ol></details>` : ''}
     <details class="bmcav"><summary><b>Things that could make it not the best move</b></summary><ul class="small">${cav.map(c => `<li>${c}</li>`).join('')}</ul></details>

@@ -1280,16 +1280,21 @@ const SV = (() => {
     // h = { m, o }: how much better (or worse) than average each side's set-up is for its turn after next (points), from the
     // two-turn plans; it counts in full on that turn and a share hz on each later turn (hard tasks on offer, nothing close:
     // fewer points per turn, so a lead lasts and stalling pays).
-    const win = (L, tb, e, meNext, oppNext, h) => {
+    // On the game's last turn only the final score and the tiebreakers count (L is then the plain score difference; before
+    // 2026-12-22 it carried the material and cycled-cards terms, which could decide a tie). `te`: Time Elemental's extra turn,
+    // still to be searched, may yet win. On your last turn with one opponent turn to come (final): fitted on 144 real ones,
+    // log loss 0.227 -> 0.219; the best positions are then rated by the opponent's replies (see reply()).
+    const final = !!info.endTrig && !pos.lastTurn, over = final || !!pos.lastTurn; // over: no turn of yours comes after this one
+    const win = (L, tb, e, meNext, oppNext, h, te) => {
       const hm = h ? h.m : 0, ho = h ? h.o : 0, rM = Math.max(.3, W.MU + W.hz * hm), rO = Math.max(.3, W.MU + W.hz * ho);
-      if (pos.lastTurn) return { P: L > 0 || (L === 0 && tb > 0) ? 1 : 0, m: L + .3 * tb, Rm: 0, Ro: 0 };
+      if (pos.lastTurn) return { P: L > 0 || (L === 0 && tb > 0) ? 1 : te ? .5 : 0, m: L + .3 * tb, Rm: 0, Ro: 0 };
       // A two-turn set-up counts in full on the turn after next and a share that fades by hz per turn after that
       // (2026-12-16: it used to add hz on EVERY later turn, so early in the game a set-up counted ~5 times over and
       // outweighed a being made ready for next turn; Alex, game 226 turn 2). Outcome fit 0.5857 vs 0.5859.
       const later = (R, d) => R >= 2 ? W.MU * (R - 1) + d * persist(R, W.hz) : 0;
       const one = (Rm, Ro) => { const m = L + (Rm ? meNext + later(Rm, hm) : 0) - (Ro ? oppNext + later(Ro, ho) : 0), sd = Math.max(.35, W.SIG * Math.sqrt(Rm + Ro));
         return { P: PHI((m + W.tb * tb) / sd), m, Rm, Ro, sd }; };
-      if (info.endTrig) return one(0, 1);
+      if (final) { const m = L - .8 * oppNext - .3; return { P: PHI(m), m, Rm: 0, Ro: 1, sd: 1 }; }
       if (e.trig || info.endTrigMine) return one(1, 1);
       // Turns left (points still needed / points per turn, capped by the cards left in each deck) as a mix of the two
       // nearest whole numbers, so one card more or less in a deck (a discard action) can't swing a whole turn
@@ -1310,7 +1315,8 @@ const SV = (() => {
       return { P, m, Rm: best.Rm, Ro: best.Ro, RmA: Rm, RoA: Ro, sd: best.sd };
     };
     const tbOf = c => c.mu !== c.ou ? Math.sign(c.mu - c.ou) : Math.sign(c.mn - c.on);
-    const matOf = c => W.up * (c.mu - c.ou) + W.pc * (c.mn - c.on) + (c.fb || 0);
+    const cl4 = v => Math.max(-4, Math.min(4, v));
+    const matOf = c => pos.lastTurn ? 0 : final ? .1 * cl4(c.mu - c.ou) + .06 * cl4(c.mn - c.on) : W.up * (c.mu - c.ou) + W.pc * (c.mn - c.on) + (c.fb || 0);
     // Quick score for every end position: score, trigger, flare exposure, material; average next turns.
     // The opponent's expected task points next turn, from the board alone (cheap enough for every end position).
     // Also their set-ups for the turn after (two-turn plans), so that positions that break them up get a full rating.
@@ -1345,7 +1351,7 @@ const SV = (() => {
       // Cards still to be drawn: the chance each can be summoned right away on the extra turn (as for a next turn).
       const pD = known || !pool.length ? 0 : Math.min(1, e.draws / pool.length);
       const bonus = known ? 0 : W.meS * pool.reduce((a, n) => a + pD * pReady(readyCost(s.b, 1, n), 0, CARD[n].legend ? 1 : 0) * (CARD[n].rank === 2 ? .7 : .5), 0);
-      try { const r = bestMove(p2, i2, { limit: lim, ms, noTE: true, noPv: true, mBonus: bonus, W: opts.W }); return r && r.best ? { ...r, known, bonus } : null; } catch (err) { if (opts.log) opts.log('extra turn', err.message); return null; }
+      try { const r = bestMove(p2, i2, { limit: lim, ms, noTE: true, noPv: true, replyTop: 1, mBonus: bonus, W: opts.W }); return r && r.best ? { ...r, known, bonus } : null; } catch (err) { if (opts.log) opts.log('extra turn', err.message); return null; }
     };
     let done = 0, pickN = 0;
     // Previews of what each side's cards could do next turn from an end position (see preview()): your kept cards; the
@@ -1437,7 +1443,7 @@ const SV = (() => {
       const ltBD = avg(pool, n => ltOf(n, stg)), ltLD = avg(legPoolD, n => ltOf(n, stg));
       // The hand's long-term worth: cards kept + replacements drawn (+ what returned cards may bring back later).
       const ltM = kept.reduce((a, k) => a + ltOf(k.n, stg), 0) + Math.min(nB, pool.length) * ltBD + Math.min(nL, legPoolD.length) * ltLD
-        + (s.hh ? RET_BACK.b * ltOf('Hell Hound', stg) : 0) + ret.b.reduce((a, n) => a + RET_BACK.b * (ltOf(n, stg) - ltB), 0) + ret.l.reduce((a, n) => a + RET_BACK.l * (ltOf(n, stg) - ltL), 0), ltT = wLT * (ltM - LTBAR);
+        + (s.hh ? RET_BACK.b * ltOf('Hell Hound', stg) : 0) + ret.b.reduce((a, n) => a + RET_BACK.b * (ltOf(n, stg) - ltB), 0) + ret.l.reduce((a, n) => a + RET_BACK.l * (ltOf(n, stg) - ltL), 0), ltT = over ? 0 : wLT * (ltM - LTBAR);
       const mine = [...kept.map(k => ({ ...k, ph: 1 })), ...pool.map(n => ({ n, src: 'draw', ph: pDraw })), ...(pDrawL ? legPoolD.map(n => ({ n, src: 'draw', ph: pDrawL })) : [])].map(k => {
         const q = cardP(k.n);
         return { ...k, cost: q.cost, val: cardVal(k.n, k.src), ...(q.gap ? { gap: q.gap } : {}), p: k.ph * q.p };
@@ -1466,7 +1472,7 @@ const SV = (() => {
       // The discard action's own draw counts less than a draw after a summon (2026-12-16, Alex: an early discard action
       // gives up initiative on the board): fitted separately on real turns, 0.12 against 0.21 (most draws follow a summon,
       // so the flow weight alone credited a discard action with a summon's momentum).
-      const flow = W.flow * Math.min(3, Math.max(0, draws - dsc)) + (W.flowD ?? W.flow) * Math.min(dsc, draws);
+      const flow = over ? 0 : W.flow * Math.min(3, Math.max(0, draws - dsc)) + (W.flowD ?? W.flow) * Math.min(dsc, draws);
       if (x.ovr && x.ovr.trig != null) e.trig = x.ovr.trig;
       // Summon spots (2026-12-16): how many places each card could be summoned from right now on this board, log(1 + n),
       // summed over your cards (drawn ones by the chance of drawing them) minus the same for the cards the opponent might hold
@@ -1475,7 +1481,8 @@ const SV = (() => {
       let spM = 0, spO = 0, spMn = 0, spOn = 0;
       for (const k of mine) { const n0 = spotCount(b, 1, k.n)[0]; spM += k.ph * Math.log1p(n0); if (k.src !== 'draw') spMn += n0; }
       for (const [n, ph] of [...oppB, ...oppL, ...(info.oppPend ? [[info.oppPend, 1]] : [])]) { const n0 = spotCount(b, -1, n)[0]; spO += ph * Math.log1p(n0); spOn += ph * n0; }
-      const spT = (W.spots || 0) * (spM - spO), L = e.me - e.op, mat = matOf(c) + flow, w = win(L + mat + spT + ltT + (opts.mBonus || 0) + (teLine(s) ? W.MU + W.TE : 0), tbOf(c), e, meNext, oppNext, h);
+      const spT = over ? 0 : (W.spots || 0) * (spM - spO), L = e.me - e.op, mat = matOf(c) + flow, teL = teLine(s), w = win(L + mat + spT + ltT + (over ? 0 : opts.mBonus || 0) + (teL && !pos.lastTurn ? W.MU + W.TE : 0), tbOf(c), e, meNext, oppNext, h, teL);
+      if (pos.lastTurn) w.m += .02 * cl4(c.mu - c.ou) + .002 * cl4(c.mn - c.on); if (over && dsc) w.m -= .02; // (a discard action does nothing for you now)
       if (opts.progress && !(++done % 10)) opts.progress({ phase: 'eval', done, of: pickN });
       return { ...x, P: w.P, m: w.m, f: { me: e.me, op: e.op, L, claim: x.claim, claimV: x.claim ? VAL[x.claim] || 0 : 0, trig: e.trig, deckOut: e.deckOut, draws: e.draws, Rm: w.Rm, Ro: w.Ro,
         offerAfter, oppTasks, oppLegs: legs.slice(0, 4), pLeg, oppBeings: beings.slice(0, 4), pBeing, oppPend: pend, pf, fpow: fp.pow, fkeep: fp.keep, myFlP, oppNext, mine: mine.slice(0, 5), myTasks, myFl, meNext, mat: mat - flow, flow, h, plansO, plansM, e2o, e2m, l2o, l2m, myLegs, pTEo, te2o, te2m, pv, thr, risk, al: s.al || 0, spT, spM, spO, spMn, spOn, ltM, ltT, eTask0, eTaskMe0, teO: teO ? { cost: teO.cost, ph: teO.ph, gap: teO.gap } : null,
@@ -1489,8 +1496,30 @@ const SV = (() => {
         me: e.me, op: e.op, lastTurn: !!pos.lastTurn, win: e.me > e.op || (e.me === e.op && tbOf(c) > 0), deck: e.deck, hh: s.hh || 0, draws: e.draws, deckOut: e.deckOut, ends: e.trig,
         met: TASK_LIST.filter(t => TASKS[t.name] && TASKS[t.name](s)).map(t => t.name), offerMet: ok, counts: c, act: s.act, hand: s.hand.filter(n => !(R0 && (R0.b.includes(n) || R0.l.includes(n)))), frozen: s.frozen, flare: R0 && R0.f != null ? -1 : s.flare, sup: s.sup.slice(), ret: R0 };
     };
+    // Your last turn, with the opponent's last turn to come (2026-12-22, Alex): what counts is how many of the hands they could
+    // hold win the game for them. The same hands (drawn from what you could know: info.oppBeings / oppLegs / flares, as many
+    // cards as they hold) are tried on every position with the checker's search (goal: win, tiebreakers included). On 144 real
+    // last-but-one turns, whenever the real hand could win by this search the opponent did win (98 of 98), and when it
+    // couldn't they never did. A hand the search can't settle within REPLY_LIM counts as a win for them 1 time in 4 (as in real
+    // games). 20% of the plain rating stays in: log loss 0.227 -> about 0.2.
+    const REPLY_N = 24, REPLY_LIM = 30000, REPLY_SCREEN = 3000, REPLY_MORE = 500000; // (9 in 10 of the real wins were found within 3,000 positions)
+    let hands = null; const replyHands = () => { if (hands) return hands; let sd = (hash(s0)[0] % 2147483646) + 1; const rnd = () => (sd = sd * 48271 % 2147483647) / 2147483647;
+      const pick = (xs, n) => { const a = xs.slice(), o = []; while (o.length < n && a.length) o.push(a.splice(Math.floor(rnd() * a.length), 1)[0]); return o; };
+      const N = info.oppN || { b: info.oppPend ? 2 : 3, l: 2, f: 1 }, B = oppB.map(x => x[0]).filter(n => CARD[n]), Lg = oppL.map(x => x[0]).filter(n => CARD[n]);
+      return hands = Array.from({ length: REPLY_N }, () => ({ hand: [...pick(B, N.b), ...pick(Lg, N.l)], flare: N.f && flares.length ? pick(flares, 1)[0] : -1 })); };
+    const reply = (x, n, lim = REPLY_LIM) => { // tries hands up to the n-th; x.rp = { n, w: hands that win for the opponent, u: not settled }
+      const res = x.rh || (x.rh = []), s = x.s, board = {}; // res: per hand [true / false / null, the limit it was tried with]
+      for (const i of SQS) if (s.b[i]) board[xy(i).join(',')] = -s.b[i];
+      const p2 = { board, gateway: info.oppGate || null, pending: info.oppPend || null, frozen: info.oppFrozen || null, discard: info.oppDiscard || [], actions: 2 - (s.al || 0), first: false,
+        offer: x.claim ? [...offer.filter(t => t !== x.claim), ...(next ? [next] : [])] : offer, myPoints: pos.oppPoints || 0, oppPoints: (pos.myPoints || 0) + (x.claim ? VAL[x.claim] || 0 : 0), oppPending: !!s.pend, lastTurn: true, deck: null,
+        supply: { myNL: s.sup[2], myL: s.sup[3], opNL: s.sup[0], opL: s.sup[1] } };
+      const d0 = DISC_ANY; for (let k = 0; k < n; k++) if (!res[k] || (res[k][0] === null && res[k][1] < lim)) res[k] = [solve({ ...p2, ...replyHands()[k] }, { lead: true }, { limit: lim, bits: 17 }).ok, lim];
+      // Hands still open get a longer try, up to REPLY_MORE positions for the lot (a count, not a time, so ratings stay repeatable).
+      if (lim === REPLY_LIM) for (let k = 0, left = REPLY_MORE; k < n && left > 0; k++) if (res[k][0] === null && res[k][1] < 1e5) { const q = solve({ ...p2, ...replyHands()[k] }, { lead: true }, { limit: 1e5, bits: 18 }); left -= q.nodes; res[k] = [q.ok, 1e5]; }
+      const rp = x.rp = { n: res.length, w: res.filter(q => q[0]).length, u: res.filter(q => q[0] === null).length };
+      REL = null; DISC_ANY = d0; if (x.P0 == null) x.P0 = x.P; x.P = .2 * x.P0 + .8 * (1 - (rp.w + .25 * rp.u) / rp.n); x.f = { ...x.f, reply: { ...rp } }; };
     // Rate given end positions only (no search): used by tools/tune-bestmove.js.
-    if (opts.rate) return opts.rate.map(r => { const x = full({ s: r.s, claim: r.claim || null, ovr: r.ovr, disc: r.disc, ret: r.ret }, !opts.noPv); if (opts.endInfo) x.end = endInfo(x); return x; });
+    if (opts.rate) return opts.rate.map(r => { const x = full({ s: r.s, claim: r.claim || null, ovr: r.ovr, disc: r.disc, ret: r.ret }, !opts.noPv); if (final && !opts.noReply) reply(x, REPLY_N); if (opts.endInfo) x.end = endInfo(x); return x; });
     /* 1. Every end of turn: keep the best few of each plan (which cards, flare, claim, trigger). Each state points to the one
        before it (par), so the line that led to a position can be read back. */
     let seen = new Seen(opts.bits || (limit > 3e6 ? 24 : 22)), nodes = 0, ends = 0, complete = false, mode = 'all', beamW = 0, beamP = 0, seeds = 0, stopWhy = '', sawTE = false;
@@ -1508,20 +1537,21 @@ const SV = (() => {
     const consider = s => {
       ends++; const c = count(s); let bestM = -99; if (teHeld && !sawTE && teLine(s)) sawTE = true; const bk = s.b.join(''); // same rating and same board = the same end position
       for (const claim of [null, ...offer.filter(t => TASKS[t](s))]) {
-        const e = endOf(s, c, claim), pf = flareOpp(c), fq = flarePow(c), L0 = e.me - e.op + matOf(c) + (teLine(s) ? W.MU + W.TE : 0), oN = (s.al ? AL_F.b : 1) * (.5 + oppTaskQuick(s.b, claim, pf)) + W.oFlare * fq.pow + W.oKeep * fq.keep,
-          w = win(L0, tbOf(c), e, .7, oN), v = w.P + .002 * w.m, sig = sigOf(s, claim, e.trig);
+        const e = endOf(s, c, claim), pf = flareOpp(c), fq = flarePow(c), teL = teLine(s), L0 = e.me - e.op + matOf(c) + (teL && !pos.lastTurn ? W.MU + W.TE : 0), oN = (s.al ? AL_F.b : 1) * (.5 + oppTaskQuick(s.b, claim, pf)) + W.oFlare * fq.pow + W.oKeep * fq.keep,
+          w = win(L0, tbOf(c), e, .7, oN, null, teL), v = w.P + .002 * w.m, sig = sigOf(s, claim, e.trig);
         if (w.m > bestM) bestM = w.m;
         let g = groups.get(sig); if (!g) groups.set(sig, g = []);
         const kq = dfsRun ? 1000 : KEEP_Q; // the first, depth-first pass keeps more: if it finishes, every position can be re-ranked
         if (g.length < kq || v > g[g.length - 1].v) {
           let lo = 0, hi = g.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (g[mid].v >= v) lo = mid + 1; else hi = mid; }
           let dup = false; for (let i = lo - 1; i >= 0 && g[i].v === v; i--) if (g[i].claim === claim && g[i].k === bk) { dup = true; break; }
-          if (!dup) { g.splice(lo, 0, { v, s, claim, sig, k: bk, q: [L0, tbOf(c), e, oN] }); if (g.length > kq) g.pop(); } }
+          if (!dup) { g.splice(lo, 0, { v, s, claim, sig, k: bk, q: [L0, tbOf(c), e, oN, teL] }); if (g.length > kq) g.pop(); } }
       }
       return bestM;
     };
     // 10% of the time is kept for the summon previews of the best positions (see below).
-    const pvRes = opts.noPv ? 0 : .1; let tEnd = t0 + (opts.ms || 25000) * ((teHeld ? .7 : 1) - pvRes); let tDfs = 0, dfsRun = false, dfsLimit = 0, limit0 = 0;
+    // On your last turn a third of it goes to the opponent's replies.
+    const rpRes = final && !opts.noReply ? .35 : 0, pvRes = (opts.noPv ? 0 : .1) + rpRes; let tEnd = t0 + (opts.ms || 25000) * ((teHeld ? Math.min(.7, 1 - rpRes) : 1) - pvRes); let tDfs = 0, dfsRun = false, dfsLimit = 0, limit0 = 0;
     // Why the search stopped (reported with the result): 'positions' (the position limit), 'time' (the time setting), 'table'
     // (the table of positions already seen filled up), 'fit' (the next, wider beam pass would not fit in the time left).
     const tick = () => { if (++nodes > (dfsRun ? dfsLimit : limit)) { if (!dfsRun) stopWhy = 'positions'; throw LIMIT; } if (!(nodes & 0xfff) && Date.now() > (dfsRun ? tDfs : tEnd)) { if (!dfsRun) stopWhy = 'time'; throw LIMIT; } if (opts.progress && !(nodes & 0xffff)) opts.progress({ phase: 'moves', nodes, limit }); };
@@ -1540,6 +1570,7 @@ const SV = (() => {
         const tStop = now + (tWin - now) * frac;
         const r = solve(pos, g, { limit: opts.seedLimit || Math.max(4000000, Math.floor(limit * .7)), trace: true, raw: true, deadline: tStop });
         if (opts.log) opts.log('seed', JSON.stringify(g), r.ok, Date.now() - now, Math.round(tStop - now));
+        if (g.lead) noWin = r.ok === false;
         if (g.summon === TE_N && r.ok === false) tEnd = t0 + MS * (1 - pvRes); // Time Elemental can't be summoned: no extra turn to keep time for
         if (!r.ok || !r.trace) continue;
         const st = r.states.map(x => { const y = clone(x); y.lab = x.lab; y.hit = 0; return y; });
@@ -1561,6 +1592,8 @@ const SV = (() => {
     // The goal searches share at most 60% of what is left of the search time (unused time passes on to the next ones), so the
     // refinement and the beam always get the rest (before 2026-12-15 their windows could add up to more than the time setting).
     let seedEnd = Date.now() + Math.max(0, tEnd - Date.now()) * .6; const upto = f => Date.now() + Math.max(0, seedEnd - Date.now()) * f;
+    // The game's last turn: only winning counts, so look for that first. A search that ends without finding it proves there is no way.
+    let noWin = null; if (!complete && pos.lastTurn) seedRun([[{ lead: true }, .8]], upto(.8));
     // Time Elemental first when held: its extra turn is worth the most, and other legend seeds may stop at another legend.
     if (!complete && teHeld) { const tE = tEnd; seedRun([[{ summon: TE_N, points: -99 }, .95]], upto(.4)); if (tEnd > tE) seedEnd += (tEnd - tE) * .6; }
     if (!complete && (enemyLeg || anyLeg)) seedRun([...(enemyLeg ? [[{ killLeg: true }, .85]] : []), ...(anyLeg ? [[{ legend: true }, 1]] : [])], upto(.6));
@@ -1622,7 +1655,7 @@ const SV = (() => {
     { const gs = [...groups.values()].sort((a, b) => b[0].v - a[0].v);
       let budget = 15000; // quickBeings calls (~40 µs each)
       gs.forEach((g, gi) => { if (gi < 120 && budget >= g.length) { budget -= g.length; const qb = new Map(); for (const y of g) { let eb = qb.get(y.s); if (eb == null) qb.set(y.s, eb = quickBeings(y.s));
-          const w = win(y.q[0], y.q[1], y.q[2], QB_LO + W.meS * eb, y.q[3]); y.v = w.P + .002 * w.m; } g.sort((a, b) => b.v - a.v); }
+          const w = win(y.q[0], y.q[1], y.q[2], QB_LO + W.meS * eb, y.q[3], null, y.q[4]); y.v = w.P + .002 * w.m; } g.sort((a, b) => b.v - a.v); }
         if (g.length > KEEP) g.length = KEEP; }); }
     let cands = [...groups.values()].flat().sort((a, b) => b.v - a.v);
     // First up to 50 plans (best first), each with its best 6 positions; then more positions of up to 120 plans (up to 40 each,
@@ -1640,7 +1673,7 @@ const SV = (() => {
     // the time setting (+10% of it) allows. The previewed rating is the same model with better next-turn task estimates.
     let pvN = 0;
     if (!opts.noPv) {
-      const tPv = Math.max(tEnd + (opts.ms || 25000) * pvRes, Date.now()), per = new Map();
+      const tPv = Math.max(tEnd + (opts.ms || 25000) * (pvRes - rpRes), Date.now()), per = new Map();
       for (let k = 0; k < ev.length && pvN < 40; k++) { const x = ev[k], n = per.get(x.sig) || 0; if (n >= 3) continue; if (pvN >= 10 && Date.now() > tPv) break; per.set(x.sig, n + 1); ev[k] = full(x, true); pvN++; }
       ev.sort((a, b) => b.P - a.P || b.m - a.m);
       // Previews can lower a rating: keep going until the best 5 are all previewed (so the suggestion and its rivals are).
@@ -1664,6 +1697,21 @@ const SV = (() => {
       if (teN) for (let k = ev.length - 1; k >= 0; k--) if (!ev[k].te && teLine(ev[k].s)) ev.splice(k, 1);
       ev.sort((a, b) => b.P - a.P || b.m - a.m);
     }
+    if (pos.lastTurn) for (const x of ev) if (!x.te && x.P === .5) x.P = 0; // its extra turn wasn't searched
+    // The opponent's replies: a few hands for many positions, more for the best ones, all of them for the best two or more. Only
+    // positions tried with every hand can be suggested, so that the same move always gets the same rating.
+    let rpDone = 0;
+    if (final && !opts.noReply && ev.length) {
+      const tR = Math.max(t0 + MS, Date.now() + MS * rpRes * .5), tA = Date.now(), per = new Map(), top = opts.replyTop || 2;
+      let c = ev.filter(x => !x.te).filter(x => { const n = per.get(x.sig) || 0; per.set(x.sig, n + 1); return n < 4; }).slice(0, 60);
+      const by = (a, b) => b.P - a.P || b.m - a.m;
+      for (const [n, k, share] of [[4, 60, .3], [10, 24, .5], [REPLY_N, 10, .7]]) { c = c.slice(0, k); const did = [];
+        for (const x of c) { if (did.length >= top && Date.now() > tA + (tR - tA) * share) break; reply(x, n, REPLY_SCREEN); did.push(x); if (opts.progress) opts.progress({ phase: 'eval', done: did.length, of: c.length }); }
+        c = did.sort(by); }
+      const fin = new Set(ev.filter(x => x.te)); for (const x of c) { if (fin.size >= top && Date.now() > tR || fin.size >= top + 5) break; reply(x, REPLY_N); fin.add(x); }
+      const lo = Math.min(...[...fin].map(x => x.P)); for (const x of ev) if (!fin.has(x)) x.P = Math.min(x.P, lo - .001 * (x.rp ? 1 : 2)); rpDone = fin.size;
+      for (const x of ev) x.P = Math.max(0, x.P); mark('replies ' + rpDone);
+    }
     const value = x => x.P + .01 * x.m;
     ev.sort((a, b) => value(b) - value(a));
     // Plans: the best position of each distinct plan.
@@ -1681,7 +1729,8 @@ const SV = (() => {
     conf = Math.max(.3, Math.min(.92, conf));
     mark('done');
     return { W, ok: true, phases, pvN, mode, beam: beamW, beamP, stop: complete ? 'done' : stopWhy || 'time', seeds, limit, nodes, ends, complete, ms: Date.now() - t0, groups: groups.size, evaluated: ev.length, conf, gap, teN, sameVariants, nextVariant: nextVariant ? { P: nextVariant.P } : null,
-      best: out(best), alts: plans.slice(1, opts.state ? 40 : 7).map(out), ...(opts.debug ? { debug: plans.filter(x => opts.debug.test(x.sig)).slice(0, 2).map(out) } : {}), plans: plans.length, planList: plans.slice(0, 80).map(x => [x.sig, Math.round(x.P * 1000) / 1000, Math.round(x.m * 100) / 100]) };
+      final: pos.lastTurn ? { last: true, win: best.P === 1, noWin: best.P < 1 && !teHeld && (complete || noWin === true) } : final ? { last: false } : null,
+      best: out(best), alts: plans.slice(1).filter(x => !rpDone || x.te || (x.rp && x.rp.n === REPLY_N)).slice(0, opts.state ? 40 : 6).map(out), ...(opts.debug ? { debug: plans.filter(x => opts.debug.test(x.sig)).slice(0, 2).map(out) } : {}), plans: plans.length, planList: plans.slice(0, 80).map(x => [x.sig, Math.round(x.P * 1000) / 1000, Math.round(x.m * 100) / 100]) };
   }
 
   // Which halves of the flare are usable on this board (the same rule the site uses elsewhere).

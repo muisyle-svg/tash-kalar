@@ -4,7 +4,10 @@
    Finished analyses are saved to data/analysis/<table>.json. docs/analysis.md explains the choices. */
 
 // Bump when the engine's ratings or search change (solver.js, bmInfo, bmActual): saved analyses with another value are marked as older.
-const GA_ENGINE = '2026-12-21';
+const GA_ENGINE = '2026-12-22';
+// What an older engine rated the same way as this one, so redoing an analysis only searches the rest.
+// 2026-12-21 -> 22: only the turns after the end was triggered changed, and turns with Time Elemental's extra turn.
+const GA_SAME = { '2026-12-21': (e, g) => !e.extra && !e.err && (g.trigger_turn == null || e.t <= g.trigger_turn) };
 // First every turn with a Quick search, then the turns it could not search completely again with a Normal one.
 // More time than the panel's settings, because several searches share the processor.
 const GA_PASS = [{ limit: 500000, ms: 30000 }, { limit: 2000000, ms: 100000 }];
@@ -16,7 +19,7 @@ const gaPath = g => `data/analysis/${g.table}.json`;
 const gaEnc = arr => arr.map(v => v ? (v > 0 ? 'abc' : 'ABC')[Math.abs(v) - 1] : '.').join('');
 const gaDec = s => [...s].map(c => c === '.' ? 0 : 'abc'.includes(c) ? 'abc'.indexOf(c) + 1 : -('ABC'.indexOf(c) + 1));
 // One item per turn. Time Elemental's extra turn belongs to the turn that summoned it (it is searched and rated with it), and a
-// turn that was never finished (the player conceded) has no move to rate.
+// turn that was never finished (the player conceded) has no move to rate: only what was still possible is looked at (conc).
 function gaTurns(g, steps) {
   const out = [], turns = [...new Set(steps.filter(x => x.p).map(x => x.turn))];
   let prev = null;
@@ -24,7 +27,7 @@ function gaTurns(g, steps) {
     const i = steps.findIndex(x => x.turn === t && x.p), p = steps[i].p; if (i < 1) continue;
     if (prev && prev.p === p) { prev.extra = true; continue; }
     const mine = steps.filter(x => x.turn === t), last = t === turns[turns.length - 1];
-    if (last && g.ended_by === 'concession' && !mine.some(x => (x.desc || []).some(d => / ended their turn$/i.test(d.text || '')))) continue;
+    if (last && g.ended_by === 'concession' && !mine.some(x => (x.desc || []).some(d => / ended their turn$/i.test(d.text || '')))) { if (p === g.winner) continue; out.push({ t, p, i, extra: false, conc: true }); continue; }
     out.push(prev = { t, p, i, extra: false });
   }
   return out;
@@ -32,7 +35,7 @@ function gaTurns(g, steps) {
 // Everything the worker needs for one turn, the same as the Best move panel (what the player could know at the table).
 function gaSetup(g, steps, x) {
   const ck = Object.assign(ckDefault(), ckFromGame(g, steps, x.t)), pos = ckPos(ck), info = bmInfo(g, steps, x.i, false);
-  let act = null, err = null; try { act = bmActual(g, steps, x.i, pos, null); } catch (e) { err = String(e && e.message || e); }
+  let act = null, err = null; if (!x.conc) try { act = bmActual(g, steps, x.i, pos, null); } catch (e) { err = String(e && e.message || e); }
   return { ck, pos, info, act, err, played: act && { pos: act.pos, claim: act.claim, disc: act.disc, ret: act.ret } };
 }
 // The part of a search result that is kept (a full result is ~50k characters, this is ~1k).
@@ -41,11 +44,13 @@ function gaEntry(x, s, r, pass) {
   const lastB = tr => tr && tr.steps && tr.steps.length ? tr.steps[tr.steps.length - 1].b : null, sb = (b.f.te && lastB(b.f.te.trace)) || lastB(b.trace);
   const top = l => (l || []).slice().sort((u, v) => v.p * v.v - u.p * u.v)[0], tk = f => { const t = top(f.oppTasks); return t && t.p >= .05 ? [t.t, r2(t.p)] : null; };
   const thr = f => f.thr && f.thr.worst ? [f.thr.worst.n, r2(f.thr.worst.ph), f.thr.worst.kill, f.thr.worst.kl] : null;
-  const side = (P, f) => ({ P: r3(P), me: f.me, op: f.op, claim: f.claim || null, trig: !!f.trig, task: tk(f), leg: r2(f.pLeg || 0), thr: thr(f) });
+  const side = (P, f) => ({ P: r3(P), me: f.me, op: f.op, claim: f.claim || null, trig: !!f.trig, task: tk(f), leg: r2(f.pLeg || 0), thr: thr(f), ...(f.reply ? { rp: [f.reply.w, f.reply.n] } : {}), ...(s.pos.lastTurn ? { cnt: ['mu', 'ou', 'mn', 'on'].map(k => (f.te ? f.te.f : f).counts[k]) } : {}) });
   bmW = r.W || {};
   const sums = labs => labs.filter(l => l[0] === 'summon').map(l => l[1]);
   const e = { t: x.t, p: x.p, ...(x.extra ? { extra: 1 } : {}), pass, full: !!r.complete, nodes: r.nodes, lastTurn: !!s.pos.lastTurn, from: [s.pos.myPoints, s.pos.oppPoints],
     best: { ...side(b.P, b.f), text: bmPlanText(b, false), summ: [...sums(b.labs), ...(b.f.te ? sums(b.f.te.labs) : [])], b: sb ? gaEnc([...sb]) : null } };
+  if (r.final) e.fin = r.final.last ? (r.final.win ? 'win' : r.final.noWin ? 'none' : 'unsure') : 'reply';
+  if (x.conc) { e.conc = 1; return e; }
   if (!a) { e.err = s.err || r.actualError || 'not rated'; return e; }
   const plans = r.planList || [], rank = plans.findIndex(([sig]) => noE(sig) === noE(s.act.sig));
   const A = bmFactors(b.f), B = bmFactors(a.f);
@@ -63,6 +68,8 @@ async function gaRun(g, { workers } = {}) {
   if (gaJob) return null;
   const steps = await ckSteps(g); if (!steps) throw new Error('This game has no replay data.');
   const items = gaTurns(g, steps), A = gaLocal(g) || { n: g.n, table: g.table, engine: GA_ENGINE, turns: {} };
+  if (!Object.keys(A.turns).length) { const old = await gaFetch(g), same = old && GA_SAME[old.engine]; if (same) for (const e of Object.values(old.turns)) if (same(e, g)) A.turns[e.t] = e; }
+  if (gaJob) return null;
   delete A.done;
   const cores = navigator.hardwareConcurrency || 4, n = workers || Math.max(1, Math.min(6, cores > 4 ? cores - 2 : cores - 1));
   const keep = () => { try { localStorage.setItem(GA_KEY + g.table, JSON.stringify(A)); } catch (e) { /* storage full or blocked: only lost if the page closes */ } };
@@ -109,7 +116,9 @@ const gaAcc = loss => Math.max(0, Math.min(100, 103.17 * Math.exp(-4.354 * loss)
 function gaReport(A, g) {
   const T = Object.values(A.turns).sort((a, b) => a.t - b.t), P = {}; for (const p of PEOPLE) P[p] = { acc: [], marks: { big: 0, medium: 0, small: 0 }, lost: 0, cards: 0, n: 0, over: 0, worst: null, peak: null };
   let chance = .5; const rows = []; // chance: Alex's
+  let conc = null;
   for (const e of T) {
+    if (e.conc) { conc = e; continue; }
     if (!e.real || !e.best) { rows.push({ e, p: e.p, t: e.t, bad: true, alex: chance }); continue; }
     const q = P[e.p], before = e.p === 'Alex' ? chance : 1 - chance, real = e.real.P, best = Math.max(e.best.P, real), loss = best - real, mark = gaMark(loss);
     const r = { e, p: e.p, t: e.t, before, best, real, loss, cards: best - before, swing: real - before, mark, over: real - e.best.P >= .04 };
@@ -119,7 +128,7 @@ function gaReport(A, g) {
   }
   for (const p of PEOPLE) P[p].accuracy = P[p].n ? Math.round(P[p].acc.reduce((a, b) => a + b, 0) / P[p].n) : null;
   const w = PEOPLE.includes(g.winner) ? g.winner : null, end = w === 'Alex' ? 1 : w === 'Furf' ? 0 : .5;
-  return { rows, P, winner: w, loser: w && other(w), last: chance, end, rest: end - chance };
+  return { rows, P, conc, winner: w, loser: w && other(w), last: chance, end, rest: end - chance };
 }
 
 /* ---------- the story ---------- */
@@ -130,6 +139,7 @@ const gaCould = r => { const s = r.e.best.text.replace(/; claim nothing/, '').re
 function gaWhy(r) {
   const { best: b, real: a, why } = r.e, o = other(r.p), out = [], W = Object.fromEntries(why || []), pts = n => `${n} point${n === 1 ? '' : 's'}`;
   if (r.e.lastTurn) return [`this was the last turn, and the other line wins the game`];
+  if (b.rp && a.rp) return a.rp[0] > b.rp[0] ? [`it let ${o} win with ${a.rp[0]} of the ${a.rp[1]} hands tried, instead of ${b.rp[0]}`] : [];
   if (b.me - b.op > a.me - a.op) out.push(b.claim && b.claim !== a.claim ? `it left ${b.claim} unclaimed (score ${b.me}–${b.op} instead of ${a.me}–${a.op})` : `the score could have been ${b.me}–${b.op} instead of ${a.me}–${a.op}`);
   if (b.trig !== a.trig) out.push(a.trig ? 'it triggered the end of the game too early' : 'it did not trigger the end of the game when that was better');
   if (W.oppTask >= .1 && a.task) out.push(`it left ${o} about a ${gaPc(a.task[1])} chance at ${a.task[0]}`);
@@ -148,11 +158,15 @@ const gaScore = r => { const a = r.e.real, x = r.p === 'Alex' ? [a.me, a.op] : [
 function gaKey(R, n = 6) {
   return R.rows.filter(r => !r.bad && (r.loss >= .08 || Math.abs(r.swing) >= .12)).sort((a, b) => Math.max(b.loss, Math.abs(b.swing)) - Math.max(a.loss, Math.abs(a.swing))).slice(0, n).sort((a, b) => a.t - b.t);
 }
+// The final turns: when nothing could win any more.
+const gaNoWin = r => r.e.fin === 'none' ? `There was no way left to win on this last turn: every way to play it was looked at, tiebreakers included.`
+  : r.e.fin === 'unsure' && r.best < .5 ? 'No way to win was found on this last turn.' : r.e.best.rp && r.e.best.rp[0] === r.e.best.rp[1] ? `It was ${r.p}'s last turn, and whatever ${r.p} played, ${other(r.p)} could win with every hand tried.` : '';
 function gaKeyText(r) {
   const p = r.p, up = r.swing >= 0, why = gaWhy(r), s = [];
   s.push(`${p} ${gaDid(r)}. ${Math.abs(r.swing) < .03 ? `${p}'s chance stayed at about ${gaPc(r.real)}` : `${p}'s chance went ${up ? 'up' : 'down'} from ${gaPc(r.before)} to ${gaPc(r.real)}`}${r.e.real.me !== r.e.from[0] || r.e.real.op !== r.e.from[1] || r.e.real.claim ? `, with the score at ${gaScore(r)} (Alex–Furf)` : ''}.`);
+  if (gaNoWin(r)) s.push(gaNoWin(r));
   if (r.mark) s.push(`The best move found would have made it ${gaPc(r.best)}: ${gaCould(r)}.${why.length ? ` ${gaList(why).replace(/^it /, 'the move played ').replace(/^./, c => c.toUpperCase())}.` : ''}`);
-  if (r.cards <= -.08) s.push(`${r.mark ? 'But even' : 'Even'} the best move found was worth ${gaPt(r.cards)} points less than the position had promised, so most of the drop was not a matter of choice.`);
+  if (r.cards <= -.08 && !gaNoWin(r)) s.push(`${r.mark ? 'But even' : 'Even'} the best move found was worth ${gaPt(r.cards)} points less than the position had promised, so most of the drop was not a matter of choice.`);
   else if (r.cards >= .12 && !(r.loss >= .08)) s.push(`The cards in hand fitted the position much better than ${other(p)} could have expected.`);
   if (r.e.extra && r.mark) s.push('This covers the extra turn from Time Elemental too, so the comparison is rougher than usual.');
   if (r.over) s.push('This was a better move than the engine found by itself.');
@@ -171,8 +185,14 @@ function gaStory(R, g) {
   if (turns) out.intro += ` The favourite changed ${turns === 1 ? 'once' : turns === 2 ? 'twice' : turns + ' times'}.`;
   out.key = gaKey(R);
   const last = ok[ok.length - 1], lw = w === 'Alex' ? last.alex : 1 - last.alex, sc = gaScore(last);
-  out.end = g.ended_by === 'concession' ? `${l} conceded after turn ${last.t}, at ${sc} (Alex–Furf). ${w}'s chance was ${gaPc(lw)} by then.${lw < .6 ? ` By the engine's rating ${l} still had a real chance.` : ''}`
+  out.end = g.ended_by === 'concession' ? `${l} conceded after turn ${last.t}, at ${sc} (Alex–Furf). ${w}'s chance was ${gaPc(lw)} by then${lw < .6 && R.conc && R.conc.fin === 'none' ? `, as far as ${w} could know` : ''}.${lw < .6 && !(R.conc && R.conc.fin) ? ` By the engine's rating ${l} still had a real chance.` : ''}`
     : `${g.trigger ? `${g.trigger} triggered the end of the game${g.trigger_turn ? ` on turn ${g.trigger_turn}` : ''}. ` : ''}${w} won${g.scores && g.scores.Alex != null ? ` ${g.scores.Alex}–${g.scores.Furf} (Alex–Furf)` : ''}.`;
+  // Conceded: what that turn could still have brought. A tie: what decided it. The loser's own last turn, when nothing could win.
+  const C = R.conc, lm = ok.filter(r => r.p === l).pop();
+  if (C && C.best) out.end += C.fin === 'none' ? ` It was ${l}'s last turn, and there was no way left to win: every way to play it was looked at, tiebreakers included.${C.best.me === C.best.op && C.best.cnt ? ` The closest ended ${bmTie({ mu: C.best.cnt[0], ou: C.best.cnt[1], mn: C.best.cnt[2], on: C.best.cnt[3] }, l, w)}.` : ''}`
+    : C.fin === 'win' ? ` But ${l} could still have won on that last turn: ${gaCould({ e: C })}.` : C.fin === 'unsure' ? ` It was ${l}'s last turn, and no way to win was found.` : C.best.rp && C.best.rp[0] === C.best.rp[1] ? ` It was ${l}'s last turn, and even after the best move found ${w} could win with every hand tried.` : ` The best move found for ${l} would still have given ${gaPc(C.best.P)}.`;
+  else if (lm && gaNoWin(lm) && !out.key.includes(lm)) out.end += ` Turn ${lm.t}: ${gaNoWin(lm).replace(/^./, c => c.toLowerCase())}`;
+  if (last.e.lastTurn && last.e.real.me === last.e.real.op && last.e.real.cnt) { const c = last.e.real.cnt; out.end += ` The game was ${bmTie({ mu: c[0], ou: c[1], mn: c[2], on: c[3] }, last.p, other(last.p))}.`; }
   // Was it lost by choices or by what the cards offered? Judged on the loser's costliest move while the game was still open, and on
   // their best chance in the game.
   const L = P[l], W = P[w], open = ok.filter(r => r.p === l && r.loss >= .08 && r.best >= .4).sort((a, b) => b.loss - a.loss)[0], x = open || L.worst, bad = L.marks.big + L.marks.medium, net = L.cards - W.cards;

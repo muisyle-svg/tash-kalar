@@ -439,3 +439,4 @@ button.cklink{padding:1px 8px;font-size:12px}
 @media (max-width:700px){.pzmode .pzhand .ckflslot{flex:0 0 46%;scroll-snap-align:start}.pzmode .pzhand .ckflslot .pzc{flex:1 1 auto}}
 .pztile{position:relative}.pzdone{position:absolute;top:8px;right:8px;display:flex;align-items:center;gap:6px;background:#2e7d4f;color:#fff;font-size:13px;font-weight:700;border-radius:999px;padding:3px 10px 3px 4px}.pzdone .pztick{width:18px;height:18px}.pztile.solved{border:2px solid #2e7d4f}.pztile.solved .pzmini svg{opacity:.55}
 #pzMine{display:flex;align-items:baseline;gap:8px;background:none;color:var(--muted);padding:0;font-size:14px}#pzMine:hover span{text-decoration:underline}
+.bmfinal{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:8px;padding:8px 12px;margin:0 0 12px;background:#fbf9f4}.bmfinal.ok{border-left-color:var(--win)}.bmfinal.bad{border-left-color:var(--loss)}

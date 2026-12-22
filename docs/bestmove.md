@@ -86,6 +86,15 @@ Its weight fitted alone (0.188) leaves the outcome fit unchanged (0.5851): it or
 Returned cards go to the BOTTOM of their decks, so the replacements drawn now come from the rest (before, discarding a hard-to-summon card looked like it improved the next draws).
 Real data (826 hand cards at discard actions): early (13+ cards left) 2-piece commons were kept 83% of the time, heroic 4–5-piece beings returned ~48%.
 
+## The final turns
+
+(2026-12-22, Alex: the last turns were rated like any other.)
+- **Last turn of the game** (`pos.lastTurn`): only the final score, then upgraded pieces, then total pieces. Before, the material and cycled-cards terms were added to the score difference and could decide a tie. Matches the real winner on all 128 last turns in the data (16 ties on points). A win is searched for first (`solve` with goal `lead`); `r.final.noWin` = every way was looked at and none wins, and the panel says so (`bmFinalHTML`). Not claimed when Time Elemental is held, since `solve` ignores its extra turn.
+- **Your last turn, opponent still to come** (`info.endTrig`): nothing for later turns counts (cards cycled, long-term worth, summon spots). The best positions are rated by `reply()`: 24 hands the opponent could hold, the same for every position, each searched for a win. P = 20% plain rating + 80% share of hands that don't win. Only positions tried with all 24 can be suggested. Limits are in positions, not time, so the same move always rates the same. On 144 real turns: log loss 0.227 → 0.200; with the real hand, a win found always happened (98 of 98).
+- This makes a Quick search on such a turn take 15–30 s, longer with Etherweave.
+- The turn that triggers the end keeps the cycled-cards term: without it the fit got worse (0.282 → 0.314), since the draws are for your one turn left.
+- The discard action's card isn't named in BGA's log, so a card the opponent threw away still counts as possible.
+
 ## Turns left
 
 (`win()`): points still needed / points per turn and deck/1.3 are mixed between the two nearest whole numbers instead of rounded up (before, one card fewer in the deck after a turn-1 discard action could take a whole turn off the opponent's estimate;
