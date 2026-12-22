@@ -230,9 +230,9 @@ function mkExample(c) {
   };
   return `<div class="mkex" data-nocard><figure>${one(e.b, true)}<figcaption>Before</figcaption></figure><span aria-hidden="true">→</span><figure>${one(e.a, false)}<figcaption>${esc(e.al || 'After')}</figcaption></figure></div><p class="small">${esc(e.t)}${e.act ? ' <b>+1 action.</b>' : ''}</p>`;
 }
-// The Mekari terms a card text uses (a Combat Push is not also a Push).
-const mkTermsOf = text => { const left = text.replace(/Combat Push/g, '#'); return MK.data.terms.filter(t => t.name === 'Combat Push' ? left.includes('#') : new RegExp(`\\b${t.name}(es|s)?\\b`).test(left)); };
-const mkTerms = text => { const l = mkTermsOf(text); return l.length ? `<dl class="mkterms small" data-nocard>${l.map(t => `<dt>${esc(t.name)}</dt><dd>${esc(t.text)}${t.name === 'Combat Push' && !l.some(x => x.name === 'Push') ? ` <span class="muted">(Push: ${esc(MK.data.terms[0].text)})</span>` : ''}</dd>`).join('')}</dl>` : ''; };
+// The Mekari terms a card text uses (its plural forms count too).
+const mkTermsOf = text => { return MK.data.terms.filter(t => new RegExp(`\\b${t.name}(es|s)?\\b`).test(text)); };
+const mkTerms = text => { const l = mkTermsOf(text); return l.length ? `<dl class="mkterms small" data-nocard>${l.map(t => `<dt>${esc(t.name)}</dt><dd>${esc(t.text)}${t.base && !l.some(x => x.name === t.base) ? ` <span class="muted">(${esc(t.base)}: ${esc(MK.data.terms.find(x => x.name === t.base).text)})</span>` : ''}</dd>`).join('')}</dl>` : ''; };
 function mkRulesPage() {
   const uses = t => mkCards().filter(c => mkTermsOf(c.effect).includes(t)).map(c => `<span class="cn" data-card="${esc(c.name)}">${esc(c.name)}</span>`).join(', ');
   $('#mk').innerHTML = `<p class="muted">What the special words on the Mekari cards mean. Everything else follows the normal rules of Tash-Kalar.</p>
