@@ -13,11 +13,14 @@ const PZE = (() => {
   // Short key of a position, used to store solutions (data/puzzles.json).
   const key = s => { const t = sig(s); let a = 0x811c9dc5, b = 0x9e3779b1; for (let i = 0; i < t.length; i++) { a = Math.imul(a ^ t.charCodeAt(i), 0x01000193); b = Math.imul(b ^ t.charCodeAt(i), 0x5bd1e995); b ^= b >>> 15; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 
+  // Mekari moves name the squares to click (t.clk). Two moves that end in the same position but are clicked differently both stay: without
+  // that, a move without a Pull is missing whenever another piece's Pull would leave the same board.
+  const clicks = t => t.clk ? `|${t.clk.sq}|${t.clk.dir ?? ''}` : '';
   // The legal next states from s, without duplicates. Direction effects keep every direction that is on the board, also when nothing is hit.
   function options(s) {
     const seen = new Set(), out = [];
     const w = s.q[s.q.length - 1];
-    for (const t of sv().choices(s)) { const o = (t.ops || [])[0]; if (o && o[0] === 'dir' && step(w.sq, o[1]) < 0) t.ops = t.ops.slice(1); const d = t.ops[0] && t.ops[0][0] === 'dir' ? t.ops[0][1] : '', k = sig(t) + d + (t.lab ? t.lab[0] : ''); if (!seen.has(k)) { seen.add(k); out.push(t); } }
+    for (const t of sv().choices(s)) { const o = (t.ops || [])[0]; if (o && o[0] === 'dir' && step(w.sq, o[1]) < 0) t.ops = t.ops.slice(1); const d = t.ops[0] && t.ops[0][0] === 'dir' ? t.ops[0][1] : '', k = sig(t) + d + (t.lab ? t.lab[0] : '') + clicks(t); if (!seen.has(k)) { seen.add(k); out.push(t); } }
     return out;
   }
   // Steps that leave no choice are played at once. Returns the states passed through, the last one waits for a choice (or ends an action).
@@ -214,7 +217,7 @@ const PZE = (() => {
   function walk(pos, sol) {
     const out = [[start(pos)]]; for (const k of sol) { const p = out[out.length - 1], t = options(p[p.length - 1]).find(t => key(t) === k); if (!t) return null; out.push(settle(t)); } return out;
   }
-  return { nm, cap, sig, key, options, settle, describe, opsText, sideText, labelText, clickable, modes, modeText, moveText, askText, narrow, opening, soFar, fold, summonsOn, goalText, goalNote, reached, WANTS, check, gained, start, walk };
+  return { nm, cap, sig, clicks, key, options, settle, describe, opsText, sideText, labelText, clickable, modes, modeText, moveText, askText, narrow, opening, soFar, fold, summonsOn, goalText, goalNote, reached, WANTS, check, gained, start, walk };
 })();
 
 /* ---------- the page ---------- */

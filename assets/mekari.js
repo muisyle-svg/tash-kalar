@@ -142,7 +142,7 @@ const MKG = (() => {
   }
   function fold(ways) {
     const from = new Map(), seen = new Set(), opts = [];
-    for (const w of ways) for (const o of pze().options(w.t)) { const k = pze().sig(o) + (o.clk && o.clk.dir != null ? o.clk.dir : '') + ((o.ops || [])[0] || [])[0] + (o.clk && o.clk.label || ''); if (!seen.has(k)) { seen.add(k); opts.push(o); from.set(o, w.t); } }
+    for (const w of ways) for (const o of pze().options(w.t)) { const k = pze().sig(o) + pze().clicks(o) + ((o.ops || [])[0] || [])[0] + (o.clk && o.clk.label || ''); if (!seen.has(k)) { seen.add(k); opts.push(o); from.set(o, w.t); } }
     return { base: ways[0].t, cands: clickable(ways[0].t, opts), path: c => [from.get(c.t), ...pze().settle(c.t)] };
   }
   return { lists, restore, setCards, newGame, posFor, infoFor, endTurn, scores, winner, counts, met, isLast, follow, fromBest, swapCard, clickable, fold, copy, keyOf, use, isLeg: n => LEG.has(n), val: n => VAL[n], task };
