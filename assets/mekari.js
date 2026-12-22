@@ -142,7 +142,7 @@ const MKG = (() => {
   }
   function fold(ways) {
     const from = new Map(), seen = new Set(), opts = [];
-    for (const w of ways) for (const o of pze().options(w.t)) { const k = pze().sig(o) + pze().clicks(o) + ((o.ops || [])[0] || [])[0] + (o.clk && o.clk.label || ''); if (!seen.has(k)) { seen.add(k); opts.push(o); from.set(o, w.t); } }
+    for (const w of ways) for (const o of pze().options(w.t, true)) { const k = pze().sig(o) + pze().clicks(o) + pze().wayOf(o) + ((o.ops || [])[0] || [])[0] + (o.clk && o.clk.label || ''); if (!seen.has(k)) { seen.add(k); opts.push(o); from.set(o, w.t); } }
     return { base: ways[0].t, cands: clickable(ways[0].t, opts), path: c => [from.get(c.t), ...pze().settle(c.t)] };
   }
   return { lists, restore, setCards, newGame, posFor, infoFor, endTurn, scores, winner, counts, met, isLast, follow, fromBest, swapCard, clickable, fold, copy, keyOf, use, isLeg: n => LEG.has(n), val: n => VAL[n], task };
@@ -295,7 +295,7 @@ const mkGo = (T, t) => { mkStep(T, PZE.settle(t)); };
 
 /* Everything the page needs to draw the turn: { shown (state), board (options for mkBoard), prompt (html), onSq, wire } */
 function mkTurnView(T, redraw) {
-  const s = mkNow(T), h = T.hist[T.hist.length - 1], eff = s.q.length > 0, opts = PZE.options(s), b = { last: h.last }, btns = [];
+  const s = mkNow(T), h = T.hist[T.hist.length - 1], eff = s.q.length > 0, opts = PZE.options(s, true), b = { last: h.last }, btns = [];
   if (eff && opts.length === 1) { mkStep(T, PZE.settle(opts[0])); return mkTurnView(T, redraw); }
   const btn = (label, go, cls = 'ghost', prev = null) => { btns.push({ go: () => { go(); redraw(); }, prev }); return `<button type="button" class="${cls}" data-b="${btns.length - 1}">${esc(label)}</button>`; };
   const kind = (k, n) => opts.find(t => t.lab && t.lab[0] === k && (n == null || t.lab[1] === n)), byName = n => opts.filter(t => t.lab && t.lab[0] === 'summon' && t.lab[1] === n);
@@ -314,7 +314,7 @@ function mkTurnView(T, redraw) {
     if (kinds && !T.mode) for (const k of kinds) { const l = st.cands.filter(c => c.ks[0] === k); out.push(btn(PZE.modeText(k), () => { if (l.length === 1 && l[0].sq.length === 1) return play(l[0]); T.mode = k; T.clicks = null; }, '')); }
     // A move that is complete without a Pull: a click that starts the next move means "don't pull" (Alex). onward: what click i does after option c, or null.
     const onward = (c, i) => {
-      const a = st.path(c).slice(-1)[0]; if (!a.q.length) return null; const cs = MKG.clickable(a, PZE.options(a)).filter(x => x.sq.length); if (i == null) return cs.length ? {} : null;
+      const a = st.path(c).slice(-1)[0]; if (!a.q.length) return null; const cs = MKG.clickable(a, PZE.options(a, true)).filter(x => x.sq.length); if (i == null) return cs.length ? {} : null;
       const pre = PZE.opening(cs), at = c.sq[c.sq.length - 1];
       for (const p of [pre, [], ...(w.k === 'chain' ? [[at]] : [])]) { const cl = p.includes(i) ? p : [...p, i], n = PZE.narrow(cs, cl); if (n.done || n.open.length) return { cl: PZE.modes(cs) ? null : cl, done: n.done }; }
       return null;

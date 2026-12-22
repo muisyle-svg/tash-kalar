@@ -15,12 +15,19 @@ const PZE = (() => {
 
   // Mekari moves name the squares to click (t.clk). Two moves that end in the same position but are clicked differently both stay: without
   // that, a move without a Pull is missing whenever another piece's Pull would leave the same board.
+  // How an option gets there: a piece's moves in a row count as one, and the order only matters when a piece moves.
+  function wayOf(t) {
+    if (t.clk) return ''; const l = []; let mv = false;
+    for (const [k, i, j] of t.ops || []) { const z = l[l.length - 1]; if (k === 'move') { mv = true; if (z && z[0] === k && z[2] === i) { z[2] = j; continue; } } l.push([k, i, j]); }
+    const w = l.map(x => x.join()); return (mv ? w : w.sort()).join(';');
+  }
   const clicks = t => t.clk ? `|${t.clk.sq}|${t.clk.dir ?? ''}` : '';
   // The legal next states from s, without duplicates. Direction effects keep every direction that is on the board, also when nothing is hit.
-  function options(s) {
+  // ways: also keep different ways to the same position (for clicking them: any piece the Storm Elemental places is gone afterwards).
+  function options(s, ways) {
     const seen = new Set(), out = [];
     const w = s.q[s.q.length - 1];
-    for (const t of sv().choices(s)) { const o = (t.ops || [])[0]; if (o && o[0] === 'dir' && step(w.sq, o[1]) < 0) t.ops = t.ops.slice(1); const d = t.ops[0] && t.ops[0][0] === 'dir' ? t.ops[0][1] : '', k = sig(t) + d + (t.lab ? t.lab[0] : '') + clicks(t); if (!seen.has(k)) { seen.add(k); out.push(t); } }
+    for (const t of sv().choices(s)) { const o = (t.ops || [])[0]; if (o && o[0] === 'dir' && step(w.sq, o[1]) < 0) t.ops = t.ops.slice(1); const d = t.ops[0] && t.ops[0][0] === 'dir' ? t.ops[0][1] : '', k = sig(t) + d + (t.lab ? t.lab[0] : '') + clicks(t) + (ways ? wayOf(t) : ''); if (!seen.has(k)) { seen.add(k); out.push(t); } }
     return out;
   }
   // Steps that leave no choice are played at once. Returns the states passed through, the last one waits for a choice (or ends an action).
@@ -178,7 +185,7 @@ const PZE = (() => {
   // Returns { base: the state shown, cands, path(option) }.
   function fold(ways) {
     const base = ways[0].t, from = new Map(), seen = new Set(), opts = [];
-    for (const w of ways) for (const o of options(w.t)) { const d = (o.ops || [])[0], k = sig(o) + (d && d[0] === 'dir' ? d[1] : ''); if (!seen.has(k)) { seen.add(k); opts.push(o); from.set(o, w.t); } }
+    for (const w of ways) for (const o of options(w.t, true)) { const d = (o.ops || [])[0], k = sig(o) + (d && d[0] === 'dir' ? d[1] : '') + wayOf(o); if (!seen.has(k)) { seen.add(k); opts.push(o); from.set(o, w.t); } }
     return { base, cands: clickable(base, opts), path: c => [from.get(c.t), ...settle(c.t)] };
   }
 
@@ -217,7 +224,7 @@ const PZE = (() => {
   function walk(pos, sol) {
     const out = [[start(pos)]]; for (const k of sol) { const p = out[out.length - 1], t = options(p[p.length - 1]).find(t => key(t) === k); if (!t) return null; out.push(settle(t)); } return out;
   }
-  return { nm, cap, sig, clicks, key, options, settle, describe, opsText, sideText, labelText, clickable, modes, modeText, moveText, askText, narrow, opening, soFar, fold, summonsOn, goalText, goalNote, reached, WANTS, check, gained, start, walk };
+  return { nm, cap, sig, clicks, wayOf, key, options, settle, describe, opsText, sideText, labelText, clickable, modes, modeText, moveText, askText, narrow, opening, soFar, fold, summonsOn, goalText, goalNote, reached, WANTS, check, gained, start, walk };
 })();
 
 /* ---------- the page ---------- */
@@ -431,7 +438,7 @@ function pzSubmit(p, s) {
   const mine = PZ; PZ.hop = true; pzRender(); setTimeout(() => { if (PZ === mine && PZ.res && PZ.res.ok && $('#pzB')) pzWon(p, PZ.res); }, matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 1300);
 }
 function pzRender() {
-  const { p } = PZ, h = pzNow(), s = h.s, view = !!PZ.sol, eff = s.q.length > 0, opts = view ? [] : PZE.options(s), b = { last: h.last };
+  const { p } = PZ, h = pzNow(), s = h.s, view = !!PZ.sol, eff = s.q.length > 0, opts = view ? [] : PZE.options(s, true), b = { last: h.last };
   let prompt = '', btns = []; let needBtn = false; const btn = (label, go, cls = 'ghost', prev = null, attr = '') => { btns.push({ go, prev }); return `<button class="${cls}" ${attr} data-b="${btns.length - 1}">${esc(label)}</button>`; };
   const byName = n => opts.filter(t => t.lab && t.lab[0] === 'summon' && t.lab[1] === n), kind = (k, n) => opts.find(t => t.lab && t.lab[0] === k && (n == null || t.lab[1] === n));
   let onSq = null, shown = s; const fresh = PZ.fresh, hop = PZ.hop, handX = ($('.pzhand') || {}).scrollLeft || 0; PZ.fresh = PZ.hop = false;
