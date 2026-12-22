@@ -35,17 +35,25 @@ const PLG = (() => {
     const p = t.p, me = names[p], op = names[1 - p], sg = p ? -1 : 1, B = new Map((st.map || dec(st.b).map((v, i) => [K(i), v ? { p: names[v > 0 ? 0 : 1], rank: Math.abs(v) - 1 } : null]).filter(x => x[1]))), out = [];
     const own = v => v * sg > 0 ? names[0] : names[1], whose = (q, self = 'their') => q === me ? self : q + "'s", piece = q => q.being ? `${q.being} (${RK[q.rank]})` : `${RK[q.rank]} piece`;
     const q0 = st.pl[p], cur = { act: null, hand: [...q0.h, ...q0.l], pend: q0.pe, frozen: q0.fr, flare: q0.f, gw: q0.gw, ogw: st.pl[1 - p].gw, fab: q0.fab, mot: q0.mo, sup: [...q0.su, ...st.pl[1 - p].su] };
-    const back = new Set((t.ret || []).map(c => c === 'their flare' ? 'their flare' : c)); let how = q0.fab ? 'Fabricator' : '', disc = null;
+    const back = new Set((t.ret || []).map(c => c === 'their flare' ? 'their flare' : c)); let how = q0.fab ? 'Fabricator' : '', disc = null, bomb = -1;
     for (const x of t.x) {
       const items = [], ev = [], marks = [], say = (text, h = how, hid) => items.push({ p: me, text: `${me} ${text}`, how: h, ...(hid ? { hid: `${me} ${hid}` } : {}) });
       const kill = i => { const v = B.get(K(i)); return v ? ` and destroyed ${whose(v.p, 'their own')} ${piece(v)}` : ''; };
       let ops = x.o || [];
+      // The Bomb goes off when the next action starts: what it destroyed comes before that action.
+      if (x.l && bomb >= 0) {
+        if (ops[0] && ops[0][0] === 'kill' && ops[0][1] === bomb) {
+          let n = 0; for (; n < ops.length && ops[n][0] === 'kill'; n++) { const j = ops[n][1], v = B.get(K(j)); if (j !== bomb && !(v && !v.rank && Math.max(Math.abs(j % 9 - bomb % 9), Math.abs(Math.floor(j / 9) - Math.floor(bomb / 9))) === 1)) break; if (v) { say(`destroyed ${whose(v.p, 'their own')} ${piece(v)} on ${nm(j)}`, "Bomb's effect"); marks.push(['kill', K(j)]); B.delete(K(j)); } }
+          ops = ops.slice(n);
+        }
+        bomb = -1;
+      }
       if (x.l) {
         const [k, a, i, z] = x.l; how = '';
         if (k === 'summon') {
           const leg = C.leg.has(a); let tx = `summoned ${cur.pend === a ? 'their pending being ' : leg ? 'the legend ' : ''}${a} on ${nm(i)}${kill(i)}`;
           if (z != null) { tx += `, using their piece from ${nm(z)}`; B.delete(K(z)); }
-          say(tx, ''); ev.push({ k: leg ? 'legend' : 'summon', p: me, name: a }); marks.push(['summon', K(i), a]); B.set(K(i), { p: me, rank: leg ? 2 : (C.level[a] || 1) - 1, being: a }); how = `${a}'s effect`;
+          say(tx, ''); ev.push({ k: leg ? 'legend' : 'summon', p: me, name: a }); marks.push(['summon', K(i), a]); B.set(K(i), { p: me, rank: leg ? 2 : (C.level[a] || 1) - 1, being: a }); how = `${a}'s effect`; if (a === 'Bomb') bomb = i;
           const own = ops.findIndex(o => o[0] === 'kill' && o[1] === i); if (own === 0) ops = ops.slice(1); // the piece it was summoned on, named above
         } else if (k === 'place') { say(`placed a common piece on ${nm(a)}`, 'placement action'); marks.push(['place', K(a)]); B.set(K(a), { p: me, rank: 0 }); ops = ops.filter((o, n) => !(n === ops.length - 1 && o[0] === 'place')); }
         else if (k === 'flare') { const f = C.flares[a], h = [i && 'upper', z && 'lower'].filter(Boolean); say(`played Flare #${a + 1} (${h.length > 1 ? 'both effects' : h[0] + ' effect'}): ${[i && f.heroic_effect, z && f.total_effect].filter(Boolean).join(' ')}`, ''); ev.push({ k: 'flare', p: me, card: `Flare #${a + 1}`, name: `Flare #${a + 1} (${h.length > 1 ? 'both halves' : h[0] + ' half'})` }); how = `Flare #${a + 1}`; }
