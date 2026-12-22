@@ -9,7 +9,7 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 - Two-play puzzles were too straightforward (Alex, 2026-12-22): look at the real turns that took the most undos, especially ones that ended in several summons and a task or a win.
 - Undo takes back one click (`pzMark` / `pzUndo`): a chosen piece, a mode, one step of an effect; never a whole summon with the steps played after it.
 - Never show that a being can be summoned, or where: no notes, dimmed cards or highlighted squares; a wrong square only says it cannot be summoned there. The flare status and both sides' piece counts are the first panel beside the board (`pzFlare`; below it on a phone) and update with every change, also while hovering an option: nobody should have to count pieces. It stays a slim strip: the cards get the space, large enough to read. Squares for an effect that is already resolving are highlighted.
-- No scores. Only a "solved" mark is kept in the browser (`tk-puzzles`).
+- Look and features in the style of the NYT Games pages (Alex, 2026-12-22), with everything needed to play kept as it was. See "The page".
 
 ## Playing a turn (`assets/puzzle.js`)
 
@@ -20,6 +20,15 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 - The card stays in the hand, marked "resolving", until its effect has finished. Reset also works while the solution is showing.
 - `check` judges the end of the turn with the solver's `judge` (tiebreakers included). solver.js is loaded only on this page.
 - Not supported: Time Elemental's extra turn, so its positions are left out. Cards drawn or returned do not matter within one turn.
+
+## The page
+
+- `body.pzmode` (set in `route()`) carries the look: white page, Zilla Slab headings (`assets/fonts/`, open licence), black pill buttons, one colour per group (`--c`). The styles are the last block of style.css.
+- Menu (`pzMenu`): puzzle of the day, solved count, day streak, All / Unsolved / Solved, then `pzGroups()` = the themed `batches` of puzzles.json (`[{key, title, about}]`; a puzzle belongs through `batch`, ids like `movement-3`), then real games by level. That order also drives the arrows and "Next puzzle" (`pzAfter`: the next unsolved one).
+- Puzzle of the day (`pzDaily`): the real-game puzzles in a fixed shuffled order, one per date. Adding puzzles changes which one falls on a day. The streak counts days on which it was solved without the solution.
+- Play page: goals across the top, clock (click hides it), Hints (number of plays of the stored solution, Show solution), how to play (opens by itself once), previous / next. Hints never name a card or a square.
+- A wrong submit shakes the board and says how many goals are met. A right one opens the result window (`pzWon`): time, plays, wrong tries, "Perfect!" when no shorter solution is stored, Next puzzle, Share (text without spoilers).
+- Browser storage: `tk-puzzles` solved ids, `tk-puzzle-log` how each was first solved, `tk-puzzle-save` turns in progress (choice keys, replayed on opening; dropped where they no longer fit), `tk-puzzle-days`, `tk-puzzle-clock`, `tk-puzzle-help`. Reset clears the turn, not the clock or the tries.
 
 ## Making puzzles (`tools/puzzles/`)
 
