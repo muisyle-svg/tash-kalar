@@ -306,11 +306,11 @@ const SV = (() => {
 // Where the Fabricator's formation stands for sign g (+1 yours, -1 the opponent's) around a square without a legendary piece.
   const fabSpots = (b, g) => { const c = CARD.Fabricator; return c ? SQS.filter(i => R(b[i]) < 3 && (!c.hasX || b[i] * g > 0) && c.vars.some(v => { const [x, y] = xy(i); return v.req.every(([dx, dy, r]) => { const j = at(x + dx, y + dy); return j >= 0 && b[j] * g >= r; }); })) : []; };
   // A heroic piece summoned by a card's text on square i (not legendary), which replaces what is there; `who` names the card in the turn's text.
-  const extraHeroic = (t, i, who) => { if (t.b[i] < 0) kill(t, i); if (!t.b[i]) t.sup[0]--; t.b[i] = 2; note(t, 'extra', i, who); summoned(t, i); };
+  const extraHeroic = (t, i, who) => { if (t.b[i] < 0) kill(t, i); if (!t.b[i]) t.sup[0]--; t.b[i] = 2; note(t, 'extra', i, who); };
   // The start of a turn with a Fabricator: a heroic piece on every such square at once. A choice only when the supply has too few pieces.
   H.fab = s => {
     const sq = fabSpots(s.b, 1), need = sq.filter(i => s.b[i] <= 0), n = Math.min(need.length, s.sup[0]);
-    return subsets(need, n, n).map(l => { const t = clone(s); for (const i of sq) { if (s.b[i] <= 0 && !l.includes(i)) continue; extraHeroic(t, i, 'Fabricator'); } return n < need.length ? clk(t, l, l.map(() => 'fab')) : t; });
+    return subsets(need, n, n).map(l => { const t = clone(s); for (const i of sq) { if (s.b[i] <= 0 && !l.includes(i)) continue; extraHeroic(t, i, 'Fabricator'); summoned(t, i); } return n < need.length ? clk(t, l, l.map(() => 'fab')) : t; });
   };
   const NLP = (s, i) => i >= 0 && s.b[i] !== 0 && R(s.b[i]) < 3;
   // One Mekari move of own piece a in direction d: s/c = standard/combat move, P/V = push / shove, L/D = pull / drag of the piece on e (any neighbour of a: it follows into a, like a trailer). -> [state, {old: new}]
@@ -346,7 +346,8 @@ const SV = (() => {
   E['Leverguard'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { const j = STEP[st.sq][d]; if (j < 0 || s.b[j] >= 0) continue; const e = STEP[j][d]; if (!canStd(s, j, e)) continue; const t = clone(s); if (R(t.b[j]) === 3) t.act++; moveP(t, j, e); out.push(clk(t, [j], ['away'])); } return out; };
   E['Flipper Robot'] = (s, st, v) => { const q = markSq(st, v, 'r'); if (q.length < 2) return [s]; const out = [s]; for (const [a, b] of [q, [q[1], q[0]]]) if (s.b[a] && (R(s.b[a]) === 3 ? canStd : canCmb)(s, a, b)) out.push(...withT(s, t => { moveP(t, a, b); clk(t, [a], ['flip']); })); return out; };
   // Its pattern has two summoning squares: S and r. The mirrored formation swaps them, so either can be clicked, also when a legend blocks the other.
-  E['Duplicator'] = (s, st, v) => { const j = markSq(st, v, 'r')[0]; if (j == null || R(s.b[j]) === 3 || (s.b[j] <= 0 && s.sup[0] <= 0)) return [s]; const t = clone(s); extraHeroic(t, j, 'Duplicator'); return [clk(t, [j], ['fab'])]; };
+  // Two pieces but one being (Alex): for the color tasks that being stands on both squares.
+  E['Duplicator'] = (s, st, v) => { const j = markSq(st, v, 'r')[0]; if (j == null || R(s.b[j]) === 3 || (s.b[j] <= 0 && s.sup[0] <= 0)) return [s]; const t = clone(s); extraHeroic(t, j, 'Duplicator'); const o = st.sq; if (RED[j] && !RED[o]) t.sm[1]++; if (GREEN[j] && !GREEN[o]) t.sm[2]++; if ((RED[j] || GREEN[j]) && !RED[o] && !GREEN[o]) t.sm[3]++; return [clk(t, [j], ['fab'])]; };
   H.mag = (s, st) => { const out = [push(clone(s), { k: 'magk', p: st.p })]; if (st.n > 0) for (let d = 0; d < 8; d++) { const y = ray(st.p, d), k = y.findIndex(j => s.b[j]); if (k <= 0 || R(s.b[y[k]]) > 2) continue; const t = clone(s); moveP(t, y[k], y[0]); out.push(clk(push(t, { k: 'mag', p: st.p, n: st.n - 1 }), [y[k]], ['pull'])); } return out; };
   H.magk = (s, st) => opt(s, NEI[st.p].filter(j => s.b[j] === -1).map(j => withT(s, t => kill(t, j))[0]));
   E['Magnetar'] = (s, st) => { if (HAND) return H.mag(s, { p: st.sq, n: 3 }); const ds = []; for (let d = 0; d < 8; d++) { const y = ray(st.sq, d), k = y.findIndex(j => s.b[j]); if (k > 0 && R(s.b[y[k]]) < 3) ds.push([y[k], y[0]]); }
