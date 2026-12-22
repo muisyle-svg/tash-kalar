@@ -364,10 +364,10 @@ const SV = (() => {
   // Its pattern has two summoning squares: S and r. The mirrored formation swaps them, so either can be clicked, also when a legend blocks the other.
   // Two pieces but one being (Alex): for the color tasks that being stands on both squares.
   E['Duplicator'] = (s, st, v) => { const j = markSq(st, v, 'r')[0]; if (j == null || R(s.b[j]) === 3 || (s.b[j] <= 0 && s.sup[0] <= 0)) return [s]; const t = clone(s); extraHeroic(t, j, 'Duplicator'); const o = st.sq; if (RED[j] && !RED[o]) t.sm[1]++; if (GREEN[j] && !GREEN[o]) t.sm[2]++; if ((RED[j] || GREEN[j]) && !RED[o] && !GREEN[o]) t.sm[3]++; return [clk(t, [j], ['fab'])]; };
-  // Any piece on the arrow's line slides to the Magnetar; one that destroys it is destroyed as well (legends too).
+  // Any piece on one of the arrows' lines slides to the Magnetar; one that destroys it is destroyed as well (legends too).
   E['Magnetar'] = (s, st, v) => {
-    const out = [], y = v.arrows.length ? ray(st.sq, v.arrows[0]) : [];
-    y.forEach((j, n) => { if (!s.b[j]) return; const t = clone(s); let p = j; for (let k = n - 1; k >= -1; k--) { const b = k < 0 ? st.sq : y[k]; if (!canCmb(t, p, b)) break; moveP(t, p, b); p = b; } if (p === st.sq) kill(t, p); out.push(clk(t, [j], ['pull'])); });
+    const out = [];
+    for (const d of v.arrows) { const y = ray(st.sq, d); y.forEach((j, n) => { if (!s.b[j]) return; const t = clone(s); let p = j; for (let k = n - 1; k >= -1; k--) { const b = k < 0 ? st.sq : y[k]; if (!canCmb(t, p, b)) break; moveP(t, p, b); p = b; } if (p === st.sq) kill(t, p); out.push(clk(t, [j], ['pull'])); }); }
     return out.length ? out : [s];
   };
   E['Mass Driver'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { let p = STEP[st.sq][d]; if (p < 0 || !(s.b[p] > 0 && s.b[p] < 3)) continue; const t = clone(s); for (;;) { const b = STEP[p][d]; if (!canCmb(t, p, b)) break; const same = R(t.b[b]) === R(t.b[p]); moveP(t, p, b); p = b; out.push(clone(t)); if (same) break; } } return out; };
