@@ -1,12 +1,16 @@
 /* Mekari playtest page (assets/mekari.js). Colours come from style.css. */
 :root{--Mekari:#4a5e59}
-main:has(#mk){max-width:1500px}
+main:has(#mk){max-width:1500px}main:has(#mk .mkplay){max-width:1680px}
 .mkhead{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-bottom:14px}.mkhead h1,.mkhead .tabs{margin:0}
 #mk .panel>h2:first-child,#mk .panel>h3:first-child,.mked h3{margin-top:0}
 .mkgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:16px;align-items:start}
+.mkplay{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr)}.mkplay .mktasks .cn{font-size:13px}
+@media (min-width:901px) and (min-height:701px){.mkplay .mkboard{max-width:min(620px,calc(100vh - 385px))}.mkplay .mkprompt{position:sticky;top:64px;z-index:3;max-height:55vh;overflow:auto}}
 .mkleft{position:sticky;top:64px}
-@media (max-width:900px){.mkgrid{grid-template-columns:minmax(0,1fr)}.mkleft{position:static}}
+@media (max-width:900px){.mkgrid,.mkplay{grid-template-columns:minmax(0,1fr)}.mkleft{position:static}}
 @media (max-height:700px){.mkleft{position:static}}
+/* one column: the tasks come after the hand */
+@media (max-width:900px){.mkplay{display:flex;flex-direction:column;align-items:stretch;gap:0}.mkplay .mkleft,.mkplay .mkright{display:contents}.mktp{order:1}.mklate{order:2}}
 .mkboard{display:block;width:100%;max-width:min(620px,calc(100vh - 250px));min-width:min(100%,300px);margin:0 auto;touch-action:manipulation}
 .mkboard.art text{fill:var(--muted)}
 .mkboard .can{cursor:pointer}.mkboard .hot{fill:transparent}.mkboard .can:hover .hot{fill:rgba(255,255,255,.35)}.mkboard g:focus{outline:none}.mkboard g:focus-visible .hot{stroke:#111;stroke-width:3}
@@ -20,7 +24,7 @@ main:has(#mk){max-width:1500px}
 .mkprompt{min-height:120px}.mkprompt p{margin:6px 0}.mkprompt h2{margin-top:0}.mkask{font-weight:600}
 .mkslim{padding:8px 14px}.mkcounts{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:14px}.mkcounts>span{display:inline-flex;gap:6px;align-items:center}.mkn{display:inline-flex;align-items:center;gap:3px}
 .mkhalf{padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:13px}.mkhalf.on{background:#e3f3e6;border-color:#3d9a55;color:var(--ink);font-weight:600}
-.mkhand{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:10px}
+.mkhand{display:grid;grid-template-columns:repeat(3,minmax(0,300px));gap:12px}
 .mkslot{display:block;padding:0;background:none;color:var(--ink);text-align:center;border-radius:8px;min-width:0}button.mkslot:disabled{opacity:1}.mkslot small{display:block;min-height:1.3em;font-size:12px;color:var(--muted)}
 .mkslot.can small{color:var(--win);font-weight:600}.mkslot .art,.mkslot .mkc{width:100%}
 button.mkslot:hover:not(:disabled) .mkc,button.mkslot:hover:not(:disabled) .art{filter:brightness(1.07)}.mkslot.on .mkc,.mkslot.on .art{box-shadow:0 0 0 3px #d9a520}.mkslot.ret{opacity:.45!important}button.mkslot:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
@@ -29,7 +33,7 @@ button.mkslot:hover:not(:disabled) .mkc,button.mkslot:hover:not(:disabled) .art{
 .mkci{position:absolute;inset:3cqw;display:flex;flex-direction:column;border-radius:2.5cqw;overflow:hidden;background:#f0e6cd}
 .mkct{display:flex;align-items:center;gap:2.5cqw;background:#18211f;color:#fff;padding:1.8cqw 2.5cqw;flex:none}.mkct svg{width:9.5cqw;height:9.5cqw;flex:none}.mkct b{font:700 7.6cqw/1.1 "Arial Narrow","Roboto Condensed",system-ui,sans-serif;font-stretch:condensed;letter-spacing:.02em}
 .mkca{display:block;width:calc(100% + 1px);height:auto;flex:none}
-.mkcx{flex:1;display:flex;align-items:center;justify-content:center;border-top:1.2cqw solid #a87a34;padding:1.5cqw 3cqw;background:linear-gradient(#f5ecd6,#e2d3b2)}.mkcx p{margin:0;font:500 6.6cqw/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1d1810;text-align:center}.mkcx.sm p{font-size:5.7cqw;line-height:1.17}
+.mkcx{flex:1;display:flex;align-items:center;justify-content:center;border-top:1.2cqw solid #a87a34;padding:1.5cqw 3cqw;background:linear-gradient(#f5ecd6,#e2d3b2)}.mkcx p{margin:0;font:500 6.6cqw/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1d1810;text-align:center}.mkcx.md p{font-size:7.3cqw}.mkcx.lg p{font-size:8.6cqw}
 .mkch{position:absolute;right:4cqw;top:54cqw;background:#fdf0cd;color:#3b2508;font:600 5.4cqw/1.5 system-ui;padding:0 2.5cqw;border-radius:2cqw}
 .mktc{border:1px solid var(--line);border-radius:8px;padding:8px;aspect-ratio:250/420;overflow:auto;font-size:12px;text-align:left}
 .mktasks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}@media (max-width:560px){.mktasks{grid-template-columns:repeat(2,minmax(0,1fr))}}
