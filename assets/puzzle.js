@@ -484,6 +484,8 @@ function pzRender() {
   const e = PZE.check(p.pos, p.goals, s), res = PZ.res, used = PZ.hist.length > 1;
   const canFl = kind('flare');
   const card = (name, k, note, on) => `<button type="button" class="ckslot pzc ${PZ.card && PZ.card.name === name && PZ.card.k === k ? 'on' : ''} ${on ? '' : 'dim'}" data-card-k="${k}" data-name="${esc(name)}" ${view || eff ? 'disabled' : ''} ${note === 'resolving' ? 'aria-current="step"' : ''} title="${esc(name)}">${artOn() ? artHTML(name, PZ_SKINS[0]) : `<span class="pztxt" data-nocard><b>${esc(name)}</b>${patternHTML((allCards().find(c => c.name === name) || {}).pattern, 12)}</span>`}<small>${esc(note)}</small></button>`;
+  // Across the flare, as on the Replay page: which half is usable, by the same counts as the strip.
+  const flareCard = () => { const { up, low } = pzFlState(shown, p); return `<div class="ckflslot ${up || low ? 'on' : ''}">${card(`Flare #${s.flare + 1}`, 'flare', '', true)}<span class="ckflb">${up && low ? 'Both usable' : up ? 'Upper usable' : low ? 'Lower usable' : 'Not usable'}</span></div>`; };
   if (!view) pzMark();
   // A card stays in the hand until its effect has finished.
   const live = !view && eff ? pzSource() : PZ.sq != null && PZ.card ? PZ.card.name : '', busyFl = /^Flare/.test(live) && s.flare < 0, handNow = pzHand(eff && live && !busyFl && !s.hand.includes(live) && live !== s.pend && live !== s.frozen ? [...s.hand, live] : s.hand);
@@ -501,7 +503,7 @@ function pzRender() {
   </div><div>
     <div class="panel pzstrip" id="pzF">${pzFlare(shown, p, view)}</div>
     <div class="panel pzprompt" id="pzP">${prompt}</div>
-    <div class="panel"><h3>Your hand</h3><div class="ckslots pzhand">${[false, true].map(L => { const of = c => c && legendSet().has(c) === L; return handNow.filter(of).map(c => card(c, 'hand', c === live ? 'resolving' : '', true)).join('') + (of(s.pend) ? card(s.pend, 'pend', s.pend === live ? 'resolving' : 'pending', true) : '') + (of(s.frozen) ? card(s.frozen, 'frozen', 'frozen effect: use it', true) : ''); }).join('')}${s.flare >= 0 ? card(`Flare #${s.flare + 1}`, 'flare', canFl ? 'usable now' : 'not usable now', canFl) : busyFl ? card(live, 'flare', 'resolving', true) : ''}</div></div>
+    <div class="panel"><h3>Your hand</h3><div class="ckslots pzhand">${[false, true].map(L => { const of = c => c && legendSet().has(c) === L; return handNow.filter(of).map(c => card(c, 'hand', c === live ? 'resolving' : '', true)).join('') + (of(s.pend) ? card(s.pend, 'pend', s.pend === live ? 'resolving' : 'pending', true) : '') + (of(s.frozen) ? card(s.frozen, 'frozen', 'frozen effect: use it', true) : ''); }).join('')}${s.flare >= 0 ? flareCard() : busyFl ? card(live, 'flare', 'resolving', true) : ''}</div></div>
     <div class="panel"><h3>Position</h3><p class="small">Your supply: ${s.sup[0]} common/heroic, ${s.sup[1]} legendary. This turn: ${s.d[0] + s.d[1] + s.d[2]} enemy piece${s.d[0] + s.d[1] + s.d[2] === 1 ? '' : 's'} destroyed, ${s.sm[0]} being${s.sm[0] === 1 ? '' : 's'} summoned.</p>
       ${pzScored(p) ? `${p.goals.includes('win') ? `<p class="small">Score before this turn's task: you <b>${e.end.me - e.end.claim}</b>, opponent <b>${e.end.op}</b> (task points plus legendary pieces on the board${s.pend ? ', −2 for your pending being' : ''}${p.pos.oppPending ? ', −2 for their pending being' : ''}).</p>` : ''}<p class="small">Tasks on offer (claim one at most):</p><div class="pztasks">${p.pos.offer.map(t => artOn() ? `<div class="cn" data-card="${esc(t)}">${artHTML(t)}</div>` : `<div class="small">${esc(t)}</div>`).join('')}</div>` : ''}</div>
     <div class="panel"><h3>${view ? 'Solution' : 'Your turn so far'}</h3>${log.length > 1 ? `<ol class="pzlog">${log.slice(1).map((x, i) => `<li class="${x.head ? 'head' : 'sub'} ${view && i + 1 === PZ.at ? 'on' : ''}" ${view ? `data-at="${i + 1}"` : ''}>${x.lines.length ? x.lines.map(l => `<div>${esc(l)}</div>`).join('') : '<div class="muted">Did nothing more</div>'}</li>`).join('')}</ol>` : '<p class="muted small">Nothing yet.</p>'}</div>
@@ -535,10 +537,14 @@ function pzRender() {
   $('#pzGo').onclick = () => pzSubmit(p, s);
   $('#pzShow').onclick = () => { const w = pzSolution(p); if (!w) return toast('The stored solution could not be loaded.'); pzClear(); if (!PZ.done) PZ.seen = true; pzSave(); PZ.sol = [PZ.hist[0], ...w]; PZ.at = 1; pzRender(); };
 }
+// Pieces and upgraded pieces of both sides, and which halves of the puzzle's flare those counts make usable.
+function pzFlState(s, p) {
+  let mn = 0, mu = 0, on = 0, ou = 0; for (const v of s.b) { if (v > 0) { mn++; if (v > 1) mu++; } else if (v < 0) { on++; if (v < -1) ou++; } }
+  const f = p.pos.flare >= 0 ? S.cards.flares[p.pos.flare] : null; return { mn, mu, on, ou, f, up: f && ou - mu >= f.heroic, low: f && on - mn >= f.total };
+}
 // Piece counts and flare status of a state, shown at the top beside the board (below it on a phone) and redrawn after every change (and for a previewed option).
 function pzFlare(s, p, view) {
-  let mn = 0, mu = 0, on = 0, ou = 0; for (const v of s.b) { if (v > 0) { mn++; if (v > 1) mu++; } else if (v < 0) { on++; if (v < -1) ou++; } }
-  const f = p.pos.flare >= 0 ? S.cards.flares[p.pos.flare] : null, played = f && s.flare < 0, up = f && ou - mu >= f.heroic, low = f && on - mn >= f.total, any = !played && (up || low), busy = s.q.length > 0;
+  const { mn, mu, on, ou, f, up, low } = pzFlState(s, p), played = f && s.flare < 0, any = !played && (up || low), busy = s.q.length > 0;
   const lead = d => d > 0 ? `opponent +${d}` : d < 0 ? `you +${-d}` : 'level';
   const count = (name, a, b) => `<span>${name} ${pzPiece(1, p)}<b>${a}</b> ${pzPiece(-1, p)}<b>${b}</b> <small>${lead(b - a)}</small></span>`;
   const half = (name, ok, d, need, what, eff) => `<span class="pzhalf ${ok ? 'on' : ''}" title="${esc(eff)}">${name}: ${ok ? '✓ usable' : `${need - d} short`} <small>(${Math.max(0, d)} of ${need} ${what})</small></span>`;
