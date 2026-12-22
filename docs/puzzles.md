@@ -1,12 +1,13 @@
 # Puzzle Mode (`#/puzzles`, `#/puzzles/<id>`)
 
-A set-up from `data/puzzles.json`, one turn to play on the board, one or more goals (`win`, `legend`, `kill`, `{task}`, `{points}` = gain n points on the opponent), all to be met at the end of the turn. A test version: not in the navigation yet.
+A set-up from `data/puzzles.json`, one turn to play on the board, one or more goals (`win`, `legend`, `kill`, `{task}`, `{points}` = net n points), all to be met at the end of the turn. A test version: not in the navigation yet.
 
 ## What Alex decided (2026-12-21)
 
 - One turn per puzzle; any sequence that meets the goals counts. Unlimited undo and reset. "Show solution" is allowed (unlike edited positions in the turn checks).
 - Hard = many possible turns, very few that work, found by chaining extra actions, extra movement or destroying your own pieces to use a flare.
 - Two-play puzzles were too straightforward (Alex, 2026-12-22): look at the real turns that took the most undos, especially ones that ended in several summons and a task or a win.
+- Points goals say "Net n points", never "gain" (Alex, 2026-12-22): in High Form destroying an opposing legendary piece scores nothing, it only takes 1 point from the opponent. The result shows what each score did.
 - Undo takes back one click (`pzMark` / `pzUndo`): a chosen piece, a mode, one step of an effect; never a whole summon with the steps played after it.
 - Never show that a being can be summoned, or where: no notes, dimmed cards or highlighted squares; a wrong square only says it cannot be summoned there. The flare status and both sides' piece counts are the first panel beside the board (`pzFlare`; below it on a phone) and update with every change, also while hovering an option: nobody should have to count pieces. It stays a slim strip: the cards get the space, large enough to read. Squares for an effect that is already resolving are highlighted.
 - Look and features in the style of the NYT Games pages (Alex, 2026-12-22), with everything needed to play kept as it was. See "The page".
