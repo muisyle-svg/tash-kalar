@@ -21,7 +21,7 @@ for (const c of mk.cards) {
     const sqs = cells.map(([x, y]) => { const [p, q] = T(x - s[0], y - s[1]), cx = sq % 9 + p, cy = Math.floor(sq / 9) + q; return cx < 0 || cx > 8 || cy < 0 || cy > 8 || !X.SQS.includes(cy * 9 + cx) ? -1 : cy * 9 + cx; });
     if (sqs.some(i => i < 0 || b[i] < 0)) continue;
     const add = sqs.filter(i => !b[i]), start = b.slice(), want = after.slice(); if (add.some(i => i !== sq && after[i])) continue; for (const i of add) { start[i] = 1; if (i !== sq) want[i] = 1; }
-    const n = ends(start, c.name, sq, c.name === 'Replicator' ? null : want); if (n) found.push({ add, n });
+    const n = ends(start, c.name, sq, c.name === 'Fabricator' ? null : want); if (n) found.push({ add, n });
   }
   found.sort((p, q) => p.add.length - q.add.length || p.n - q.n);
   const f = found[0] && found[0].add.map(i => [i % 9 - ox, Math.floor(i / 9) - oy]);

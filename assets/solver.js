@@ -99,7 +99,7 @@ const SV = (() => {
   const quiet = f => { const r = REC; REC = false; try { return f(); } finally { REC = r; } };
   const clone = s => { const t = clone0(s); if (REC) t.ops = s.ops; return t; };
   const clone0 = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
-    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, tok: s.tok, otok: s.otok, ogw: s.ogw });
+    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, fab: s.fab, ofab: s.ofab, ogw: s.ogw });
   // Boards are copied for every position looked at. Chrome's engine copies a plain array much faster than an Int8Array (short turns
   // took about half the time, 2026-12-21); Safari's (every iPhone browser) is the other way round. Same results either way.
   const PLAIN = typeof navigator !== 'undefined' && /Chrome\//.test(navigator.userAgent || '') || typeof process !== 'undefined' && !!process.versions && !!process.versions.v8 && !process.versions.bun;
@@ -115,7 +115,7 @@ const SV = (() => {
     feed(s.act + 100); for (const c of s.hand) feed(cid(c)); feed(1000); feed(cid(s.pend)); feed(cid(s.frozen)); feed(s.flare + 2000);
     for (const c of s.disc) feed(cid(c)); feed(1001); feed(s.gw + 3000);
     for (const x of s.sup) feed(x); for (const x of s.d) feed(Math.min(x, 9)); for (const x of s.sm) feed(Math.min(x, 3));
-    feed(s.hit); feed(s.xd); feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000); if (s.al) feed(6000 + s.al); if (s.hh) feed(6100); if (s.tok >= 0) feed(6200 + s.tok); if (s.otok >= 0) feed(6300 + s.otok); if (s.ogw >= 0) feed(6400 + s.ogw);
+    feed(s.hit); feed(s.xd); feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000); if (s.al) feed(6000 + s.al); if (s.hh) feed(6100); if (s.fab) feed(6200); if (s.ofab) feed(6300); if (s.ogw >= 0) feed(6400 + s.ogw);
     if (s.q.length) { const k = JSON.stringify(s.q); for (let i = 0; i < k.length; i++) feed(k.charCodeAt(i)); }
     return [(H1 >>> 0) || 1, H2 >>> 0];
   }
@@ -126,11 +126,10 @@ const SV = (() => {
   const empties = (s, f) => SQS.filter(i => s.b[i] === 0 && (!f || f(i)));
   const counts = s => { let mn = 0, mu = 0, on = 0, ou = 0, mc = 0, oc = 0; for (const i of SQS) { const v = s.b[i]; if (v > 0) { mn++; if (v > 1) mu++; else mc++; } else if (v < 0) { on++; if (v < -1) ou++; else oc++; } } return { mn, mu, on, ou, mc, oc }; };
 
-  // Marks on pieces besides your own Gateway (s.gw): the Replicator token (tok = yours, otok = the opponent's) and the opponent's
-  // Gateway (ogw). Only the Mekari page (assets/mekari.js) sets them; -1 everywhere else.
-  const dropMarks = (s, i) => { if (s.tok === i) s.tok = -1; if (s.otok === i) s.otok = -1; if (s.ogw === i) s.ogw = -1; };
-  const moveMarks = (s, a, b) => { if (s.tok === a) s.tok = b; if (s.otok === a) s.otok = b; if (s.ogw === a) s.ogw = b; };
-  const swapMarks = (s, a, b) => { for (const k of ['tok', 'otok', 'ogw']) s[k] = s[k] === a ? b : s[k] === b ? a : s[k]; };
+  // Besides your own Gateway (s.gw): the opponent's (ogw, -1 = none) and whether a Fabricator lies in front of you (fab) or the opponent (ofab). Only the Mekari page (assets/mekari.js) sets them.
+  const dropMarks = (s, i) => { if (s.ogw === i) s.ogw = -1; };
+  const moveMarks = (s, a, b) => { if (s.ogw === a) s.ogw = b; };
+  const swapMarks = (s, a, b) => { s.ogw = s.ogw === a ? b : s.ogw === b ? a : s.ogw; };
   // Destroy the piece on square i (enemy pieces count for destruction tasks unless `free`; `x` = how many it counts as).
   function kill(s, i, free = false, x = 1, removed = false) {
     const v = s.b[i]; if (!v) return; note(s, 'kill', i);
@@ -149,7 +148,6 @@ const SV = (() => {
   function upg(s, i) {
     const v = s.b[i], r = R(v), o = v > 0 ? 0 : 2; if (!v || r === 3) return false;
     if (r === 2) { if (s.sup[o + 1] <= 0) return false; s.sup[o + 1]--; s.sup[o]++; if (s.gw === i) s.gw = -1; if (s.ogw === i) s.ogw = -1; }
-    if (s.tok === i) s.tok = -1; if (s.otok === i) s.otok = -1;
     s.b[i] = Math.sign(v) * (r + 1); note(s, 'up', i); return true;
   }
   function downg(s, i) {
@@ -262,6 +260,7 @@ const SV = (() => {
     }
     return out;
   }
+  const summoned = (t, sq) => { t.sm[0]++; if (RED[sq]) t.sm[1]++; if (GREEN[sq]) t.sm[2]++; if (RED[sq] || GREEN[sq]) t.sm[3]++; };
   function summon(s, name, sq, vi, used, goal) {
     const c = CARD[name], t = clone(s);
     t.act--;
@@ -275,7 +274,7 @@ const SV = (() => {
     if (picks && !picks.length) return [];
     if (!picks) t.sup[k]--;
     t.b[sq] = r;
-    t.sm[0]++; if (RED[sq]) t.sm[1]++; if (GREEN[sq]) t.sm[2]++; if (RED[sq] || GREEN[sq]) t.sm[3]++; if (c.legend) t.sm[4]++;
+    summoned(t, sq); if (c.legend) t.sm[4]++;
     if (c.deck === 'Nethervoid' && (t.gw < 0 || t.gw === sq || r > R(t.b[t.gw]))) t.gw = sq; // the Gateway (rulebook)
     // With goal.killLeg the goal is only met once this being has destroyed an enemy legendary piece: by being summoned on top of it
     // or with its effect (checked when the effect ends). Without goal.summon any being counts (any legend when goal.legend is set too).
@@ -304,7 +303,13 @@ const SV = (() => {
   let HAND = false;
   const clk = (t, sq, ks, label, o) => { if (HAND) t.clk = { sq, ks, label, ...o }; return t; };
   const MKN = { s: 'Move', c: 'Combat move', P: 'Push', V: 'Shove', L: 'Pull', D: 'Drag' };
-  H.repl = s => { if (s.tok < 0 || s.sup[0] <= 0) return [s]; const q = NEI[s.tok].filter(j => !s.b[j]); if (!q.length) return [s]; return q.map(j => { const t = clone(s); place(t, j, 1, 1); return t; }); };
+// Where the Fabricator's formation stands for sign g (+1 yours, -1 the opponent's) around a square without a legendary piece.
+  const fabSpots = (b, g) => { const c = CARD.Fabricator; return c ? SQS.filter(i => R(b[i]) < 3 && (!c.hasX || b[i] * g > 0) && c.vars.some(v => { const [x, y] = xy(i); return v.req.every(([dx, dy, r]) => { const j = at(x + dx, y + dy); return j >= 0 && b[j] * g >= r; }); })) : []; };
+  // The start of a turn with a Fabricator: a heroic piece on every such square at once. A choice only when the supply has too few pieces.
+  H.fab = s => {
+    const sq = fabSpots(s.b, 1), need = sq.filter(i => s.b[i] <= 0), n = Math.min(need.length, s.sup[0]);
+    return subsets(need, n, n).map(l => { const t = clone(s); for (const i of sq) { if (s.b[i] <= 0 && !l.includes(i)) continue; if (t.b[i] < 0) kill(t, i); if (!t.b[i]) t.sup[0]--; t.b[i] = 2; note(t, 'fab', i); summoned(t, i); } return n < need.length ? clk(t, l, l.map(() => 'fab')) : t; });
+  };
   const NLP = (s, i) => i >= 0 && s.b[i] !== 0 && R(s.b[i]) < 3;
   // One Mekari move of own piece a in direction d: s/c = standard/combat move, P/V = push / shove, L/D = pull / drag of the piece on e (any neighbour of a: it follows into a, like a trailer). -> [state, {old: new}]
   function mkMove(s, a, d, m, e) {
@@ -333,7 +338,7 @@ const SV = (() => {
   E['Redirector'] = (s, st) => H.mk(s, { k: 'mk', n: 2, p: st.sq, x: -1, u: null, ms: 'sL' });
   E['Actuator'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { const j = STEP[st.sq][d]; if (!NLP(s, j)) continue; const e = STEP[j][d]; if (e < 0 || s.b[e]) out.push(...withT(s, t => kill(t, j))); } return out; };
   E['Transposer'] = s => { const out = [s]; for (const a of SQS) if (NLP(s, a)) for (const b of NEI[a]) if (b > a && NLP(s, b)) {
-    const t = clone(s), v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; note(t, 'swap', a, b); for (const k of ['tok', 'otok', 'ogw', 'gw']) t[k] = t[k] === a ? b : t[k] === b ? a : t[k]; out.push(t);
+    const t = clone(s), v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; note(t, 'swap', a, b); for (const k of ['ogw', 'gw']) t[k] = t[k] === a ? b : t[k] === b ? a : t[k]; out.push(t);
     if (t.b[a] > 0 && t.b[b] > 0) for (const i of [a, b]) if (t.b[i] === 1) out.push(...withT(t, u => { upg(u, i); })); } return out; };
   E['Adjuster'] = (s, st) => H.mk(s, { k: 'mk', n: 2, p: st.sq, x: -1, u: null, ms: 'cV', once: 1 });
   E['Leverguard'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { const j = STEP[st.sq][d]; if (j < 0 || s.b[j] >= 0) continue; const e = STEP[j][d]; if (!canStd(s, j, e)) continue; const t = clone(s); if (R(t.b[j]) === 3) t.act++; moveP(t, j, e); out.push(clk(t, [j], ['away'])); } return out; };
@@ -348,7 +353,7 @@ const SV = (() => {
   E['Conveyor Belt'] = (s, st, v) => { const [x, y] = xy(st.sq), o = v.r; const same = o[0][0] === o[1][0], line = SQS.filter(i => same ? xy(i)[0] === x + o[0][0] : xy(i)[1] === y + o[0][1]); if (!line.some(i => s.b[i])) return [s];
     return [line, line.slice().reverse()].map(L => { const t = clone(s); if (HAND) { const d = STEP[L[0]].indexOf(L[1]); note(t, 'dir', d); clk(t, [L[L.length - 1]], ['dir'], null, { dir: d, ray: L.slice(5) }); } for (let k = L.length - 1; k >= 0; k--) { if (!t.b[L[k]]) continue; let p = k; while (p < L.length - 1 && canCmb(t, L[p], L[p + 1])) { moveP(t, L[p], L[p + 1]); p++; } } return t; }); };
   E['Iron Marshal'] = s => H.mk(s, { k: 'mk', n: 3, p: -1, x: -1, u: [], ms: 'VL' });
-  E['Replicator'] = (s, st) => { s.tok = st.sq; return [s]; };
+  E['Fabricator'] = s => { s.fab = 1; return [s]; };
   H.boom = (s, st) => { const u = clone(s); kill(u, st.p); for (const j of NEI[st.p]) if (R(u.b[j]) === 1) kill(u, j); return [s, clk(u, [st.p], ['boom'])]; };
   E['Reactor Knight'] = (s, st) => { if (HAND) return [st.sq, ...NEI[st.sq]].filter(b => b === st.sq || canCmb(s, st.sq, b)).map(b => { const t = clone(s); if (b !== st.sq) moveP(t, st.sq, b); return clk(push(t, { k: 'boom', p: b }), b === st.sq ? [] : [b], b === st.sq ? [] : ['to'], b === st.sq ? 'Stay here' : null); }); const out = []; for (const b of [st.sq, ...NEI[st.sq]]) { if (b !== st.sq && !canCmb(s, st.sq, b)) continue; const t = clone(s); if (b !== st.sq) moveP(t, st.sq, b); out.push(t); out.push(...withT(t, u => { kill(u, b); for (const j of NEI[b]) if (R(u.b[j]) === 1) kill(u, j); })); } return out; };
   E['Overclock Priest'] = s => { const c = myPieces(s, r => r === 1), out = [s]; for (const a of c) { const rest = c.filter(i => i !== a); const t = clone(s); kill(t, a); t.act++; if (!rest.length) out.push(clk(t, [a], ['kill'])); for (const i of rest) out.push(...withT(t, u => { upg(u, i); clk(u, [a, i], ['kill', 'up']); })); } return out; };
@@ -785,9 +790,10 @@ const SV = (() => {
     const b = newBoard();
     for (const [k, v] of Object.entries(pos.board || {})) { const [x, y] = k.split(',').map(Number); const i = at(x, y); if (i >= 0) b[i] = v; }
     const s = { b, act: pos.actions ?? 2, hand: (pos.hand || []).filter(c => CARD[c]).sort(), pend: pos.pending && CARD[pos.pending] ? pos.pending : null, frozen: pos.frozen && CARD[pos.frozen] ? pos.frozen : null,
-      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: pos.repl ? [{ k: 'repl' }] : [], hit: 0, xd: 0, pr: null, tok: pos.tok ?? -1, otok: pos.otok ?? -1, ogw: pos.ogw ?? -1 };
+      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null, fab: pos.fab ? 1 : 0, ofab: pos.ofab ? 1 : 0, ogw: pos.ogw ?? -1 };
     for (const c of pos.discard || []) s.disc = addDisc(s.disc, c);
     // Mid-turn start: what was already done this turn (enemy pieces destroyed, beings summoned, discard action used).
+    if (pos.start && s.fab && fabSpots(b, 1).length) s.q.push({ k: 'fab' }); // the start of the turn
     if (pos.al) s.al = pos.al; if (pos.hh) s.hh = 1; if (pos.xd) s.xd = pos.xd; if (pos.done) { if (pos.done.al) s.al = pos.done.al; if (pos.done.xd && !pos.xd) s.xd = pos.done.xd; if (pos.done.d) s.d = pos.done.d.slice(0, 3); if (pos.done.sm) s.sm = pos.done.sm.slice(0, 5); if (pos.done.du) s.du = 1; }
     if (pos.gateway) { const [x, y] = pos.gateway.split(',').map(Number); const i = at(x, y); if (i >= 0 && b[i] > 0 && b[i] < 3) s.gw = i; }
     const c = { m: [0, 0], o: [0, 0] }; for (const i of SQS) { const v = b[i]; if (v) (v > 0 ? c.m : c.o)[R(v) === 3 ? 1 : 0]++; }
@@ -1176,7 +1182,10 @@ const SV = (() => {
     const flares = (info.flares || []).filter(i => FLARES[i]);
     REL = null; DISC_ANY = true;
     const s0 = initState(pos);
-    const count = s => { let mL = 0, oL = 0; const c = counts(s); for (const i of SQS) { if (s.b[i] === 3) mL++; else if (s.b[i] === -3) oL++; } return { ...c, mL, oL, tk: (s.tok >= 0 ? 1 : 0) - (s.otok >= 0 ? 1 : 0) }; };
+    // Fabricators in front of the players: what their formations on the board will summon. The opponent's come first and are certain; of
+    // yours about 4 in 10 still stand a turn later (real games). Half a piece for the card itself, for later formations.
+    const fabWorth = s => { const of = g => fabSpots(s.b, g).reduce((n, i) => { const v = s.b[i] * g; return n + (v === 2 ? .15 * W.pc : v === 1 ? W.up : (W.up + W.pc) + (v < 0 ? W.pc + (v < -1 ? W.up : 0) : 0)); }, .5 * W.pc); return (s.fab ? .3 * W.pc + .4 * of(1) : 0) - (s.ofab ? of(-1) : 0); };
+    const count = s => { let mL = 0, oL = 0; const c = counts(s); for (const i of SQS) { if (s.b[i] === 3) mL++; else if (s.b[i] === -3) oL++; } return { ...c, mL, oL, ...(s.fab || s.ofab ? { fb: fabWorth(s) } : {}) }; };
     const NOGOAL = {};
     // Score, end trigger and draws at the end of the turn for a claim.
     const endOf = (s, c, claim) => {
@@ -1231,7 +1240,7 @@ const SV = (() => {
       return { P, m, Rm: best.Rm, Ro: best.Ro, RmA: Rm, RoA: Ro, sd: best.sd };
     };
     const tbOf = c => c.mu !== c.ou ? Math.sign(c.mu - c.ou) : Math.sign(c.mn - c.on);
-    const matOf = c => W.up * (c.mu - c.ou) + W.pc * (c.mn - c.on + 1.7 * (c.tk || 0)); // tk: a Replicator token makes about 1.7 more pieces
+    const matOf = c => W.up * (c.mu - c.ou) + W.pc * (c.mn - c.on) + (c.fb || 0);
     // Quick score for every end position: score, trigger, flare exposure, material; average next turns.
     // The opponent's expected task points next turn, from the board alone (cheap enough for every end position).
     // Also their set-ups for the turn after (two-turn plans), so that positions that break them up get a full rating.
@@ -1615,7 +1624,7 @@ const SV = (() => {
     const d = DISC_ANY; REL = null; REC = true; DISC_ANY = true; HAND = !flat;
     try { const t = clone(s); t.ops = []; t.lab = null; return successors(t, {}); } finally { REC = HAND = false; DISC_ANY = d; }
   }
-  return { persist, setCards, solve, choices, judge, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, hash, placements, CARD: () => CARD, at, xy, readyCost, patternGap, spotCount, NEI: () => NEI, CENTRAL: () => CENTRAL, placementsFor, RED, GREEN, SQS, colorKey, summonKey, H2BAR } };
+  return { persist, setCards, solve, choices, judge, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, fabSpots, hash, placements, CARD: () => CARD, at, xy, readyCost, patternGap, spotCount, NEI: () => NEI, CENTRAL: () => CENTRAL, placementsFor, RED, GREEN, SQS, colorKey, summonKey, H2BAR } };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SV;

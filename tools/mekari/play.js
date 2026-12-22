@@ -14,9 +14,9 @@ for (let seed = +a; seed <= +b; seed++) {
     MKG.endTurn(g, x); g = MKG.copy(g);
     const c = MKG.counts(g.board), [p, q] = g.pl, gone = [17 - p.sup[0] - (c.mn - c.mL), 3 - p.sup[1] - c.mL, 17 - q.sup[0] - (c.on - c.oL), 3 - q.sup[1] - c.oL];
     if (gone.some(v => v < 0) || (!['Everfrost', 'Etherweave'].includes(school) && gone.some(v => v))) console.log('  supply off', seed, g.turn, gone);
-    for (const z of g.pl) { const all = [...z.deck, ...z.hand, ...z.pile, ...(z.pend ? [z.pend] : []), ...(z.frozen ? [z.frozen] : [])]; if (all.length !== 18 || new Set(all).size !== 18) console.log('  cards off', seed, g.turn, z.school, all.length, new Set(all).size, g.log[g.log.length - 1].steps.map(s => s.lines[0])); }
+    for (const z of g.pl) { const all = [...z.deck, ...z.hand, ...z.pile, ...(z.pend ? [z.pend] : []), ...(z.frozen ? [z.frozen] : []), ...(z.fab ? ['Fabricator'] : [])]; if (all.length !== 18 || new Set(all).size !== 18) console.log('  cards off', seed, g.turn, z.school, all.length, new Set(all).size, g.log[g.log.length - 1].steps.map(s => s.lines[0])); }
     for (const [k, u] of Object.entries(g.use)) if (u.summoned + u.thrown + u.returned > u.drawn) { console.log('  count off', seed, g.turn, k, JSON.stringify(u), JSON.stringify(g.log[g.log.length - 1].steps.map(s => [s.lab, s.lines]))); u.drawn = 99; }
-    if (p.tok >= 0 && !(g.board[p.tok] > 0 && g.board[p.tok] < 3)) console.log('  token off', seed, g.turn);
+    if (p.fab !== +(!p.deck.includes('Fabricator') && !p.hand.includes('Fabricator') && !p.pile.includes('Fabricator'))) console.log('  Fabricator off', seed, g.turn);
     if (q.gw >= 0 && !(g.board[q.gw] < 0 && g.board[q.gw] > -3)) console.log('  gateway off', seed, g.turn);
   }
   const w = MKG.winner(g); n++; if (w === 0) wins++;
