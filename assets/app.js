@@ -1851,6 +1851,7 @@ function route() {
   const [, page, arg, arg2, arg3] = (location.hash || '#/stats').split('/');
   document.querySelectorAll('#nav a, #more a').forEach(a => a.classList.toggle('on', a.getAttribute('href').split('/')[1] === page));
   const more = document.getElementById('more'); if (more) { more.open = false; more.classList.toggle('on', ['add', 'import', 'settings'].includes(page)); }
+  document.body.classList.toggle('pzmode', page === 'puzzles');
   window.scrollTo(0, 0);
   if (['add', 'import', 'settings'].includes(page) && !adminUnlocked()) return pageLocked();
   // Old addresses (the Games list, Game page, Task checker and the test page) lead to the Replay page / Stats → Games.
