@@ -12,12 +12,12 @@ const LEGEND = cards.legends.map(c => c.name).filter(c => !NOT.includes(c)), DEC
 const goalOf = p => p.want ? { want: p.want, n: p.n } : { task: p.task }, met = (g, s) => g.want ? E.reached(g, s) >= g.n : SV.TASKS[g.task](s);
 const board = b => Object.fromEntries(SV._.SQS.filter(i => b[i]).map(i => [SV._.xy(i).join(','), b[i]]));
 // Every way to reach the goal. null: one of them leaves out a needed card (or a play), or there are too many, or the turn is too large to search.
-function ways(p, hand, flare, used, max = 40, cap = 700000) {
+function ways(p, hand, flare, used, max = p.max || 40, cap = 700000) {
   const pos = posOf(p.board, hand, p.acts, flare, p.task), s0 = E.start(pos), g = goalOf(p), extra = new Set(hand.filter(c => !used.includes(c))), r = { ends: 0, plans: new Set(), boards: new Set(), min: 99, tried: new Set() };
   if (met(g, s0)) return null; let bad = false;
   const ok = everyEnd(pos, cap, (s, trail, labs) => {
     r.ends++; for (const l of labs) if (l[0] === 'flare' || extra.has(l[1])) r.tried.add(l[0] === 'flare' ? 'flare' : l[1]);
-    if (!met(g, s)) return; const names = labs.filter(l => l[0] === 'summon').map(l => l[1]); if (used.some(c => !names.includes(c)) || (p.fl && !labs.some(l => l[0] === 'flare')) || (p.len && labs.length <= p.len && labs.some(l => extra.has(l[1]) || (l[0] === 'flare' && !p.fl)))) return bad = true; // an extra card in a shortest solution would be a help
+    if (!met(g, s)) return; const names = labs.filter(l => l[0] === 'summon' || (l[0] === 'warp' && p.warped.includes(l[1]))).map(l => l[1]); if (used.some(c => !names.includes(c)) || (p.fl && !labs.some(l => l[0] === 'flare')) || (p.len && labs.length <= p.len && labs.some(l => extra.has(l[1]) || (l[0] === 'flare' && !p.fl)))) return bad = true; // an extra card in a shortest solution would be a help
     if (labs.length < r.min) { r.min = labs.length; r.labs = labs.slice(); r.trail = trail.slice(); } r.plans.add(planOf(labs)); if (!labs.some(l => extra.has(l[1]))) r.boards.add(Array.from(s.b).join('')); if (r.boards.size > max) return bad = true;
   }, seen);
   return ok && !bad && r.plans.size ? r : null;
@@ -32,8 +32,9 @@ function skipOpening(p) {
 }
 const rows = JSON.parse(fs.readFileSync(IN)).filter((_, i) => i % PARTS === PART), out = [];
 for (const p0 of rows) {
-  const a = ways({ ...p0, fl: false }, p0.hand, p0.flare ?? -1, []), from = p0.from || p0.id; if (!a) { console.log(from, 'too large'); continue; }
-  const used = a.labs.filter(l => l[0] === 'summon').map(l => l[1]), b = skipOpening({ ...p0, from, flare: p0.flare ?? -1, used, hand: used.slice(), fl: a.labs.some(l => l[0] === 'flare') });
+  const a = ways({ ...p0, fl: false, warped: [] }, p0.hand, p0.flare ?? -1, []), from = p0.from || p0.id; if (!a) { console.log(from, 'too large'); continue; }
+  const sm = a.labs.filter(l => l[0] === 'summon').map(l => l[1]), warped = a.labs.filter(l => l[0] === 'warp' && !sm.includes(l[1])).map(l => l[1]), used = [...sm, ...warped]; // warped = needed for the warp effect only
+  const b = skipOpening({ ...p0, warped, from, flare: p0.flare ?? -1, used, hand: used.slice(), fl: a.labs.some(l => l[0] === 'flare') });
   if (!b || b.w.min < 2) { console.log(from, b ? 'nothing left after the opening' : 'not without the opening'); continue; }
   const p = { ...b.p, len: b.w.min }, schools = new Set(p.used.map(c => DECK[c]).filter(Boolean)), pool = schools.size === 1 ? BEING.filter(c => DECK[c] === [...schools][0]) : BEING, isL = c => LEGEND.includes(c), nB = p.used.filter(c => !isL(c)).length, nL = p.used.length - nB, stop = Date.now() + SECS * 1000; let best = null, tries = 0, full = 0;
   while (Date.now() < stop && full < 8) {
