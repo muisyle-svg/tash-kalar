@@ -143,7 +143,8 @@ const mkSaved = () => ({ notes: [], games: [], patterns: {}, hints: true, both: 
 const mkSave = o => store.set(MK_KEY, { ...mkSaved(), ...o });
 const mkVersion = () => (([...document.scripts].map(s => s.src).find(s => /app\.js\?v=/.test(s)) || '').match(/v=(\d+)/) || [])[1] || '';
 const mkBase = n => MK.data.cards.find(c => c.name === n);
-const mkCardOf = n => { const c = mkBase(n), p = mkSaved().patterns[n]; return c && p ? { ...c, pattern: p, changed: true } : c; };
+const mkMarks = p => p.join('').split('r').length;
+const mkCardOf = n => { const c = mkBase(n), p = mkSaved().patterns[n]; return c && p && mkMarks(p) === mkMarks(c.pattern) ? { ...c, pattern: p, changed: true } : c; };
 const mkCards = () => MK.data.cards.map(c => mkCardOf(c.name));
 const mkFull = () => ({ ...S.cards, decks: [...S.cards.decks, { name: 'Mekari', cards: mkCards() }] });
 const mkSkin = d => d === 'Imperial' ? 'Northern' : d;
@@ -170,7 +171,7 @@ const MK_DEFS = `<svg width="0" height="0" style="position:absolute" aria-hidden
 <radialGradient id="mk-bg1" cx=".64" cy=".55" r=".75"><stop offset="0" stop-color="#8fae9d"/><stop offset=".45" stop-color="#47685f"/><stop offset="1" stop-color="#162421"/></radialGradient>
 <radialGradient id="mk-bg2" cx=".64" cy=".55" r=".75"><stop offset="0" stop-color="#e0a35a"/><stop offset=".45" stop-color="#7c4a2b"/><stop offset="1" stop-color="#1f1512"/></radialGradient></defs></svg>`;
 function mkPattern(c, u = 27) {
-  const p = c.pattern, w = Math.max(...p.map(r => r.length)); let o = '';
+  const p = c.twin ? c.pattern.map(r => r.replace('r', 'S')) : c.pattern, w = Math.max(...p.map(r => r.length)); let o = '';
   p.forEach((r, y) => [...r.padEnd(w, '.')].forEach((ch, x) => { o += `<rect x="${x * u + 2}" y="${y * u + 2}" width="${u}" height="${u}" fill="${ch === 'r' ? '#e8702a' : '#0e1715'}" fill-opacity="${ch === 'r' ? .85 : .6}" stroke="#e9dfc6" stroke-opacity=".55"/>`; }));
   p.forEach((r, y) => [...r].forEach((ch, x) => { const X = x * u + 2, Y = y * u + 2; if ('SX'.includes(ch)) o += `<rect x="${X + 1}" y="${Y + 1}" width="${u - 2}" height="${u - 2}" fill="#fff" fill-opacity=".3" stroke="#fff" stroke-width="3.5"/>`; if ('1X'.includes(ch)) o += `<circle cx="${X + u / 2}" cy="${Y + u / 2}" r="8.5" fill="#f0cf83" stroke="#2b1c08" stroke-width="2"/>`; }));
   if (c.name === 'Conveyor Belt') { const y = p.findIndex(r => /r/.test(r)) * u + 2; o += `<path d="M${u * .72 + 2} ${y + 7}L8 ${y + u / 2}L${u * .72 + 2} ${y + u - 7}M${(w - .72) * u + 2} ${y + 7}L${w * u - 4} ${y + u / 2}L${(w - .72) * u + 2} ${y + u - 7}" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`; }
@@ -535,7 +536,7 @@ function mkCheckPattern(name, grid) {
   if (n('SX') !== 1) bad.push('Mark one summoning square.');
   const p = n('1X'); if (p < 1) bad.push('Place at least one piece.');
   if (need && name === 'Conveyor Belt') { const c = []; grid.forEach((r, y) => r.forEach((ch, x) => { if (ch === 'r') c.push([x, y]); })); if (c.length < 2 || !(c.every(q => q[1] === c[0][1]) || c.every(q => q[0] === c[0][0]))) bad.push('The belt needs its marked squares in one line.'); }
-  else if (need !== n('r')) bad.push(need ? `${name}'s effect needs ${need} marked squares.` : `${name}'s effect does not use marked squares.`);
+  else if (need !== n('r')) bad.push(need ? `${name}'s effect needs ${mkBase(name).twin ? 'a second summoning square' : `${need} marked squares`}.` : `${name}'s effect does not use marked squares.`);
   const rows = mkTrim(grid), same = rows.length ? mkCards().filter(c => c.name !== name && mkShape(c.pattern) === mkShape(rows)).map(c => c.name) : [];
   if (same.length) warn.push(`Same arrangement of pieces as ${same.join(' and ')}.`);
   const usual = base.level === 1 ? [2, 3] : [3, 4]; if (p && (p < usual[0] || p > usual[1])) warn.push(`${p} piece${p === 1 ? '' : 's'}: official ${base.level === 1 ? 'common' : 'heroic'} beings mostly need ${usual.join(' or ')}.`);
@@ -556,7 +557,7 @@ function mkCardsPage() {
 }
 function mkEditor() {
   const { name, g, brush } = MK.edit, r = mkCheckPattern(name, g), nm = { '.': 'empty', 1: 'your piece', S: 'summoning square', X: 'summoning square on your piece', r: 'marked square' }, marks = /r/.test(mkBase(name).pattern.join(''));
-  return `<div class="mked"><h3>${esc(name)}: formation</h3><div class="mkseg">${[['1', 'Your piece'], ['S', 'Summoning square'], ...(marks ? [['r', 'Marked square']] : [])].map(([k, l]) => `<button type="button" class="${brush === k ? '' : 'ghost'}" data-cb="${k}" aria-pressed="${brush === k}">${l}</button>`).join('')}</div>
+  return `<div class="mked"><h3>${esc(name)}: formation</h3><div class="mkseg">${[['1', 'Your piece'], ['S', 'Summoning square'], ...(marks ? [['r', mkBase(name).twin ? 'Second summoning square' : 'Marked square']] : [])].map(([k, l]) => `<button type="button" class="${brush === k ? '' : 'ghost'}" data-cb="${k}" aria-pressed="${brush === k}">${l}</button>`).join('')}</div>
     <div class="mkcells">${g.map((row, y) => row.map((c, x) => `<button type="button" data-cell="${x},${y}" class="c${c === '.' ? '0' : c}" aria-label="Column ${x + 1}, row ${y + 1}: ${nm[c]}"></button>`).join('')).join('')}</div>
     ${[...r.bad.map(t => `<p class="bad small">${esc(t)}</p>`), ...r.warn.map(t => `<p class="small mkwarn">${esc(t)}</p>`)].join('')}
     <div class="mkbtns"><button type="button" id="mkSaveP" ${r.bad.length ? 'disabled' : ''}>Save formation</button><button type="button" class="ghost" id="mkNoP">Cancel</button></div></div>`;

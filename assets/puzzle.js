@@ -34,7 +34,7 @@ const PZE = (() => {
         out.push(`move ${pc(who)} from ${nm(from)} to ${nm(to)}${dead.length ? `, destroying ${dead.join(' and ')}` : ''}`);
       } else if (k === 'dir') out.push(`direction ${ARROW[i]}`);
       else if (k === 'kill') { out.push(`destroy ${pc(b[i])} on ${nm(i)}`); b[i] = 0; }
-      else if (k === 'fab') { out.push(`Fabricator: summon a heroic piece on ${nm(i)}`); b[i] = 2; }
+      else if (k === 'extra') { out.push(`${j}: summon a heroic piece on ${nm(i)}`); b[i] = 2; }
       else if (k === 'place') { out.push(`place ${j > 0 ? 'a' : 'an enemy'} ${RK[Math.abs(j)]} piece on ${nm(i)}`); b[i] = j; }
       else if (k === 'up' || k === 'down') { const v = b[i]; b[i] = v + Math.sign(v) * (k === 'up' ? 1 : -1); out.push(`${k === 'up' ? 'upgrade' : 'downgrade'} ${pc(v)} on ${nm(i)} to ${RK[Math.abs(b[i])]}`); }
       else if (k === 'conv') { out.push(`turn ${pc(b[i])} on ${nm(i)} into ${pc(j)}`); b[i] = j; }
@@ -149,7 +149,7 @@ const PZE = (() => {
   function opening(cands) { const c = cands.filter(x => x.sq.length); return c.length && c.every(x => x.ord && x.sq.length > 1 && x.sq[0] === c[0].sq[0]) ? [c[0].sq[0]] : []; }
   // The board with the clicks so far carried out (only what every option still open agrees on).
   function applyOps(b0, ops) {
-    const b = Array.from(b0); for (const [k, i, j] of ops) { if (k === 'move') { b[j] = b[i]; b[i] = 0; } else if (k === 'kill' || k === 'take') b[i] = 0; else if (k === 'place' || k === 'conv') b[i] = j; else if (k === 'fab') b[i] = 2; else if (k === 'up') b[i] += Math.sign(b[i]); else if (k === 'down') b[i] -= Math.sign(b[i]); else if (k === 'swap') { const v = b[i]; b[i] = b[j]; b[j] = v; } } return b;
+    const b = Array.from(b0); for (const [k, i, j] of ops) { if (k === 'move') { b[j] = b[i]; b[i] = 0; } else if (k === 'kill' || k === 'take') b[i] = 0; else if (k === 'place' || k === 'conv') b[i] = j; else if (k === 'extra') b[i] = 2; else if (k === 'up') b[i] += Math.sign(b[i]); else if (k === 'down') b[i] -= Math.sign(b[i]); else if (k === 'swap') { const v = b[i]; b[i] = b[j]; b[j] = v; } } return b;
   }
   function soFar(s, cands, clicks) {
     if (!cands.length) return s.b;
