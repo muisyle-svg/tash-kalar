@@ -258,7 +258,7 @@ function mkMark(T) { const k = JSON.stringify([T.hist.length, T.card, T.sq, T.mo
 function mkUndo(T) { T.past.pop(); const { k, n, ...x } = T.past[T.past.length - 1]; T.hist.length = n; Object.assign(T, x); }
 // The card or flare whose effect is resolving.
 function mkSource(T) { for (let i = T.hist.length - 1; i > 0; i--) { const l = T.hist[i].lab; if (l) return l[0] === 'flare' ? `Flare #${l[1] + 1}` : l[1]; } return 'Replicator'; }
-const MK_ASK = { away: 'the enemy piece to move away', flip: 'the piece to flip', pull: 'a piece to pull in', boom: 'the Reactor Knight to destroy it and everything common around it', dir: 'a direction', to: 'where it moves', move: 'the piece to move', kill: 'a piece to destroy', up: 'a piece to upgrade', place1: 'a square to place a piece on' };
+const MK_ASK = { away: 'the enemy piece to move away', flip: 'the piece to flip', pull: 'a piece to pull in', tow: 'the piece to pull along', boom: 'the Reactor Knight to destroy it and everything common around it', dir: 'a direction', to: 'where it moves', move: 'the piece to move', kill: 'a piece to destroy', up: 'a piece to upgrade', place1: 'a square to place a piece on' };
 const mkAsk = ks => ks.every(k => MK_ASK[k]) ? `Click ${[...new Set(ks.map(k => MK_ASK[k]))].join(' or ')}.` : PZE.askText(ks);
 // Settle a state without choices left; the Replicator token's piece at the start of the turn is a choice of its own.
 const mkGo = (T, t) => { mkStep(T, PZE.settle(t)); };

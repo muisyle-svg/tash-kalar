@@ -306,21 +306,27 @@ const SV = (() => {
   const MKN = { s: 'Move', c: 'Combat move', P: 'Push', V: 'Shove', L: 'Pull', D: 'Drag' };
   H.repl = s => { if (s.tok < 0 || s.sup[0] <= 0) return [s]; const q = NEI[s.tok].filter(j => !s.b[j]); if (!q.length) return [s]; return q.map(j => { const t = clone(s); place(t, j, 1, 1); return t; }); };
   const NLP = (s, i) => i >= 0 && s.b[i] !== 0 && R(s.b[i]) < 3;
-  // One Mekari move of own piece a in direction d: s/c = standard/combat move, P/V = push / shove, L/D = pull / drag. -> [state, {old: new}]
-  function mkMove(s, a, d, m) {
+  // One Mekari move of own piece a in direction d: s/c = standard/combat move, P/V = push / shove, L/D = pull / drag of the piece on e (any neighbour of a: it follows into a, like a trailer). -> [state, {old: new}]
+  function mkMove(s, a, d, m, e) {
     const b = STEP[a][d]; if (b < 0) return null;
     if (m === 's' || m === 'c') { if (!(m === 's' ? canStd : canCmb)(s, a, b)) return null; const t = clone(s); moveP(t, a, b); return [t, { [a]: b }]; }
     if (m === 'P' || m === 'V') { if (!s.b[b] || R(s.b[b]) > R(s.b[a]) + (m === 'V' ? 1 : 0)) return null; const c = STEP[b][d]; if (c < 0 || !canStd(s, b, c)) return null;
       const t = clone(s); moveP(t, b, c); moveP(t, a, b); return [t, { [a]: b, [b]: c }]; }
-    const e = STEP[a][(d + 4) % 8]; if (e < 0 || !s.b[e] || R(s.b[e]) > R(s.b[a]) + (m === 'D' ? 1 : 0) || !canStd(s, a, b)) return null;
+    if (e === b || !s.b[e] || R(s.b[e]) > R(s.b[a]) + (m === 'D' ? 1 : 0) || !canStd(s, a, b)) return null;
     const t = clone(s); moveP(t, a, b); moveP(t, e, a); return [t, { [a]: b, [e]: a }];
   }
+  // few: Iron Marshal has far too many ways to search them all, so the computer pulls around a corner only with its first move, and only enemy pieces.
   // Up to n such moves (ms = allowed kinds). p: a given piece; x: excluded square; u: squares of pieces already used (null = may repeat).
   H.mk = (s, st) => {
-    const out = [s], from = st.p >= 0 ? (s.b[st.p] > 0 ? [st.p] : []) : SQS.filter(i => s.b[i] > 0 && i !== st.x && !(st.u && st.u.includes(i)));
-    for (const a of from) for (let d = 0; d < 8; d++) for (const m of st.ms) { const r = mkMove(s, a, d, m); if (!r) continue; const [t, mp] = r, g = i => mp[i] ?? i;
-      if (st.n > 1) push(t, { ...st, n: st.n - 1, p: st.p >= 0 ? g(st.p) : -1, x: st.x >= 0 ? g(st.x) : -1, u: st.u ? [...st.u.map(g), g(a)] : null, ...(st.once ? { ms: st.ms.replace(m, '') } : {}) });
-      out.push(clk(t, [a, STEP[a][d]], ['move', 'to'], MKN[m])); }
+    const few = st.u && !HAND, out = [s], from = st.p >= 0 ? (s.b[st.p] > 0 ? [st.p] : []) : SQS.filter(i => s.b[i] > 0 && i !== st.x && !(st.u && st.u.includes(i)));
+    for (const a of from) for (let d = 0; d < 8; d++) for (const m of st.ms) {
+      const b = STEP[a][d], rs = (m === 'L' || m === 'D' ? (few ? NEI[a].filter(e => e === STEP[a][(d + 4) % 8] || (!st.u.length && s.b[e] < 0)) : NEI[a]) : [-1]).map(e => [e, mkMove(s, a, d, m, e)]).filter(r => r[1]);
+      for (const [e, [t, mp]] of rs) {
+        const g = i => mp[i] ?? i;
+        if (st.n > 1) push(t, { ...st, n: st.n - 1, p: st.p >= 0 ? g(st.p) : -1, x: st.x >= 0 ? g(st.x) : -1, u: st.u ? [...st.u.map(g), g(a)] : null, ...(st.once ? { ms: st.ms.replace(m, '') } : {}) });
+        out.push(rs.length > 1 ? clk(t, [a, b, e], ['move', 'to', 'tow']) : clk(t, [a, b], ['move', 'to'], MKN[m]));
+      }
+    }
     return out;
   };
   E['Shifter'] = (s, st) => H.mk(s, { k: 'mk', n: 2, p: -1, x: st.sq, u: null, ms: 'sP' });
