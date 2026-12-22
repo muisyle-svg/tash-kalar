@@ -46,7 +46,7 @@ const MKG = (() => {
   // The position for the solver, seen by the player to move (+ = their pieces).
   function posFor(g) {
     const p = g.toMove, me = g.pl[p], op = g.pl[1 - p], board = {}; g.board.forEach((v, i) => { if (v) board[keyOf(i)] = p ? -v : v; });
-    return { board, gateway: me.gw >= 0 ? keyOf(me.gw) : null, ogw: op.gw, fab: me.fab, ofab: op.fab, start: true, hand: [...me.hand, ...me.legends], pending: me.pend, mot: me.mot || 0, frozen: me.frozen, discard: me.disc.slice(),
+    return { board, mek: me.school === 'Mekari', gateway: me.gw >= 0 ? keyOf(me.gw) : null, ogw: op.gw, fab: me.fab, ofab: op.fab, start: true, hand: [...me.hand, ...me.legends], pending: me.pend, mot: me.mot || 0, frozen: me.frozen, discard: me.disc.slice(),
       flare: me.flare, actions: Math.max(0, (g.turn === 0 ? 1 : 2) - me.less), first: me.turns === 0, offer: g.offer.slice(), myPoints: me.pts, oppPoints: op.pts, oppPending: !!op.pend,
       lastTurn: isLast(g), deck: me.deck.length, supply: { myNL: me.sup[0], myL: me.sup[1], opNL: op.sup[0], opL: op.sup[1] } };
   }
@@ -232,12 +232,19 @@ function mkExample(c) {
   return `<div class="mkex" data-nocard><figure>${one(e.b, true)}<figcaption>Before</figcaption></figure><span aria-hidden="true">→</span><figure>${one(e.a, false)}<figcaption>${esc(e.al || 'After')}</figcaption></figure></div><p class="small">${esc(e.t)}${e.act ? ' <b>+1 action.</b>' : ''}</p>`;
 }
 // The Mekari terms a card text uses (its plural forms count too).
-const mkTermsOf = text => { return MK.data.terms.filter(t => new RegExp(`\\b${t.name}(es|s)?\\b`).test(text)); };
-const mkTerms = text => { const l = mkTermsOf(text); return l.length ? `<dl class="mkterms small" data-nocard>${l.map(t => `<dt>${esc(t.name)}</dt><dd>${esc(t.text)}${t.base && !l.some(x => x.name === t.base) ? ` <span class="muted">(${esc(t.base)}: ${esc(MK.data.terms.find(x => x.name === t.base).text)})</span>` : ''}</dd>`).join('')}</dl>` : ''; };
+const mkTermsOf = text => MK.data.terms.filter(t => new RegExp(`\\b${t.name}(es|s)?\\b`).test(text));
+// Does it give a standard or combat move to a piece of its owner, so that the Mekari rule counts? (The Hell Bull and the Storm Elemental slide.)
+const mkMoves = n => mkBase(n) ? !!mkBase(n).mv : !/Hell Bull|Storm Elemental/.test(n) && /(standard|combat) moves?\b/.test(mkEffect(n));
+// The Mekari terms for a card or flare; Push and Pull belong to every such move.
+const mkTerms = n => {
+  const any = mkMoves(n), has = mkTermsOf(mkEffect(n)), l = MK.data.terms.filter(t => has.includes(t) || (any && (t.name === 'Push' || t.name === 'Pull')));
+  return (any ? '<p class="small" data-nocard><b>Each of these moves may be a Push or a Pull.</b></p>' : '') + (l.length ? `<dl class="mkterms small" data-nocard>${l.map(t => `<dt>${esc(t.name)}</dt><dd>${esc(t.text)}</dd>`).join('')}</dl>` : '');
+};
 function mkRulesPage() {
   const uses = t => mkCards().filter(c => mkTermsOf(c.effect).includes(t)).map(c => `<span class="cn" data-card="${esc(c.name)}">${esc(c.name)}</span>`).join(', ');
-  $('#mk').innerHTML = `<p class="muted">What the special words on the Mekari cards mean. Everything else follows the normal rules of Tash-Kalar.</p>
-    <div class="mkrules">${MK.data.terms.map(t => `<section class="panel"><h2>${esc(t.name)}</h2><p>${esc(t.text)}</p>${mkExample(t)}<p class="small muted">Used by ${uses(t)}</p></section>`).join('')}</div>
+  $('#mk').innerHTML = `<p class="muted">What makes the Mekari special. Everything else follows the normal rules of Tash-Kalar.</p>
+    <section class="panel"><h2>Every Mekari move may push or pull</h2><p style="max-width:80ch">${esc(MK.data.rule)}</p><p class="small muted">The cards don't repeat this. They only say when a move may be a Shove or a Drag.</p></section>
+    <div class="mkrules">${MK.data.terms.map(t => `<section class="panel"><h2>${esc(t.name)}</h2><p>${esc(t.text)}</p>${mkExample(t)}<p class="small muted">${t.base || t.name === 'Slide' ? `Used by ${uses(t)}` : 'Any standard or combat move of your pieces'}</p></section>`).join('')}</div>
     <p class="small muted">In the pictures, gears are yours, and the yellow ring marks the piece that does the Push or Pull.</p>
     ${MK.data.rules.map(x => `<section class="panel"><h2>${esc(x.title)}</h2><ul class="mkrl" data-nocard>${x.items.map(l => `<li>${esc(l)}</li>`).join('')}</ul></section>`).join('')}
     <section class="panel"><h2>On the cards</h2><ul class="mkrl"><li>Brass dot: one of your pieces, of any rank.</li><li>White frame: the square you summon on.</li><li>Orange: a marked square, used by the effect. It doesn't need to be empty or full to summon.</li><li>Formations can be turned and mirrored, as in every school.</li></ul></section>
@@ -271,7 +278,7 @@ function mkTurnView(T, redraw) {
   const btn = (label, go, cls = 'ghost', prev = null) => { btns.push({ go: () => { go(); redraw(); }, prev }); return `<button type="button" class="${cls}" data-b="${btns.length - 1}">${esc(label)}</button>`; };
   const kind = (k, n) => opts.find(t => t.lab && t.lab[0] === k && (n == null || t.lab[1] === n)), byName = n => opts.filter(t => t.lab && t.lab[0] === 'summon' && t.lab[1] === n);
   let prompt = '', onSq = null, shown = s;
-  const fx = n => { const t = mkEffect(n); return t ? `<p class="small muted" data-nocard>${esc(t)}</p>${mkBase(n) ? mkTerms(t) : ''}` : ''; };
+  const fx = n => { const t = mkEffect(n); return t ? `<p class="small muted" data-nocard>${esc(t)}</p>${mkBase(n) || !T.p ? mkTerms(n) : ''}` : ''; };
   // An effect: squares are clicked on the board, buttons only for what the board cannot show.
   const effect = (st, src, cancel) => {
     const kinds = PZE.modes(st.cands), none = st.cands.filter(c => !c.sq.length), play = c => { mkStep(T, st.path(c)); }, w = st.base.q[st.base.q.length - 1] || { k: '' }, going = !/^[@~*]/.test(w.k) && w.k !== 'frz';
@@ -284,7 +291,7 @@ function mkTurnView(T, redraw) {
     const out = [];
     if (kinds && !T.mode) for (const k of kinds) { const l = st.cands.filter(c => c.ks[0] === k); out.push(btn(PZE.modeText(k), () => { if (l.length === 1 && l[0].sq.length === 1) return play(l[0]); T.mode = k; T.clicks = null; }, '')); }
     const ex = r.exact || [], alike = new Set(ex.map(side)).size < ex.length;
-    for (const c of ex) { const onto = c.label === 'Move' && c.t.b.filter(Boolean).length < st.base.b.filter(Boolean).length; out.push(btn(c.label ? onto ? 'Move onto it, destroying it' : c.label : ex.length === 1 ? 'Done' : alike ? PZE.cap([...PZE.opsText(st.base.b, c.ops), side(c)].filter(Boolean).join(', ')) : side(c) ? PZE.cap(side(c)) : 'Nothing more', () => play(c), '', c.t.b)); }
+    for (const c of ex) { const onto = /^(Combat m|M)ove$/.test(c.label) && c.t.b.filter(Boolean).length < st.base.b.filter(Boolean).length; out.push(btn(c.label ? onto ? 'Move onto it, destroying it' : c.label : ex.length === 1 ? 'Done' : alike ? PZE.cap([...PZE.opsText(st.base.b, c.ops), side(c)].filter(Boolean).join(', ')) : side(c) ? PZE.cap(side(c)) : 'Nothing more', () => play(c), '', c.t.b)); }
     if (T.clicks.length <= lead) for (const c of none) out.push(btn(txt(c), () => play(c), 'ghost', c.t.b));
     if (T.clicks.length > lead || T.mode) out.push(btn('Choose again', () => { T.clicks = T.mode = null; }));
     if (cancel) out.push(btn('Cancel summon', cancel));
@@ -498,7 +505,7 @@ function mkTry(name) {
   // Choosing a card: it can be summoned on the board as it stands now. Only the untouched example of another card makes way for its own.
   const choose = n => { const T = X.T, played = T && T.hist.length > 1; if (X.ex && !X.edit && !played && n !== X.card) return load(n); if (played && !mkNow(T).q.length) X.b = Array.from(mkNow(T).b); if (played) { X.ex = false; X.fab = mkNow(T).fab; } X.card = n; X.T = null; X.edit = false; };
   if (mkBase(name) && X.from !== name) { load(name); X.from = name; } else if (!X.seen) load(X.card); X.seen = true;
-  const pos = () => { const board = {}; X.b.forEach((v, i) => { if (v) board[MKG.keyOf(i)] = v; }); return { board, hand: [X.card], fab: X.fab, actions: 3, flare: -1, offer: [] }; };
+  const pos = () => { const board = {}; X.b.forEach((v, i) => { if (v) board[MKG.keyOf(i)] = v; }); return { board, mek: true, hand: [X.card], fab: X.fab, actions: 3, flare: -1, offer: [] }; };
   const draw = () => {
     if (!mkHere('try')) return;
     MKG.setCards(mkFull());

@@ -99,7 +99,7 @@ const SV = (() => {
   const quiet = f => { const r = REC; REC = false; try { return f(); } finally { REC = r; } };
   const clone = s => { const t = clone0(s); if (REC) t.ops = s.ops; return t; };
   const clone0 = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
-    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, fab: s.fab, ofab: s.ofab, ogw: s.ogw });
+    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, fab: s.fab, ofab: s.ofab, ogw: s.ogw, mek: s.mek });
   // Boards are copied for every position looked at. Chrome's engine copies a plain array much faster than an Int8Array (short turns
   // took about half the time, 2026-12-21); Safari's (every iPhone browser) is the other way round. Same results either way.
   const PLAIN = typeof navigator !== 'undefined' && /Chrome\//.test(navigator.userAgent || '') || typeof process !== 'undefined' && !!process.versions && !!process.versions.v8 && !process.versions.bun;
@@ -177,6 +177,7 @@ const SV = (() => {
   // Up to n moves (m: 's' standard, 'c' combat, 'e' onto empty squares only, 'k' Knight: empty or heroic).
   // p >= 0: one given piece (followed as it moves); otherwise any of your pieces matching `sel`, except square `x`.
   H.G = (s, st) => {
+    if (s.mek && st.sel && (st.m === 's' || st.m === 'c')) return H.mk(s, mkOf(-1, Array(st.n).fill(st.m + 'PL'), { sel: st.sel })); // the Mekari rule
     const out = [s];
     const from = st.p >= 0 ? (s.b[st.p] > 0 ? [st.p] : []) : SQS.filter(i => SEL[st.sel || 'mine'](s, i) && i !== st.x);
     const pr = st.n === 1 ? relevant(s) : null; // first pass: a last move must land somewhere useful or destroy an enemy piece
@@ -197,9 +198,10 @@ const SV = (() => {
   H.fPlaceOrConvert = s => { const out = H.fPlace(clone(s), { r: 1, n: 1 }); for (const i of enPieces(s, r => r === 1)) { const t = clone(s); if (convert(t, i, 1, 1)) out.push(t); } return out; };
   H.upgOwnC = s => { const c = myPieces(s, r => r === 1); if (!c.length) return [s]; return c.map(i => { const t = clone(s); upg(t, i); return t; }); };
   H.fPlaceOrUpg = s => [...H.fPlace(clone(s), { r: 1, n: 1 }), ...H.upgOwnC(clone(s))];
-  H.fMoveOrUpg = s => [...H.G(clone(s), { n: 1, m: 's', sel: 'C', p: -1 }), ...H.upgOwnC(clone(s))];
+  H.fMoveOrUpg = s => s.mek ? [...H.mk(s, mkOf(-1, ['sPL'], { sel: 'C' })), ...myPieces(s, r => r === 1).map(i => { const t = clone(s); upg(t, i); return clk(t, [i], ['up']); })] : [...H.G(clone(s), { n: 1, m: 's', sel: 'C', p: -1 }), ...H.upgOwnC(clone(s))];
   H.fLeap = (s, st) => { const out = [s]; for (const a of myPieces(s, r => r === 1)) for (const b of SQS) if ((st.m === 's' ? canStd : canCmb)(s, a, b)) { const t = clone(s); moveP(t, a, b); out.push(t); } return out; };
   H.fSC = (s, st) => {
+    if (s.mek) return H.mk(s, mkOf(-1, ['sPL', 'cPL'], { sel: 'C' }));
     const out = [s];
     for (const a of myPieces(s, r => r === 1)) for (const b of NEI[a]) {
       if (st.s && canStd(s, a, b)) { const t = clone(s); moveP(t, a, b); if (st.c) push(t, { k: 'fSC', s: 0, c: 1 }); out.push(t); }
@@ -207,7 +209,7 @@ const SV = (() => {
     }
     return out;
   };
-  H.fCor2S = s => [s, push(clone(s), { k: 'G', n: 1, m: 'c', sel: 'NL', p: -1 }), push(clone(s), { k: 'G', n: 2, m: 's', sel: 'NL', p: -1 })];
+  H.fCor2S = s => s.mek ? [...H.mk(s, mkOf(-1, ['sPL', 'sPL'], { sel: 'NL' })), ...H.mk(clone(s), mkOf(-1, ['c'], { sel: 'NL', hard: 1 })).slice(1)] : [s, push(clone(s), { k: 'G', n: 1, m: 'c', sel: 'NL', p: -1 }), push(clone(s), { k: 'G', n: 2, m: 's', sel: 'NL', p: -1 })];
   // One piece of yours (or a given one) leaps (m 's' / 'c') to any square allowed by `to`.
   const leaps = (s, a, m, to) => { const out = []; if (a < 0 || !s.b[a]) return out; for (const b of SQS) if ((m === 's' ? canStd : canCmb)(s, a, b) && (!to || to(b))) { const t = clone(s); moveP(t, a, b); out.push(t); } return out; };
   // Frozen effect choice after a summon: keep the new one or the one already in play.
@@ -322,29 +324,43 @@ const SV = (() => {
     if (e === b || !s.b[e] || R(s.b[e]) > R(s.b[a]) + (m === 'D' ? 1 : 0) || !canStd(s, a, b)) return null;
     const t = clone(s); moveP(t, a, b); moveP(t, e, a); return [t, { [a]: b, [e]: a }];
   }
-  // few: Iron Marshal has far too many ways to search them all, so the computer pulls around a corner only with its first move, and only enemy pieces.
-  // Up to n such moves (ms = allowed kinds). p: a given piece; x: excluded square; u: squares of pieces already used (null = may repeat).
+  // The Mekari rule: a standard or combat move of your own piece may be a Push or a Pull. Every such move of piece a in direction d with
+  // the kinds in ms: [state, {old: new}, kind, clicks]. few: 1 = pull only enemy pieces, 2 = only straight behind, 3 = none (see H.mk).
+  const mkMoves = (s, a, d, ms, few) => {
+    const b = STEP[a][d], out = [], tows = []; if (b < 0) return out;
+    for (const m of ms) {
+      if (m !== 'L' && m !== 'D') { const r = mkMove(s, a, d, m); if (r) out.push([...r, m]); continue; }
+      const back = STEP[a][(d + 4) % 8]; for (const e of few === 3 ? [] : few === 2 ? (back < 0 ? [] : [back]) : NEI[a]) { if (few && s.b[e] > 0) continue; const r = mkMove(s, a, d, m, e); if (r) tows.push([...r, m, e]); }
+    }
+    return [...out, ...tows].map(([t, mp, m, e]) => { if (HAND) { if (tows.length > 1 && e != null) clk(t, [a, b, e], ['move', 'to', 'tow']); else clk(t, [a, b], ['move', 'to'], MKN[m]); } return [t, mp, m]; });
+  };
+  // Moves one after another. gs: the kinds allowed for each move still to do, used in any order (['cPL', 'V'] = 1 combat move and 1 Shove).
+  // p: a given piece, else sel or any; x: excluded square; u: squares of pieces already used (null = may repeat); hard: only what a standard move cannot do.
+  // few: with a free choice of pieces there are far too many ways to search, so the computer looks at fewer pulls: only enemy pieces, and with 3 moves or late in the effect hardly any.
   H.mk = (s, st) => {
-    const few = st.u && !HAND, out = [s], from = st.p >= 0 ? (s.b[st.p] > 0 ? [st.p] : []) : SQS.filter(i => s.b[i] > 0 && i !== st.x && !(st.u && st.u.includes(i)));
-    for (const a of from) for (let d = 0; d < 8; d++) for (const m of st.ms) {
-      const b = STEP[a][d], rs = (m === 'L' || m === 'D' ? (few ? NEI[a].filter(e => e === STEP[a][(d + 4) % 8] || (!st.u.length && s.b[e] < 0)) : NEI[a]) : [-1]).map(e => [e, mkMove(s, a, d, m, e)]).filter(r => r[1]);
-      for (const [e, [t, mp]] of rs) {
-        const g = i => mp[i] ?? i;
-        if (st.n > 1) push(t, { ...st, n: st.n - 1, p: st.p >= 0 ? g(st.p) : -1, x: st.x >= 0 ? g(st.x) : -1, u: st.u ? [...st.u.map(g), g(a)] : null, ...(st.once ? { ms: st.ms.replace(m, '') } : {}) });
-        out.push(rs.length > 1 ? clk(t, [a, b, e], ['move', 'to', 'tow']) : clk(t, [a, b], ['move', 'to'], MKN[m]));
+    const out = [s], few = HAND || st.p >= 0 ? 0 : st.i ? st.gs.length > 1 || st.u ? 3 : 2 : st.gs.length > 2 ? 2 : 1, from = st.p >= 0 ? (s.b[st.p] > 0 ? [st.p] : []) : SQS.filter(i => (st.sel ? SEL[st.sel](s, i) : s.b[i] > 0) && i !== st.x && !(st.u && st.u.includes(i)));
+    const gs = [...new Set(st.gs)].sort((a, b) => b.includes('s') - a.includes('s')), took = new Set(), pr = few ? relevant(s) : null;
+    for (const g of gs) {
+      const ms = [...g].filter(m => !took.has(m)).join(''), std = gs[0].includes('s') && !g.includes('s'), rest = st.gs.slice(); rest.splice(rest.indexOf(g), 1); if (g.includes('s')) for (const m of g) took.add(m);
+      for (const a of from) for (let d = 0; d < 8; d++) for (const [t, mp, m] of mkMoves(s, a, d, ms, few)) {
+        const b = STEP[a][d], h = i => mp[i] ?? i; if (m === 'c' && (std || st.hard) && canStd(s, a, b)) continue; if (st.col && !RED[b] && !GREEN[b]) continue;
+        if (few && (m === 's' || m === 'c') && (s.b[b] > 0 || (pr && !rest.length && !(pr[b] > 0) && !s.b[b]))) continue; // as in H.G: a last move must land somewhere useful or destroy an enemy piece
+        if (rest.length) push(t, { ...st, gs: rest, i: 1, p: st.p >= 0 ? h(st.p) : -1, x: st.x >= 0 ? h(st.x) : -1, u: st.u ? [...st.u.map(h), h(a)] : null });
+        out.push(t);
       }
     }
     return out;
   };
-  E['Shifter'] = (s, st) => H.mk(s, { k: 'mk', n: 2, p: -1, x: st.sq, u: null, ms: 'sP' });
-  E['Redirector'] = (s, st) => H.mk(s, { k: 'mk', n: 2, p: st.sq, x: -1, u: null, ms: 'sL' });
+  const mkOf = (p, gs, o) => ({ k: 'mk', p, x: -1, u: null, gs, ...o });
+  E['Shifter'] = (s, st) => H.mk(s, mkOf(-1, ['sPL', 'sPL'], { x: st.sq }));
+  E['Redirector'] = (s, st) => H.mk(s, mkOf(st.sq, ['sPL', 'sPL']));
   E['Actuator'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { const j = STEP[st.sq][d]; if (!NLP(s, j)) continue; const e = STEP[j][d]; if (e < 0 || s.b[e]) out.push(...withT(s, t => kill(t, j))); } return out; };
   E['Transposer'] = s => { const out = [s]; for (const a of SQS) if (NLP(s, a)) for (const b of NEI[a]) if (b > a && NLP(s, b)) {
     const t = clone(s), v = t.b[a]; t.b[a] = t.b[b]; t.b[b] = v; note(t, 'swap', a, b); for (const k of ['ogw', 'gw']) t[k] = t[k] === a ? b : t[k] === b ? a : t[k]; out.push(t);
     if (t.b[a] > 0 && t.b[b] > 0) for (const i of [a, b]) if (t.b[i] === 1) out.push(...withT(t, u => { upg(u, i); })); } return out; };
-  E['Adjuster'] = (s, st) => H.mk(s, { k: 'mk', n: 2, p: st.sq, x: -1, u: null, ms: 'cV', once: 1 });
+  E['Adjuster'] = (s, st) => H.mk(s, mkOf(st.sq, ['cPL', 'V']));
   E['Leverguard'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { const j = STEP[st.sq][d]; if (j < 0 || s.b[j] >= 0) continue; const e = STEP[j][d]; if (!canStd(s, j, e)) continue; const t = clone(s); if (R(t.b[j]) === 3) t.act++; moveP(t, j, e); out.push(clk(t, [j], ['away'])); } return out; };
-  E['Flipper Robot'] = (s, st, v) => { const q = markSq(st, v, 'r'); if (q.length < 2) return [s]; const out = [s]; for (const [a, b] of [q, [q[1], q[0]]]) if (s.b[a] && (R(s.b[a]) === 3 ? canStd : canCmb)(s, a, b)) out.push(...withT(s, t => { moveP(t, a, b); clk(t, [a], ['flip']); })); return out; };
+  E['Flipper Robot'] = (s, st, v) => { const q = markSq(st, v, 'r'); if (q.length < 2) return [s]; const out = [s]; for (const [a, b] of [q, [q[1], q[0]]]) if (s.b[a] && canCmb(s, a, b)) out.push(...withT(s, t => { moveP(t, a, b); clk(t, [a], ['flip']); })); return out; };
   // Its pattern has two summoning squares: S and r. The mirrored formation swaps them, so either can be clicked, also when a legend blocks the other.
   // Two pieces but one being (Alex): for the color tasks that being stands on both squares.
   E['Duplicator'] = (s, st, v) => { const j = markSq(st, v, 'r')[0]; if (j == null || R(s.b[j]) === 3 || (s.b[j] <= 0 && s.sup[0] <= 0)) return [s]; const t = clone(s); extraHeroic(t, j, 'Duplicator'); const o = st.sq; if (RED[j] && !RED[o]) t.sm[1]++; if (GREEN[j] && !GREEN[o]) t.sm[2]++; if ((RED[j] || GREEN[j]) && !RED[o] && !GREEN[o]) t.sm[3]++; return [clk(t, [j], ['fab'])]; };
@@ -353,16 +369,30 @@ const SV = (() => {
   E['Magnetar'] = (s, st) => { if (HAND) return H.mag(s, { p: st.sq, n: 3 }); const ds = []; for (let d = 0; d < 8; d++) { const y = ray(st.sq, d), k = y.findIndex(j => s.b[j]); if (k > 0 && R(s.b[y[k]]) < 3) ds.push([y[k], y[0]]); }
     const out = []; for (const set of subsets(ds, 0, 3)) { const t = clone(s); for (const [a, b] of set) moveP(t, a, b); out.push(t); for (const j of NEI[st.sq]) if (t.b[j] === -1) out.push(...withT(t, u => kill(u, j))); } return out; };
   E['Mass Driver'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { let p = STEP[st.sq][d]; if (p < 0 || !(s.b[p] > 0 && s.b[p] < 3)) continue; const t = clone(s); for (;;) { const b = STEP[p][d]; if (!canCmb(t, p, b)) break; const same = R(t.b[b]) === R(t.b[p]); moveP(t, p, b); p = b; out.push(clone(t)); if (same) break; } } return out; };
-  E['Chain Warden'] = (s, st) => H.mk(s, { k: 'mk', n: 2, p: st.sq, x: -1, u: null, ms: 'sD' });
+  E['Chain Warden'] = (s, st) => H.mk(s, mkOf(st.sq, ['sPD', 'sPD']));
   E['Conveyor Belt'] = (s, st, v) => { const [x, y] = xy(st.sq), o = v.r; const same = o[0][0] === o[1][0], line = SQS.filter(i => same ? xy(i)[0] === x + o[0][0] : xy(i)[1] === y + o[0][1]); if (!line.some(i => s.b[i])) return [s];
     return [line, line.slice().reverse()].map(L => { const t = clone(s); if (HAND) { const d = STEP[L[0]].indexOf(L[1]); note(t, 'dir', d); clk(t, [L[L.length - 1]], ['dir'], null, { dir: d, ray: L.slice(5) }); } for (let k = L.length - 1; k >= 0; k--) { if (!t.b[L[k]]) continue; let p = k; while (p < L.length - 1 && canCmb(t, L[p], L[p + 1])) { moveP(t, L[p], L[p + 1]); p++; } } return t; }); };
-  E['Iron Marshal'] = s => H.mk(s, { k: 'mk', n: 3, p: -1, x: -1, u: [], ms: 'VL' });
+  E['Iron Marshal'] = s => H.mk(s, mkOf(-1, ['sVL', 'sVL', 'sVL'], { u: [] }));
   E['Fabricator'] = s => { s.fab = 1; return [s]; };
   H.boom = (s, st) => { const u = clone(s); kill(u, st.p); for (const j of NEI[st.p]) if (R(u.b[j]) === 1) kill(u, j); return [s, clk(u, [st.p], ['boom'])]; };
-  E['Reactor Knight'] = (s, st) => { if (HAND) return [st.sq, ...NEI[st.sq]].filter(b => b === st.sq || canCmb(s, st.sq, b)).map(b => { const t = clone(s); if (b !== st.sq) moveP(t, st.sq, b); return clk(push(t, { k: 'boom', p: b }), b === st.sq ? [] : [b], b === st.sq ? [] : ['to'], b === st.sq ? 'Stay here' : null); }); const out = []; for (const b of [st.sq, ...NEI[st.sq]]) { if (b !== st.sq && !canCmb(s, st.sq, b)) continue; const t = clone(s); if (b !== st.sq) moveP(t, st.sq, b); out.push(t); out.push(...withT(t, u => { kill(u, b); for (const j of NEI[b]) if (R(u.b[j]) === 1) kill(u, j); })); } return out; };
+  E['Reactor Knight'] = (s, st) => {
+    const out = [clk(push(clone(s), { k: 'boom', p: st.sq }), [], [], 'Stay here')];
+    for (let d = 0; d < 8; d++) for (const [t] of mkMoves(s, st.sq, d, 'cPL')) out.push(push(t, { k: 'boom', p: STEP[st.sq][d] }));
+    return out;
+  };
   E['Overclock Priest'] = s => { const c = myPieces(s, r => r === 1), out = [s]; for (const a of c) { const rest = c.filter(i => i !== a); const t = clone(s); kill(t, a); t.act++; if (!rest.length) out.push(clk(t, [a], ['kill'])); for (const i of rest) out.push(...withT(t, u => { upg(u, i); clk(u, [a, i], ['kill', 'up']); })); } return out; };
   E['Assembly Master'] = s => { const q = s.sup[0] > 0 ? empties(s, i => NEI[i].filter(j => s.b[j] > 0).length >= 2) : []; if (!q.length) return [s]; const out = []; for (const i of q) { const t = clone(s); place(t, i, 1, 1); out.push(clk(t, [i], ['place1'])); for (const j of NEI[i]) if (t.b[j] === 1) out.push(...withT(t, u => { upg(u, j); clk(u, [i, j], ['place1', 'up']); })); } return out; };
-  E['Ram Unit'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { const t = clone(s); let p = st.sq; for (let n = 0; n < 2; n++) { const b = STEP[p][d]; if (b < 0 || R(t.b[b]) === 3) break; if (t.b[b]) { const c = STEP[b][d]; if (c >= 0 && canStd(t, b, c)) moveP(t, b, c); } moveP(t, p, b); p = b; out.push(clk(clone(t), [b], ['to'])); } } return out; };
+  // One step at a time: a piece in the way is pushed, else crushed; onto an empty square the move may be a Pull.
+  H.ram = (s, st) => {
+    const out = [s];
+    for (let d = 0; d < 8; d++) {
+      const b = STEP[st.p][d]; if ((st.d >= 0 && d !== st.d) || b < 0 || R(s.b[b]) === 3) continue;
+      let l = mkMoves(s, st.p, d, s.b[b] ? 'P' : 'sL').map(r => r[0]); if (!l.length) { const t = clone(s); moveP(t, st.p, b); l = [clk(t, [st.p, b], ['move', 'to'])]; }
+      for (const t of l) { if (st.n > 1) push(t, { k: 'ram', p: b, d, n: st.n - 1 }); out.push(t); }
+    }
+    return out;
+  };
+  E['Ram Unit'] = (s, st) => H.ram(s, { p: st.sq, d: -1, n: 2 });
 
 
   // Imperial
@@ -619,6 +649,7 @@ const SV = (() => {
     const nearR = i => RED[i] || NEI[i].some(j => RED[j]), nearG = i => GREEN[i] || NEI[i].some(j => GREEN[j]);
     const a = allPieces(s, (r, i) => r < 3 && nearR(i)); const s1 = a.length ? a.map(j => withT(s, t => kill(t, j))[0]) : [s];
     const s2 = each(s1, t => { const c = allPieces(t, (r, i) => r === 1 && nearG(i)); return c.length ? c.map(j => withT(t, u => upg(u, j))[0]) : [t]; });
+    if (s.mek) return s2.map(t => t.b[st.sq] > 0 ? push(t, mkOf(st.sq, ['cPL'], { col: 1 })) : t); // the Mekari rule
     return each(s2, t => [t, ...(t.b[st.sq] > 0 ? NEI[st.sq].filter(b => (RED[b] || GREEN[b]) && canCmb(t, st.sq, b)).map(b => withT(t, u => moveP(u, st.sq, b))[0]) : [])]);
   };
   E['Time Elemental'] = s => [s]; // the extra turn comes after this one
@@ -794,7 +825,7 @@ const SV = (() => {
     const b = newBoard();
     for (const [k, v] of Object.entries(pos.board || {})) { const [x, y] = k.split(',').map(Number); const i = at(x, y); if (i >= 0) b[i] = v; }
     const s = { b, act: pos.actions ?? 2, hand: (pos.hand || []).filter(c => CARD[c]).sort(), pend: pos.pending && CARD[pos.pending] ? pos.pending : null, frozen: pos.frozen && CARD[pos.frozen] ? pos.frozen : null,
-      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null, fab: pos.fab ? 1 : 0, ofab: pos.ofab ? 1 : 0, ogw: pos.ogw ?? -1 };
+      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null, mek: pos.mek ? 1 : 0, fab: pos.fab ? 1 : 0, ofab: pos.ofab ? 1 : 0, ogw: pos.ogw ?? -1 };
     for (const c of pos.discard || []) s.disc = addDisc(s.disc, c);
     // Mid-turn start: what was already done this turn (enemy pieces destroyed, beings summoned, discard action used).
     if (pos.start && s.fab && fabSpots(b, 1).some(i => b[i] !== 2)) s.q.push({ k: 'fab' }); // the start of the turn
