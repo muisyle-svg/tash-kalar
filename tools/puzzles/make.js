@@ -13,7 +13,7 @@ function keysOf(trail) {
 // The real turn: who played it and how many undos it took.
 const source = k => { const g = games.find(x => x.n === k.n), i = k.turn - 1; return { n: k.n, turn: k.turn, by: g.turn_seq[i].toUpperCase() === 'A' ? 'Alex' : 'Furf', undos: (g.undo_seq || [])[i] || 0, ...(k.change ? { changed: 1 } : {}) }; };
 // Name of the deck and the colours of a made-up position: the deck of its first being.
-const small = k => { const d = (cards.decks.find(x => k.hand.some(c => x.cards.some(y => y.name === c))) || cards.decks[0]).name; return { pos: posOf(k.board, k.hand, k.acts, k.flare ?? -1, k.task), school: d, skins: d === 'Imperial' ? ['Northern', 'Highland'] : [d, 'Southern'] }; };
+const small = k => { const ds = cards.decks.filter(x => k.hand.some(c => x.cards.some(y => y.name === c))).map(x => x.name), d = ds[0] || 'Imperial', mixed = ds.length > 1; return { pos: posOf(k.board, k.hand, k.acts, k.flare ?? -1, k.task), school: mixed ? 'Mixed' : d, skins: d === 'Imperial' ? ['Northern', 'Highland'] : [d, 'Southern'] }; };
 async function build(pick, seen) {
   const [src] = pick.board ? [small(pick)] : await positions([pick.n], [pick.turn]), pos = { ...src.pos, ...(pick.change || {}) };
   pos.hand = pos.hand.filter(c => c !== 'Time Elemental'); // its extra turn is not supported
