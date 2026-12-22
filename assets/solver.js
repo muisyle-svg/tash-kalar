@@ -370,7 +370,16 @@ const SV = (() => {
     for (const d of v.arrows) { const y = ray(st.sq, d); y.forEach((j, n) => { if (!s.b[j]) return; const t = clone(s); let p = j; for (let k = n - 1; k >= -1; k--) { const b = k < 0 ? st.sq : y[k]; if (!canCmb(t, p, b)) break; moveP(t, p, b); p = b; } if (p === st.sq) kill(t, p); out.push(clk(t, [j], ['pull'])); }); }
     return out.length ? out : [s];
   };
-  E['Mass Driver'] = (s, st) => { const out = [s]; for (let d = 0; d < 8; d++) { let p = STEP[st.sq][d]; if (p < 0 || !(s.b[p] > 0 && s.b[p] < 3)) continue; const t = clone(s); for (;;) { const b = STEP[p][d]; if (!canCmb(t, p, b)) break; const same = R(t.b[b]) === R(t.b[p]); moveP(t, p, b); p = b; out.push(clone(t)); if (same) break; } } return out; };
+  // The Mass Driver itself (any direction) or an adjacent non-legendary piece of either player (straight away from it) slides.
+  E['Mass Driver'] = (s, st) => {
+    const out = [s];
+    for (let d = 0; d < 8; d++) for (const a of [st.sq, STEP[st.sq][d]]) {
+      if (!NLP(s, a)) continue;
+      const t = clone(s); let p = a;
+      for (;;) { const b = STEP[p][d]; if (!canCmb(t, p, b)) break; const same = R(t.b[b]) === R(t.b[p]); moveP(t, p, b); p = b; out.push(clk(clone(t), [a, p], ['move', 'to'])); if (same) break; }
+    }
+    return out;
+  };
   E['Chain Warden'] = (s, st) => H.mk(s, mkOf(st.sq, ['sPD', 'sPD']));
   E['Conveyor Belt'] = (s, st, v) => { const [x, y] = xy(st.sq), o = v.r; const same = o[0][0] === o[1][0], line = SQS.filter(i => same ? xy(i)[0] === x + o[0][0] : xy(i)[1] === y + o[0][1]); if (!line.some(i => s.b[i])) return [s];
     return [line, line.slice().reverse()].map(L => { const t = clone(s); if (HAND) { const d = STEP[L[0]].indexOf(L[1]); note(t, 'dir', d); clk(t, [L[L.length - 1]], ['dir'], null, { dir: d, ray: L.slice(5) }); } for (let k = L.length - 1; k >= 0; k--) { if (!t.b[L[k]]) continue; let p = k; while (p < L.length - 1 && canCmb(t, L[p], L[p + 1])) { moveP(t, L[p], L[p + 1]); p++; } } return t; }); };
