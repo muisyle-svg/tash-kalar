@@ -312,14 +312,26 @@ function mkTurnView(T, redraw) {
     shown = { ...st.base, b: PZE.soFar(st.base, cands.length ? cands : st.cands, T.clicks) };
     const out = [];
     if (kinds && !T.mode) for (const k of kinds) { const l = st.cands.filter(c => c.ks[0] === k); out.push(btn(PZE.modeText(k), () => { if (l.length === 1 && l[0].sq.length === 1) return play(l[0]); T.mode = k; T.clicks = null; }, '')); }
-    const ex = r.exact || [], alike = new Set(ex.map(side)).size < ex.length;
+    // A move that is complete without a Pull: a click that starts the next move means "don't pull" (Alex). onward: what click i does after option c, or null.
+    const onward = (c, i) => {
+      const a = st.path(c).slice(-1)[0]; if (!a.q.length) return null; const cs = MKG.clickable(a, PZE.options(a)).filter(x => x.sq.length); if (i == null) return cs.length ? {} : null;
+      const pre = PZE.opening(cs), at = c.sq[c.sq.length - 1];
+      for (const p of [pre, [], ...(w.k === 'chain' ? [[at]] : [])]) { const cl = p.includes(i) ? p : [...p, i], n = PZE.narrow(cs, cl); if (n.done || n.open.length) return { cl: PZE.modes(cs) ? null : cl, done: n.done }; }
+      return null;
+    };
+    const ex = r.exact || [], steps = ex.filter(c => c.ks[0] === 'move'), then = steps.length === 1 && r.ks.includes('tow') && onward(steps[0]), alike = new Set(ex.map(side)).size < ex.length;
     for (const c of ex) { const onto = /^(Combat m|M)ove$/.test(c.label) && c.t.b.filter(Boolean).length < st.base.b.filter(Boolean).length; out.push(btn(ex.length === 1 && r.ks.includes('tow') ? "Don't pull" : ex.length === 1 && r.ks.includes('up') ? "Don't upgrade" : c.label ? onto ? 'Move onto it, destroying it' : c.label : ex.length === 1 ? 'Done' : alike ? PZE.cap([...PZE.opsText(st.base.b, c.ops), side(c)].filter(Boolean).join(', ')) : side(c) ? PZE.cap(side(c)) : 'Nothing more', () => play(c), '', c.t.b)); }
     if (T.clicks.length <= lead) for (const c of none) out.push(btn(txt(c), () => play(c), 'ghost', c.t.b));
     if (T.clicks.length > lead || T.mode) out.push(btn('Choose again', () => { T.clicks = T.mode = null; }));
     if (cancel) out.push(btn('Cancel summon', cancel));
-    prompt = `<b data-nocard>${w.k === 'fab' ? 'Fabricator: the supply has too few pieces, so choose where to create one' : esc(src)}</b><p class="mkask">${kinds && !T.mode ? 'Choose what to do first:' : down && T.clicks.length <= lead ? w.n ? 'Click the Chain Warden to move again, or click the piece it pulled to downgrade it now.' : 'Click the piece it pulled to downgrade it.' : b.next.length ? mkAsk(r.ks) : 'Choose one:'}</p><div class="mkbtns">${out.join('')}</div>${w.k === 'fab' ? '' : fx(src)}`;
+    prompt = `<b data-nocard>${w.k === 'fab' ? 'Fabricator: the supply has too few pieces, so choose where to create one' : esc(src)}</b><p class="mkask">${kinds && !T.mode ? 'Choose what to do first:' : down && T.clicks.length <= lead ? w.n ? 'Click the Chain Warden to move again, or click the piece it pulled to downgrade it now.' : 'Click the piece it pulled to downgrade it.' : b.next.length ? then ? 'Click the piece to pull along, or make the next move.' : mkAsk(r.ks) : 'Choose one:'}</p><div class="mkbtns">${out.join('')}</div>${w.k === 'fab' ? '' : fx(src)}`;
     return i => {
       const far = cands.find(c => c.ray && c.ray.includes(i)); if (far) { play(far); return redraw(); }
+      if (steps.length && !b.next.includes(i) && i !== T.clicks[0]) {
+        const on = steps.map(c => onward(c, i)).find(Boolean);
+        if (on && steps.length > 1) return toast('Choose Push or Move onto it first.');
+        if (on) { play(steps[0]); if (on.done) mkStep(T, PZE.settle(on.done.t)); else T.clicks = on.cl; return redraw(); }
+      }
       if (T.clicks.length > lead && T.clicks.includes(i) && !b.next.includes(i)) { T.clicks = cands.some(c => c.ord) ? null : T.clicks.filter(x => x !== i); return redraw(); }
       let cl = [...T.clicks, i], n = PZE.narrow(cands, cl);
       if (!n.done && !n.open.length) { cl = [i]; n = PZE.narrow(cands, cl); if (!n.done && !n.open.length) return kinds && !T.mode ? toast('Choose what to do first.') : undefined; }
