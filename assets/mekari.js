@@ -294,7 +294,7 @@ function mkTurnView(T, redraw) {
     const out = [];
     if (kinds && !T.mode) for (const k of kinds) { const l = st.cands.filter(c => c.ks[0] === k); out.push(btn(PZE.modeText(k), () => { if (l.length === 1 && l[0].sq.length === 1) return play(l[0]); T.mode = k; T.clicks = null; }, '')); }
     const ex = r.exact || [], alike = new Set(ex.map(side)).size < ex.length;
-    for (const c of ex) { const onto = /^(Combat m|M)ove$/.test(c.label) && c.t.b.filter(Boolean).length < st.base.b.filter(Boolean).length; out.push(btn(c.label ? onto ? 'Move onto it, destroying it' : c.label : ex.length === 1 ? 'Done' : alike ? PZE.cap([...PZE.opsText(st.base.b, c.ops), side(c)].filter(Boolean).join(', ')) : side(c) ? PZE.cap(side(c)) : 'Nothing more', () => play(c), '', c.t.b)); }
+    for (const c of ex) { const onto = /^(Combat m|M)ove$/.test(c.label) && c.t.b.filter(Boolean).length < st.base.b.filter(Boolean).length; out.push(btn(ex.length === 1 && r.ks.includes('tow') ? "Don't pull" : c.label ? onto ? 'Move onto it, destroying it' : c.label : ex.length === 1 ? 'Done' : alike ? PZE.cap([...PZE.opsText(st.base.b, c.ops), side(c)].filter(Boolean).join(', ')) : side(c) ? PZE.cap(side(c)) : 'Nothing more', () => play(c), '', c.t.b)); }
     if (T.clicks.length <= lead) for (const c of none) out.push(btn(txt(c), () => play(c), 'ghost', c.t.b));
     if (T.clicks.length > lead || T.mode) out.push(btn('Choose again', () => { T.clicks = T.mode = null; }));
     if (cancel) out.push(btn('Cancel summon', cancel));

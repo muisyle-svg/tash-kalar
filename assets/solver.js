@@ -332,7 +332,7 @@ const SV = (() => {
       if (m !== 'L' && m !== 'D') { const r = mkMove(s, a, d, m); if (r) out.push([...r, m]); continue; }
       const back = STEP[a][(d + 4) % 8]; for (const e of few === 3 ? [] : few === 2 ? (back < 0 ? [] : [back]) : NEI[a]) { if (few && s.b[e] > 0) continue; const r = mkMove(s, a, d, m, e); if (r) tows.push([...r, m, e]); }
     }
-    return [...out, ...tows].map(([t, mp, m, e]) => { if (HAND) { if (tows.length > 1 && e != null) clk(t, [a, b, e], ['move', 'to', 'tow']); else clk(t, [a, b], ['move', 'to'], MKN[m]); } return [t, mp, m]; });
+    return [...out, ...tows].map(([t, mp, m, e]) => { if (HAND) { if (e != null) clk(t, [a, b, e], ['move', 'to', 'tow']); else clk(t, [a, b], ['move', 'to'], MKN[m]); } return [t, mp, m]; });
   };
   // Moves one after another. gs: the kinds allowed for each move still to do, used in any order (['cPL', 'V'] = 1 combat move and 1 Shove).
   // p: a given piece, else sel or any; x: excluded square; u: squares of pieces already used (null = may repeat); hard: only what a standard move cannot do.
