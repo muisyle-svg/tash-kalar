@@ -1,6 +1,6 @@
 # Puzzle Mode (`#/puzzles`, `#/puzzles/<id>`)
 
-A set-up from `data/puzzles.json`, one turn to play on the board, one or more goals (`win`, `legend`, `kill`, `{task}`, `{points}` = net n points), all to be met at the end of the turn. A test version: not in the navigation yet.
+A set-up from `data/puzzles.json`, one turn to play on the board, one or more goals (`win`, `legend`, `kill`, `{task}`, `{points}` = net n points, `{want, n}` = a made-up task), all to be met at the end of the turn. A test version: not in the navigation yet.
 
 ## What Alex decided (2026-12-21)
 
@@ -8,6 +8,7 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 - Hard = many possible turns, very few that work, found by chaining extra actions, extra movement or destroying your own pieces to use a flare.
 - Two-play puzzles were too straightforward (Alex, 2026-12-22): look at the real turns that took the most undos, especially ones that ended in several summons and a task or a win.
 - Points goals say "Net n points", never "gain" (Alex, 2026-12-22): in High Form destroying an opposing legendary piece scores nothing, it only takes 1 point from the opponent. The result shows what each score did.
+- Tasks that do not exist in the real game are welcome (Alex, 2026-12-22): destroy 10 pieces, kill 3 legends... They are listed in `WANTS` in puzzle.js: text, one-line note, and the number reached, which the goals panel shows live. "Upgraded" = heroic or legendary. Each batch that uses them says they are made up.
 - Undo takes back one click (`pzMark` / `pzUndo`): a chosen piece, a mode, one step of an effect; never a whole summon with the steps played after it.
 - Never show that a being can be summoned, or where: no notes, dimmed cards or highlighted squares; a wrong square only says it cannot be summoned there. The flare status and both sides' piece counts are the first panel beside the board (`pzFlare`; below it on a phone) and update with every change, also while hovering an option: nobody should have to count pieces. It stays a slim strip: the cards get the space, large enough to read. Squares for an effect that is already resolving are highlighted.
 - Look and features in the style of the NYT Games pages (Alex, 2026-12-22), with everything needed to play kept as it was. See "The page".
@@ -35,7 +36,7 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 
 - `mine.js` searches the real turns with the most undos (`undo_seq` in games.json) and lists the goals that very few endings meet, with what every solution needs (extra action, a flare made usable, losing a piece of your own). Tasks not on offer (`*`) can be used with `change: {offer}`.
 - `intro.json` holds the themed batches of small made-up positions, harder as they go. Alex (2026-12-22): summoning a being where its formation already stands is a tutorial, not a puzzle, so those are only the `tutorial` batch; in all others at least one formation is not on the board at the start (or a flare is not usable yet). The last batches use hands no real game allows: several schools (`school: "Mixed"`) and cards nobody needs. An id is never given to another puzzle (solved marks use it): new batch, new key.
-- `small.js` finds them. Tutorial recipes start from the board of a real turn. Puzzle recipes (`pool`) grow a board by small changes until every card of the hand can be summoned in one turn, then walk on over such boards until some task is left with one line of play. Both then remove and downgrade pieces for as long as that stays true. Read a found solution before picking it.
+- `small.js` finds them. Tutorial recipes start from the board of a real turn. Puzzle recipes (`pool`) grow a board by small changes until every card of the hand can be summoned in one turn, then walk on over such boards until some task is left with one line of play. Both then remove and downgrade pieces for as long as that stays true. Recipes with `want: [task, numbers...]` are for made-up tasks: the board starts near the number and is changed until it can just be reached with every card of the hand; `wins` = how many different final boards are still fine (more when the last effect leaves free choices). In intro.json these puzzles have `want` and `n` instead of `task`. Read a found solution before picking it.
 - data/puzzles.json: `batches` [{key, title, about}] in playing order; intro puzzles have `batch` and ids like `chain-3`; puzzles from real games have number ids and `source`.
 - `picks.json` is the hand-made choice; ids are kept for good (solved marks use them). `make.js` finds the solution with the fewest plays, all turns of 1 play first, then 2...; several goals that looked long had a 3-play solution. The number of plays is the level: up to 3, 4-5, 6 or more.
 - After changing solver.js or puzzle.js run `node tools/puzzles/make.js --check` (a few seconds): stored solutions are keys of positions and must still play back.

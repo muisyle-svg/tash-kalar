@@ -179,15 +179,32 @@ const PZE = (() => {
   }
 
   /* ---------- goals ---------- */
-  // goals: 'win' | 'legend' | 'kill' | {task: name} | {points: n} = net n points: your score minus the opponent's goes up by n this turn (best task on offer, legendary pieces won and lost). Every one has to be met at the end of the turn (one task claimed at most).
+  // goals: 'win' | 'legend' | 'kill' | {task: name} | {points: n} = net n points: your score minus the opponent's goes up by n this turn (best task on offer, legendary pieces won and lost) | {want, n} = a made-up task. Every one has to be met at the end of the turn (one task claimed at most).
+  // Made-up tasks, {want: key, n}: text(n), what counts, and the number reached in a state. Upgraded = heroic or legendary, as on the real tasks.
+  const own = (s, f) => { let n = 0; for (let i = 0; i < 81; i++) if (f(s.b[i], i)) n++; return n; }, hue = i => sv()._.RED[i] || sv()._.GREEN[i];
+  const WANTS = {
+    kills: [n => `Destroy ${n} enemy pieces`, 'Enemy pieces you destroy this turn, of any rank. A piece that a card counts twice counts twice here.', s => s.d[0] + s.d[1] + s.d[2]],
+    upkills: [n => `Destroy ${n} upgraded enemy pieces`, 'Heroic and legendary enemy pieces you destroy this turn. A piece that a card counts twice counts twice here.', s => s.d[1] + s.d[2]],
+    legkills: [n => `Destroy ${n} enemy legendary pieces`, 'All in this one turn. A piece that a card counts twice counts twice here.', s => s.d[2]],
+    beings: [n => `Summon ${n} beings`, 'All in this one turn. Legends count too.', s => s.sm[0]],
+    colored: [n => n === 9 ? 'Take every colored square' : `Have pieces on ${n} colored squares`, 'Your pieces of any rank on red and green squares at the end of the turn. There are 4 red and 5 green squares.', s => own(s, (v, i) => v > 0 && hue(i))],
+    upcolored: [n => `Have ${n} upgraded pieces on colored squares`, 'Your heroic and legendary pieces on red and green squares at the end of the turn.', s => own(s, (v, i) => v > 1 && hue(i))],
+    reds: [n => n === 4 ? 'Take all 4 red squares' : `Have pieces on ${n} red squares`, 'Your pieces of any rank at the end of the turn.', s => own(s, (v, i) => v > 0 && sv()._.RED[i])],
+    greens: [n => n === 5 ? 'Take all 5 green squares' : `Have pieces on ${n} green squares`, 'Your pieces of any rank at the end of the turn.', s => own(s, (v, i) => v > 0 && sv()._.GREEN[i])],
+    center: [n => n === 9 ? 'Fill all nine central squares' : `Have pieces on ${n} central squares`, 'Your pieces of any rank on the darker squares in the middle at the end of the turn.', s => own(s, (v, i) => v > 0 && sv()._.CENTRAL()[i])],
+    legends: [n => `Have ${n} legendary pieces on the board`, 'Your own, at the end of the turn.', s => own(s, v => v === 3)],
+    clear: [n => 'Wipe out the opponent', 'No enemy piece is left on the board at the end of the turn, however it went.', s => own(s, v => v < 0) ? 0 : 1],
+    alone: [n => 'Leave no upgraded enemy piece', 'The opponent has only common pieces, or none, at the end of the turn.', s => own(s, v => v < -1) ? 0 : 1],
+  };
+  const goalNote = g => g.want ? WANTS[g.want][1] : '', reached = (g, s) => WANTS[g.want][2](s);
   function goalText(g) {
-    return g === 'win' ? 'Win the game' : g === 'legend' ? 'Summon a legend' : g === 'kill' ? 'Destroy an enemy legendary piece' : g.points ? `Net ${g.points} point${g.points === 1 ? '' : 's'} this turn` : `Claim ${g.task}`;
+    return g.want ? WANTS[g.want][0](g.n) : g === 'win' ? 'Win the game' : g === 'legend' ? 'Summon a legend' : g === 'kill' ? 'Destroy an enemy legendary piece' : g.points ? `Net ${g.points} point${g.points === 1 ? '' : 's'} this turn` : `Claim ${g.task}`;
   }
   function check(pos, goals, s) {
     const T = goals.find(g => g.task), j = sv().judge(pos, T ? { task: T.task } : {}), okT = !T || sv().TASKS[T.task](s);
     const end = (okT ? j : sv().judge(pos, {})).endInfo(s);
     const [m0, o0] = sv().judge({ ...pos, offer: [] }, {}).scores(sv()._.initState(pos)), [m1, o1] = sv().judge(pos, {}).scores(s);
-    return { end, moved: [m1 - m0, o1 - o0], met: goals.map(g => g === 'win' ? okT && end.win : g === 'legend' ? s.sm[4] > 0 : g === 'kill' ? s.d[2] > 0 : g.points ? gained(pos)(s) >= g.points : okT), gain: gained(pos)(s) };
+    return { end, moved: [m1 - m0, o1 - o0], met: goals.map(g => g === 'win' ? okT && end.win : g === 'legend' ? s.sm[4] > 0 : g === 'kill' ? s.d[2] > 0 : g.want ? reached(g, s) >= g.n : g.points ? gained(pos)(s) >= g.points : okT), gain: gained(pos)(s) };
   }
   // Points gained on the opponent since the start of the turn, had it ended in s.
   const gained = pos => { const lead = (j, s) => { const [a, b] = j.scores(s); return a - b; }, J = sv().judge(pos, {}), was = lead(sv().judge({ ...pos, offer: [] }, {}), sv()._.initState(pos)); return s => lead(J, s) - was; };
@@ -196,7 +213,7 @@ const PZE = (() => {
   function walk(pos, sol) {
     const out = [[start(pos)]]; for (const k of sol) { const p = out[out.length - 1], t = options(p[p.length - 1]).find(t => key(t) === k); if (!t) return null; out.push(settle(t)); } return out;
   }
-  return { nm, cap, sig, key, options, settle, describe, opsText, sideText, labelText, clickable, modes, modeText, moveText, askText, narrow, opening, soFar, fold, summonsOn, goalText, check, gained, start, walk };
+  return { nm, cap, sig, key, options, settle, describe, opsText, sideText, labelText, clickable, modes, modeText, moveText, askText, narrow, opening, soFar, fold, summonsOn, goalText, goalNote, reached, WANTS, check, gained, start, walk };
 })();
 
 /* ---------- the page ---------- */
@@ -405,7 +422,7 @@ function pzRender() {
   if (!view) pzSave();
   $('#app').innerHTML = `<div class="pztool" style="--c:${G.col}"><a class="pzic" href="#/puzzles">← <span>All puzzles</span></a><h1 data-nocard>${esc(pzName(p))} ${G.key ? '' : `<span class="pzlv">${esc(G.title)}</span>`}${pzSolved().includes(p.id) ? pzTick : ''}</h1><div class="pzicons"><button class="pzic" id="pzTime" title="Show or hide the time">${pzTimeText()}</button><details class="pzhint"><summary class="pzic">Hints</summary><div><button id="pzLen">How many plays?</button><button id="pzShow" ${view ? 'disabled' : ''}>Show solution</button></div></details><button class="pzic" id="pzHelp" aria-label="How to play" title="How to play">?</button>${step(order[io - 1], 'Previous puzzle', '‹')}${step(order[io + 1], 'Next puzzle', '›')}</div></div>
   <nav class="pznav" style="--c:${G.col}" aria-label="${esc(G.title)}">${G.list.map((x, i) => `<a href="#/puzzles/${x.id}" class="${pzSolved().includes(x.id) ? 'done' : ''}" ${x === p ? 'aria-current="page"' : ''} title="${esc(pzName(x))}${pzSolved().includes(x.id) ? ', solved' : ''}">${G.key ? i + 1 : x.id}</a>`).join('')}</nav>
-  <div class="pzgoal"><div class="pzgoals">${p.goals.map((g, i) => `<div class="pzg ${res ? (res.met[i] ? 'yes' : 'no') : ''}">${g.task ? artOn() ? artHTML(g.task, null, 150) : '' : ''}<div><b>${res ? (res.met[i] ? '✓ ' : '✗ ') : ''}${esc(PZE.goalText(g))}</b>${g.task ? `<div class="small">${esc(S.cards.tasks.find(t => t.name === g.task).task)}</div>` : g.points ? `<div class="small">Your score minus your opponent's has to go up by ${g.points}. You score one task on offer (${p.pos.offer.map(n => `${esc(n)} ${(S.cards.tasks.find(t => t.name === n) || {}).value}`).join(', ')}) and 1 for each legendary piece you add. Destroying an opposing legendary piece scores you nothing, but costs your opponent 1. Losing one of yours costs you 1.</div>` : g === 'win' ? '<div class="small">This is the last turn. Points decide, then upgraded pieces, then pieces on the board.</div>' : ''}</div></div>`).join('')}</div>
+  <div class="pzgoal"><div class="pzgoals">${p.goals.map((g, i) => `<div class="pzg ${res ? (res.met[i] ? 'yes' : 'no') : ''}">${g.task ? artOn() ? artHTML(g.task, null, 150) : '' : ''}<div><b>${res ? (res.met[i] ? '✓ ' : '✗ ') : ''}${esc(PZE.goalText(g))}</b>${g.want ? `<div class="small">${esc(PZE.goalNote(g))}${g.n > 1 ? ` <b>${PZE.reached(g, shown)} of ${g.n}</b> now.` : ''}</div>` : ''}${g.task ? `<div class="small">${esc(S.cards.tasks.find(t => t.name === g.task).task)}</div>` : g.points ? `<div class="small">Your score minus your opponent's has to go up by ${g.points}. You score one task on offer (${p.pos.offer.map(n => `${esc(n)} ${(S.cards.tasks.find(t => t.name === n) || {}).value}`).join(', ')}) and 1 for each legendary piece you add. Destroying an opposing legendary piece scores you nothing, but costs your opponent 1. Losing one of yours costs you 1.</div>` : g === 'win' ? '<div class="small">This is the last turn. Points decide, then upgraded pieces, then pieces on the board.</div>' : ''}</div></div>`).join('')}</div>
       ${res && (res.ok || pzScored(p)) ? `<p class="pzres ${res.ok ? 'yes' : 'no'}" role="status">${res.ok ? '<b>Solved!</b> ' : '<b>Not yet.</b> '}${pzResText(res, p)}${res.ok && pzAfter(p) ? ` <a class="pzpill dark" href="#/puzzles/${pzAfter(p).id}">Next puzzle</a>` : ''}</p>` : ''}</div>
   <div class="ckgrid pz"><div>
     <div class="panel"><div id="pzB">${board(fresh && !view ? { pop: h.last } : hop ? { hop } : {})}</div>

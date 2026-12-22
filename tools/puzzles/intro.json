@@ -6,7 +6,9 @@
 {"key":"sacrifice","title":"Sacrifice","about":"Too many pieces of your own are in the way. Lose the right ones, for the task or to make a flare usable."},
 {"key":"calling","title":"Calling a legend","about":"The legend is in your hand, its formation is not on the board."},
 {"key":"mixed","title":"Mixed schools","about":"Hands no real game can give you, with beings from several schools. Not every card is needed."},
-{"key":"grand","title":"Grand chains","about":"One action, several schools, and three or four beings that have to follow each other in the right order."}
+{"key":"grand","title":"Grand chains","about":"One action, several schools, and three or four beings that have to follow each other in the right order."},
+{"key":"demolition","title":"Demolition","about":"These tasks do not exist in the real game. Destroy far more in one turn than any task asks for."},
+{"key":"impossible","title":"Impossible tasks","about":"These tasks do not exist in the real game either: colored squares, the middle of the board, and long chains of beings."}
 ],"puzzles":[
 {"id":"tutorial-1","hand":["Kiskin Spirit"],"acts":1,"flare":-1,"task":"Central Dominance","board":{"6,5":1,"5,4":2,"4,3":1,"4,4":1,"6,4":1,"6,3":1}},
 {"id":"tutorial-2","hand":["Sapling"],"acts":1,"flare":-1,"task":"Green Conquest","board":{"3,5":1,"2,5":1,"1,5":1,"3,4":1,"7,3":2}},
@@ -77,5 +79,26 @@
 {"id":"grand-5","hand":["Ritual Master","War Summoner","Mountain Troll","Champion","Shadow Imp"],"acts":1,"flare":-1,"task":"Devastation","board":{"5,6":1,"6,4":1,"5,5":1,"3,4":-1,"6,2":-2,"4,2":-1,"6,5":1,"8,2":1,"5,4":-2,"4,5":-2,"4,4":1}},
 {"id":"grand-6","hand":["Ritual Master","War Summoner","Hill Giant","Singularity","Frost Imp"],"acts":1,"flare":-1,"task":"Devastation","board":{"6,4":1,"7,3":-1,"3,8":-1,"6,2":1,"8,4":-1,"8,2":1,"3,7":1,"1,7":-1,"8,3":1}},
 {"id":"grand-7","hand":["War Summoner","Ritual Master","Naiad","Possessed Summoner","Snow Fox"],"acts":1,"flare":-1,"task":"Devastation","board":{"4,5":1,"5,4":1,"3,5":-1,"4,4":1,"4,2":1,"3,3":-1,"2,3":-2,"2,2":1,"2,4":-1}},
-{"id":"grand-8","hand":["Unicorn","Demon of Greed","Time Traveler","Hell Bull"],"acts":1,"flare":-1,"task":"Red Legends","board":{"5,5":2,"4,5":1,"5,6":2,"4,2":2,"4,4":2,"2,8":1,"3,6":2}}
+{"id":"grand-8","hand":["Unicorn","Demon of Greed","Time Traveler","Hell Bull"],"acts":1,"flare":-1,"task":"Red Legends","board":{"5,5":2,"4,5":1,"5,6":2,"4,2":2,"4,4":2,"2,8":1,"3,6":2}},
+{"id":"demolition-1","hand":["Deathbringer","Champion"],"acts":2,"flare":-1,"want":"legkills","n":2,"board":{"7,5":1,"8,3":1,"8,6":1,"9,6":1,"8,5":1,"9,4":-3,"9,5":-1}},
+{"id":"demolition-2","hand":["Cannon","Demon of Pride"],"acts":2,"flare":-1,"want":"kills","n":6,"board":{"4,5":-1,"3,6":1,"3,8":-1,"4,2":-1,"4,3":-1,"3,7":1,"4,4":-1,"2,7":-1,"4,6":1}},
+{"id":"demolition-3","hand":["Glacier Giant","Deathbringer"],"acts":2,"flare":-1,"want":"legkills","n":2,"board":{"5,4":1,"5,2":1,"4,4":1,"4,5":1,"4,3":-3,"5,5":1,"6,5":1,"6,4":-1}},
+{"id":"demolition-4","hand":["Demon of Wrath","Wild Eagle"],"acts":2,"flare":-1,"want":"kills","n":7,"board":{"6,5":-1,"7,4":1,"4,4":-1,"7,6":-1,"5,3":-1,"8,3":-1,"8,5":1,"7,2":1,"6,4":1,"6,3":-1,"4,3":-1}},
+{"id":"demolition-5","hand":["Hill Giant","Kiskin Boughrunner"],"acts":2,"flare":-1,"want":"kills","n":6,"board":{"3,5":1,"3,6":1,"4,5":-1,"3,4":1,"2,5":1,"5,5":-1,"5,6":-1,"4,6":-1,"3,7":1,"6,6":-1,"4,7":-1}},
+{"id":"demolition-6","hand":["Ritual Master","Hell Bull","Assassin"],"acts":1,"flare":-1,"want":"upkills","n":4,"board":{"5,7":1,"5,9":1,"6,8":-2,"7,8":1,"6,9":2,"8,7":1,"4,8":-2,"7,9":1,"5,6":-2,"2,8":-2}},
+{"id":"demolition-7","hand":["Demon of Greed","Hell Rider","Hell Hound"],"acts":1,"flare":-1,"want":"upkills","n":5,"board":{"7,4":1,"5,3":1,"5,2":-2,"7,1":-2,"6,1":-2,"6,3":-2,"7,2":1,"5,4":2,"4,4":1,"3,4":-2}},
+{"id":"demolition-8","hand":["Demon of Greed","Storm Elemental","Hill Giant"],"acts":1,"flare":-1,"want":"kills","n":8,"board":{"4,3":2,"5,1":1,"4,5":-1,"3,2":1,"6,4":-1,"5,2":1,"5,4":-1,"4,2":-1,"3,4":-1,"6,2":2,"3,1":2,"5,5":-1,"3,7":-1,"3,3":1,"4,4":-1}},
+{"id":"demolition-9","hand":["Ritual Master","Bone Catapult","War Sled"],"acts":1,"flare":-1,"want":"kills","n":10,"board":{"3,5":1,"4,4":1,"4,2":1,"4,6":1,"4,5":1,"8,6":-1,"2,4":1,"5,6":-1,"8,7":-1,"4,7":2,"5,7":2,"3,7":-1,"9,6":-1,"4,8":-1,"6,7":-1,"7,6":-1,"8,5":-1,"9,5":-1}},
+{"id":"demolition-10","hand":["Hell Hound","Demon of Greed","Deathbringer","Tree Shepherd"],"acts":1,"flare":-1,"want":"legkills","n":3,"board":{"3,6":1,"1,7":2,"3,3":1,"4,5":1,"4,2":1,"3,4":-3,"5,3":1,"5,5":1,"3,5":-3,"2,3":1}},
+{"id":"demolition-11","hand":["Gate of Oblivion","Demon of Greed","Champion","Ice Princess"],"acts":1,"flare":-1,"want":"legkills","n":3,"board":{"5,3":1,"5,4":1,"3,4":1,"5,2":1,"4,4":-3,"3,1":-3,"4,2":1,"3,3":1}},
+{"id":"impossible-1","hand":["Hill Giant","Mountain Troll","Snow Fox"],"acts":1,"flare":-1,"want":"clear","n":1,"board":{"4,4":1,"5,3":1,"4,5":1,"5,4":1,"2,5":-1,"4,6":-1,"3,6":-1,"4,3":-1,"3,3":-1,"5,6":-1}},
+{"id":"impossible-2","hand":["War Summoner","War Drummer","Unicorn"],"acts":1,"flare":-1,"want":"upcolored","n":4,"board":{"3,4":1,"4,5":1,"4,2":2,"5,6":1,"6,4":2,"2,6":1,"4,6":2,"5,7":1,"3,3":2}},
+{"id":"impossible-3","hand":["War Summoner","Dryad","Unicorn"],"acts":1,"flare":-1,"want":"center","n":8,"board":{"6,6":1,"5,4":1,"5,5":-1,"4,5":1,"3,4":1,"4,6":1,"6,4":1,"6,5":-3}},
+{"id":"impossible-4","hand":["Time Mage","Demon of Wrath","Clan Healer"],"acts":1,"flare":-1,"want":"clear","n":1,"board":{"5,7":1,"4,8":1,"3,7":1,"4,6":1,"4,7":-1,"5,8":-1,"3,9":-1,"4,9":-1,"3,8":-1,"5,9":-1}},
+{"id":"impossible-5","hand":["Ritual Master","The Eldest Tree","Hell Bull","Crystal Mirror"],"acts":1,"flare":-1,"want":"legends","n":3,"board":{"7,7":1,"7,9":1,"5,7":1,"7,5":1,"9,5":1,"8,8":2,"8,6":2,"4,9":3}},
+{"id":"impossible-6","hand":["Ritual Master","Dryad","Polarity Queen"],"acts":1,"flare":-1,"want":"center","n":7,"board":{"6,5":1,"7,3":1,"4,5":1,"4,4":1,"3,7":1,"2,4":1,"5,3":-1,"5,4":1}},
+{"id":"impossible-7","hand":["Ritual Master","Shadow Imp","Legend Slayer"],"acts":1,"flare":-1,"want":"upcolored","n":5,"board":{"4,4":1,"9,4":2,"4,2":2,"2,2":1,"4,5":1,"3,8":2,"3,5":-1}},
+{"id":"impossible-8","hand":["Demon of Greed","Titan","Fire Dragon","Warpmaster"],"acts":1,"flare":-1,"want":"legends","n":3,"board":{"4,3":2,"5,5":1,"4,5":2,"5,4":2,"3,4":3,"7,3":2,"7,5":2,"8,3":2}},
+{"id":"impossible-9","hand":["Unicorn","Time Mage","Demon of Greed","Polar Bear","Sylvan Queen"],"acts":1,"flare":-1,"want":"beings","n":5,"board":{"2,4":1,"2,6":1,"3,7":1,"4,4":1,"4,5":1,"6,2":2,"7,2":1}},
+{"id":"impossible-10","hand":["War Summoner","Ritual Master","Mountain Troll","Void Summoner","Sylvan Princess"],"acts":1,"flare":-1,"want":"beings","n":5,"board":{"5,3":1,"6,4":1,"4,7":-1,"5,2":1,"4,2":1,"8,4":1,"6,5":-1}}
 ]}

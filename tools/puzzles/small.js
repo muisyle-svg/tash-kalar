@@ -4,10 +4,13 @@
    Every card in the hand has to be summoned in the solution. Recipe: cards = hands to try ([[card, ...], ...]), acts = actions, flare = flares to try, tasks = tasks to try (all when left out), plays = plays in the
    solution, spots = different summons (being + square) that must be possible, need = what every solution must do (see mine.js), max = most pieces. */
 'use strict';
-const fs = require('fs'), { games, SV, positions, everyEnd, planOf, posOf, cards, Seen } = require('./lib.js');
+const fs = require('fs'), { games, SV, E, positions, everyEnd, planOf, posOf, cards, Seen } = require('./lib.js');
 const one = (...c) => c.map(x => [x]), PLACE = ['Red Conquest', 'Green Conquest', 'Color Conquest', 'Center Cross', 'Line Dominance', 'Diagonals', 'Side Chain', 'Corner Chain', 'Imprisonment', 'Envelopment', 'Central Dominance'], KILL = ['Destruction', 'Devastation', 'Heroic Destruction', 'Heroic Devastation', 'End of Legends'];
 const MORE = ['Unicorn', 'War Summoner', 'Time Mage', 'Ritual Master', 'Mountain Troll', 'Champion', 'Demon of Greed', 'Translocationist'], ADD = ['Summoner', 'Clan Healer', 'Kiskin Farseeders', 'Dryad', 'Sylvan Queen', 'Sylvan Princess', 'Acolyte of Growth', 'Gate Keeper', 'Chronicler', 'Paradox Worm', 'Forest Ancient', 'Crystal Mirror', 'Polarity Queen'];
 const MOVE = ['Herald', 'Messenger', 'Naiad', 'Snow Fox', 'Hungry Bear', 'Frost Imp', 'War Drummer', 'Cavalry Captain', 'Infantry Captain', 'Charging Buck', 'Shadow Imp', 'Hypnotist', 'Warlord', 'Ice Queen', 'Time Traveler', 'Demon of Lust'], LOSE = ['Assassin', 'Hungry Bear', 'Cavalry Captain', 'Hill Giant', 'Blood Shaman', 'Demon of Greed', 'War Drummer', 'Clan Axeman', 'Cannon', 'Gun Tower', 'Herald', 'High Priestess', 'Dire Wolf', 'Wolf Rider', 'Kiskin Boughrunner', 'Ice Queen', 'Titan', 'Hell Bull', 'Bone Catapult', 'Fire Dragon', 'Dryad', 'Infantry Captain'];
+const BLAST = ['Cannon', 'Bomb', 'Hill Giant', 'Mountain Troll', 'Snow Monster', 'Kiskin Leafsplitter', 'Blood Shaman', 'Knight', 'Wolf Rider', 'War Sled', 'Infantry Captain', 'Demon of Wrath', 'Lesser Shadow Twin', 'Warlord', 'Fire Dragon', 'Fire Elemental', 'Bone Catapult', 'Hell Bull', 'Storm Elemental', 'Leviathan', 'Glacier Giant', 'Hell Rider'];
+const HUNT = ['Assassin', 'Champion', 'Legend Slayer', 'Deathbringer', 'Iris of Eternity', 'Hell Hound', 'Angel of Death', 'Bone Catapult', 'Hell Bull', 'Storm Elemental', 'Glacier Giant', 'Gate of Oblivion'];
+const HUNT3 = HUNT.filter(c => c !== 'Deathbringer' && c !== 'Gate of Oblivion'), MASS = ['Bone Catapult', 'Hell Bull', 'Storm Elemental', 'Glacier Giant', 'Leviathan']; // HUNT3: without the cards that count a piece twice
 const RECIPES = {
   // Summoning: which spot, then beings whose effect adds pieces, then one being that completes the pattern of the next.
   s1: { cards: one('Everfrost Sentinel', 'Forest Mystic', 'Kiskin Spirit', 'Crystal Grower', 'Frostweave Summoner', 'Winter Whisperer'), acts: 1, tasks: PLACE, plays: 1, spots: 4, max: 13 },
@@ -43,6 +46,22 @@ const RECIPES = {
   o1: { pool: [LOSE, 'ANY'], size: 2, same: 1, acts: 1, flare: [2, 6, 7, 11], plays: 3, built: 1, place: 1, spots: 4, need: 'flare', max: 14 },
   o2: { pool: [LOSE, 'ANY'], size: 1, acts: 1, flare: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], plays: 2, built: 0, place: 1, spots: 3, need: 'flare', max: 14 },
   o3: { pool: [LOSE, 'ANY', 'ANY'], size: 3, acts: 1, flare: [2, 6, 7, 11], plays: 4, built: 2, place: 1, spots: 5, need: 'flare', max: 15 },
+  // Made-up tasks (E.WANTS): want = [task, number]. The board grows until the number is reached.
+  w1: { want: ['kills', 6, 7], pool: [BLAST, 'ANY'], size: 2, acts: 2, plays: 2, built: 1, place: 0, spots: 3, max: 18 },
+  w2: { want: ['kills', 8, 9, 10, 10], pool: [MORE, BLAST, BLAST], size: 3, acts: 1, plays: 3, built: 1, place: 1, spots: 5, max: 24 },
+  w3: { want: ['legkills', 2], pool: [HUNT, HUNT], size: 2, acts: 2, plays: 2, built: 1, place: 0, spots: 3, max: 14 },
+  w4: { want: ['legkills', 3], pool: [MORE, HUNT3, MASS], size: 3, acts: 1, plays: 3, built: 1, place: 0, spots: 3, max: 17 },
+  w8: { want: ['legkills', 3], pool: [HUNT3, MASS], size: 2, acts: 2, plays: 2, built: 1, place: 0, spots: 3, max: 15 },
+  w5: { want: ['upkills', 4, 5], pool: [MORE, BLAST, HUNT], size: 3, acts: 1, plays: 3, built: 1, place: 1, spots: 4, max: 17 },
+  w6: { want: ['clear', 1], pool: [BLAST, 'ANY', 'ANY'], size: 3, acts: 2, plays: 2, built: 1, place: 0, spots: 4, min: 5, max: 15 },
+  v1: { want: ['reds', 4], pool: [MORE, [...MOVE, ...ADD], 'ANY'], size: 3, wins: 20, acts: 1, plays: 3, built: 1, place: 1, spots: 4, max: 13, rare: 2 },
+  v2: { want: ['greens', 5], pool: [MORE, [...MOVE, ...ADD], [...MOVE, ...ADD]], size: 3, wins: 20, acts: 1, plays: 3, built: 1, place: 1, spots: 5, max: 14, rare: 2 },
+  v3: { want: ['upcolored', 4, 5], pool: [[...MORE, 'Chronicler'], [...MOVE, 'Tree Shepherd', 'Woodland Druid'], 'ANY'], size: 3, wins: 20, acts: 1, plays: 3, built: 1, place: 1, spots: 5, max: 15, rare: 2 },
+  v4: { want: ['colored', 7, 8], pool: [MORE, ADD, MOVE], size: 3, wins: 20, acts: 1, plays: 3, built: 1, place: 1, spots: 5, max: 17, rare: 2 },
+  v5: { want: ['beings', 5], pool: [MORE, MORE, MORE, 'ANY', 'ANY'], size: 5, wins: 60, acts: 1, plays: 5, built: 3, place: 1, spots: 9, max: 15 },
+  v6: { want: ['center', 8, 7], pool: [MORE, ADD, 'ANY'], size: 3, wins: 20, acts: 1, plays: 3, built: 1, place: 1, spots: 5, max: 16 },
+  v7: { want: ['legends', 3], pool: [MORE, 'LEGEND', 'LEGEND'], size: 3, decoy: 1, wins: 60, acts: 1, plays: 3, built: 1, place: 1, spots: 5, max: 16 },
+  w7: { want: ['clear', 1], pool: [[...MORE, ...BLAST], BLAST], size: 2, acts: 1, plays: 2, built: 1, place: 0, spots: 3, min: 6, max: 15, decoy: 1 },
   // Legends
   l1: { cards: one('Fire Dragon', 'Bone Catapult', 'Hell Bull', 'Storm Elemental', 'Angel of Death', 'The Eldest Tree', 'Fire Elemental', 'Earth Elemental', 'Two-Headed Dragon'), acts: 1, plays: 1, spots: 2, max: 14 },
   l2: { cards: [['Chronicler', 'Hell Bull'], ['Chronicler', 'Fire Dragon'], ['Sapling', 'Bone Catapult'], ['Woodland Druid', 'The Eldest Tree'], ['Ritual Keeper', 'Angel of Death'], ['Messenger', 'Storm Elemental'], ['Clan Guardian', 'Hell Bull'], ['High Priestess', 'Earth Elemental'], ['Naiad', 'Two-Headed Dragon'], ['Herald', 'Titan']], acts: 2, plays: 2, spots: 4, max: 14 },
@@ -52,51 +71,69 @@ const ANY = cards.decks.flatMap(d => d.cards.map(c => c.name)).filter(c => !['Sa
 const NEED = { more: 1, flare: 2, own: 4, over: 8 }, ALL = Object.keys(SV.TASKS), [names, secs, seed0, out] = [process.argv[2] || 'all', +(process.argv[3] || 50), +(process.argv[4] || 1), process.argv[5] || 'small.json'];
 let seed = seed0 * 7919; const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }, pick = a => a[Math.floor(rnd() * a.length)];
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const hits = (t, s) => { const w = t.split(':'); return w[1] ? E.WANTS[w[0]][2](s) >= +w[1] : SV.TASKS[t](s); }; // a task, or 'kills:10' for a made-up one
 const seen = new Seen(18), mine = s => { let n = 0; for (const v of s.b) n += v > 0; return n; };
 const deckOf = c => (cards.decks.find(d => d.cards.some(x => x.name === c)) || {}).name;
 const drawn = r => { const h = []; while (h.length < r.size) { const g = r.pool[Math.min(h.length, r.pool.length - 1)], c = pick(g === 'ANY' ? ANY : g === 'LEGEND' ? LEGEND : g); if (!h.includes(c) && !(r.same && h.some(x => deckOf(x) && deckOf(c) && deckOf(x) !== deckOf(c)))) h.push(c); } return r.mix && new Set(h.map(deckOf).filter(Boolean)).size < 2 ? drawn(r) : h; };
 // How far a turn gets: beings summoned, formations made on the way, a flare made usable. Used to grow a board.
-function reach(pos, r) {
+function reach(pos, r, want) {
   const s0 = SV._.initState(pos), init = new Set(SV._.successors(s0, {}).filter(t => t.lab && t.lab[0] === 'summon').map(t => t.lab[1] + t.lab[2])), f = r.flare ? SV.flareReady(pos) : null; if (f && (f.upper || f.lower)) return -1; let best = 0;
+  if (want) { const [k, n] = want.split(':'), c0 = E.WANTS[k][2](s0); if (c0 >= n || (k === 'clear' && Object.values(pos.board).filter(v => v < 0).length < r.min)) return -1;
+    const plans = new Set(), wrong = new Set(), ends = new Set(), left = k === 'clear' ? s => -s.b.reduce((a, v) => a + (v < 0), 0) : null;
+    everyEnd(pos, 6000, (s, trail, labs) => {
+      const c = left ? left(s) : Math.min(+n, E.WANTS[k][2](s)), won = left ? c === 0 : c >= n, sm = labs.filter(l => l[0] === 'summon'), made = sm.filter(l => !init.has(l[1] + l[2])).length;
+      const off = won && (sm.length < r.size || labs.length < r.plays || made < r.built || labs.filter(l => l[0] === 'place').length > r.place);
+      const v = 10 * (c - (off ? 1 : 0)) + 2 * Math.min(sm.length, r.size) + (won && !off ? 5 : 0) + (won || c >= n - 2 ? 4 * Math.min(r.built, made) : 0) + (left ? 200 : 0);
+      if (v > best) best = v; if (won) { ends.add(Array.from(s.b).join('')); plans.add(planOf(labs)); if (off) wrong.add(planOf(labs)); }
+    }, seen);
+    return wrong.size ? best - Math.min(8, wrong.size) : plans.size ? best + 1 / (plans.size + ends.size / 8) : best; } // fewer ways to win is better; ways that skip a card or a step cost more
   everyEnd(pos, 15000, (s, trail, labs) => { const sm = labs.filter(l => l[0] === 'summon'), v = 10 * sm.length + 4 * Math.min(r.built, sm.filter(l => !init.has(l[1] + l[2])).length) + (f && labs.some(l => l[0] === 'flare') ? 9 : 0); if (v > best) best = v; }, seen);
   if (f) { const F = cards.flares[pos.flare], n = (g, m) => Object.values(pos.board).filter(v => v * g > 0 && Math.abs(v) >= m).length, short = Math.min(F.heroic - n(-1, 2) + n(1, 2), F.total - n(-1, 1) + n(1, 1)); best += Math.max(0, 8 - Math.max(2, short)) / 10; } // nearly usable is a step in the right direction
   return best;
 }
 const FREE = SV._.SQS.map(i => SV._.xy(i)).map(([x, y]) => `${x},${y}`);
 function mutate(b, flare) {
-  const c = { ...b }, ks = Object.keys(c), k = pick(ks), z = rnd(); let to = pick(FREE); if (rnd() < .7) { const [x, y] = pick(ks).split(',').map(Number), near = FREE.filter(q => { const [u, v] = q.split(',').map(Number); return Math.max(Math.abs(u - x), Math.abs(v - y)) === 1; }); to = pick(near); }
+  const c = { ...b }; const out = mutate1(c, flare); const n = f => Object.values(out).filter(f).length; return n(v => v === 3) > 3 || n(v => v === -3) > 3 || n(v => v === 1 || v === 2) > 16 || n(v => v === -1 || v === -2) > 17 ? b : out;
+}
+function mutate1(c, flare) {
+  const ks = Object.keys(c), k = pick(ks), z = rnd(); let to = pick(FREE); if (rnd() < .7) { const [x, y] = pick(ks).split(',').map(Number), near = FREE.filter(q => { const [u, v] = q.split(',').map(Number); return Math.max(Math.abs(u - x), Math.abs(v - y)) === 1; }); to = pick(near); }
   if (z < .4) { if (!c[to]) { c[to] = c[k]; delete c[k]; } } else if (z < .65) { if (!c[to]) c[to] = (rnd() < (flare ? .5 : .65) ? 1 : -1) * (rnd() < .7 ? 1 : 2 + (rnd() < .1)); } else if (z < .8) { if (ks.length > 5) delete c[k]; } else if (z < .9) c[k] = -c[k]; else c[k] = Math.sign(c[k]) * (Math.abs(c[k]) === 1 ? 2 : 1);
   return c;
 }
 // Search the turn. With a task: { wins, plans, ... } for it, or null as soon as it breaks the recipe. Without: the tasks that few endings meet.
 function look(pos, r, tasks, W) {
-  const s0 = SV._.initState(pos), open = tasks.filter(t => !SV.TASKS[t](s0)), res = {}, spots = new Set(), init = new Set(r.built ? SV._.successors(s0, {}).filter(t => t.lab && t.lab[0] === 'summon').map(t => t.lab[1] + t.lab[2]) : []), ready = pos.flare < 0 ? {} : SV.flareReady(pos); let ends = 0, bad = false;
-  const ok = everyEnd(pos, r.cap || 90000, (s, trail, labs) => {
+  const s0 = SV._.initState(pos), open = tasks.filter(t => !hits(t, s0)), res = {}, spots = new Set(), init = new Set(r.built ? SV._.successors(s0, {}).filter(t => t.lab && t.lab[0] === 'summon').map(t => t.lab[1] + t.lab[2]) : []), ready = pos.flare < 0 ? {} : SV.flareReady(pos); let ends = 0, bad = false;
+  const ok = everyEnd(pos, r.cap || (r.want ? 200000 : 90000), (s, trail, labs) => {
     ends++; for (const l of labs) if (l[0] === 'summon') spots.add(l[1] + l[2]);
     for (const t of open) {
-      const g = res[t]; if (g && g.dead || !SV.TASKS[t](s)) continue; const x = g || (res[t] = { b: new Map(), plans: new Set(), need: 15, min: 99 });
+      const g = res[t]; if (g && g.dead || !hits(t, s)) continue; const x = g || (res[t] = { b: new Map(), plans: new Set(), need: 15, min: 99 });
       let m = 0; for (let i = 1; i < trail.length; i++) { const a = trail[i - 1], c = trail[i], l = c.lab; if (c.act > a.act) m |= 1; if (l && l[0] === 'flare' && !ready.upper && !ready.lower) m |= 2; if (l && l[0] === 'summon' && a.b[l[2]] > 0) m |= 8; if (mine(c) < mine(a)) m |= 4; }
       x.b.set(Array.from(s.b).join(''), 1); x.plans.add(planOf(labs)); x.need &= m; x.min = Math.min(x.min, labs.length); if (x.b.size > W || x.min < r.plays || (r.built && (labs.filter(l => l[0] === 'summon' && !init.has(l[1] + l[2])).length < r.built || labs.filter(l => l[0] === 'place').length > r.place)) || (r.used || pos.hand).some(c => !labs.some(l => l[0] === 'summon' && l[1] === c)) || (r.need && !(x.need & NEED[r.need]))) { x.dead = true; if (tasks.length === 1) { bad = true; return true; } }
     }
   }, seen);
   if (!ok || bad || spots.size < r.spots) return null;
-  return Object.entries(res).filter(([, x]) => !x.dead && x.min === r.plays && (x.plans.size === 1 || r.pool && x.plans.size === 2 && x.b.size <= 2)).map(([task, x]) => ({ task, ends, wins: x.b.size, plan: [...x.plans][0], spots: spots.size, need: Object.keys(NEED).filter(k => x.need & NEED[k]) }));
+  return Object.entries(res).filter(([, x]) => !x.dead && (r.want ? x.min >= r.plays : x.min === r.plays) && (x.plans.size === 1 || r.pool && x.plans.size === 2 && x.b.size <= 2 || r.want && x.plans.size <= 3)).map(([task, x]) => ({ task, ends, wins: x.b.size, plan: [...x.plans][0], spots: spots.size, need: Object.keys(NEED).filter(k => x.need & NEED[k]) }));
 }
 (async () => {
   const src = (await positions(games.filter(g => g.type === 'bga').map(g => g.n))).map(p => p.pos.board).filter(b => Object.keys(b).length >= 10), rows = [], used = names === 'all' ? Object.keys(RECIPES) : names.split(',');
   for (const name of used) {
-    const r = RECIPES[name], stop = Date.now() + secs * 1000 / used.length, count = {}; let tried = 0;
+    const r = RECIPES[name], stop = Date.now() + secs * 1000 / used.length, count = {}, stat = []; let tried = 0;
     while (Date.now() < stop) {
-      tried++; let board = { ...pick(src) }; const hand = r.pool ? drawn(r) : pick(r.cards), key0 = hand.join('+'); const flare = r.flare ? pick(r.flare) : -1;
+      tried++; let board = { ...pick(src) }, wantNow = null; const hand = r.pool ? drawn(r) : pick(r.cards), key0 = hand.join('+'); const flare = r.flare ? pick(r.flare) : -1;
       if (r.pool) { // grow a board on which every card can be summoned, then walk over such boards until one line of play is left for some task
-        const full = 10 * hand.length + 4 * r.built + (r.flare ? 9 : 0), t1 = Date.now() + (r.size > 2 ? 12000 : 5000); for (const k of shuffle(Object.keys(board)).slice(9 + Math.floor(rnd() * 5))) delete board[k];
-        let v = reach(posOf(board, hand, r.acts, flare), r), ok = false, bad = 0; if (v < 0 && !r.flare) continue;
-        while (Date.now() < Math.min(t1, stop) && !ok) {
-          if (v < full && ++bad > 500) break;
-          let c = mutate(board, r.flare); if (rnd() < .3) c = mutate(c, r.flare); if (Object.keys(c).length > r.max + 1) continue; const w = reach(posOf(c, hand, r.acts, flare), r); if (w < v) continue; if (w > v) bad = 0; board = c; v = w;
-          if (v >= full) { const h = look(posOf(board, hand, r.acts, flare), r, ALL, 2); ok = !!(h && h.some(x => !(count[x.task] >= (/Summoning/.test(x.task) ? 1 : 4)))); }
+        const W = r.want && `${r.want[0]}:${pick(r.want.slice(1))}`, full = W ? (r.want[0] === 'clear' ? 200 : 10 * +W.split(':')[1]) + 2 * r.size + 5 + 4 * r.built : 10 * hand.length + 4 * r.built + (r.flare ? 9 : 0), t1 = Date.now() + (r.want ? 50000 : r.size > 2 ? 14000 : 5000); for (const k of shuffle(Object.keys(board)).slice(9 + Math.floor(rnd() * 5))) delete board[k];
+        if (W && /colored|reds|greens|center|legends/.test(W)) { // start two short of the number
+          const [k, n] = W.split(':'), sq = { reds: SV._.RED, greens: SV._.GREEN, center: SV._.CENTRAL() }[k], on = FREE.filter(q => { const [x, y] = q.split(',').map(Number), i = SV._.at(x, y); return k === 'legends' || (sq ? sq[i] : SV._.RED[i] || SV._.GREEN[i]); });
+          for (const q of shuffle(on).slice(0, n - 2)) board[q] = k === 'legends' ? 3 : k === 'upcolored' ? 2 : 1;
         }
-        if (!ok) continue;
+        if (W && /kills/.test(W)) { const n = +W.split(':')[1]; for (let k = 0; k < 60 && Object.values(board).filter(v => v < 0).length < n + 1; k++) { const q = pick(FREE); if (!board[q]) board[q] = -1; } if (!/^kills/.test(W)) for (const q of shuffle(Object.keys(board).filter(q => board[q] < 0)).slice(0, n)) board[q] = /^leg/.test(W) ? -3 : Math.min(board[q], -2); }
+        let v = reach(posOf(board, hand, r.acts, flare), r, W), ok = false, bad = 0, steps = 0; if (v < 0 && !r.flare && !W) continue; wantNow = W;
+        while (Date.now() < Math.min(t1, stop) && !ok) {
+          if (++bad > (v < full ? 500 : 1500)) break; steps++;
+          let c = mutate(board, r.flare); if (rnd() < .3) c = mutate(c, r.flare); if (Object.keys(c).length > r.max + 1) continue; const w = reach(posOf(c, hand, r.acts, flare), r, W); if (w < v) continue; if (w > v) bad = 0; board = c; v = w;
+          if (v >= full) { const h = (!W || v >= full + .2) && look(posOf(board, hand, r.acts, flare), r, W ? [W] : ALL, W ? r.wins || 8 : 2); ok = !!(h && h.some(x => !(count[x.task] >= (/Summoning/.test(x.task) ? 1 : W ? 9 : 4)))); }
+        }
+        if (W) stat.push(v.toFixed(2) + '/' + full + (ok ? '!' : '') + ' n' + steps + ' t' + Math.round((Date.now() - t1 + 24000) / 1000)); if (!ok) continue;
       } else {
       const drop = rnd() * (r.pool ? .6 : .4); for (const k of Object.keys(board)) if (rnd() < drop) delete board[k];
       if (r.flare && !r.pool) { // take your pieces away until the flare is usable; when it has to be made usable, put the last one or two back
@@ -105,8 +142,8 @@ function look(pos, r, tasks, W) {
         if (r.need === 'flare') { if (!out.length) continue; for (const [k, v] of out.slice(rnd() < .5 ? -1 : -2)) board[k] = v; }
       }
       }
-      const hits = look(posOf(board, hand, r.acts, flare), r, r.tasks || ALL, 2); if (!hits || !hits.length) continue;
-      const hit = pick(hits.filter(h => !(count[key0 + h.task] >= 3) && !(r.pool && count[h.task] >= (/Summoning/.test(h.task) ? 1 : 4)))); if (!hit) continue; const fine = b => { const x = look(posOf(b, hand, r.acts, flare, hit.task), r, [hit.task], 2); return x && x[0]; };
+      const hits = look(posOf(board, hand, r.acts, flare), r, wantNow ? [wantNow] : r.tasks || ALL, r.want ? r.wins || 8 : 2); if (!hits || !hits.length) continue;
+      const hit = pick(hits.filter(h => !(count[key0 + h.task] >= 3) && !(r.pool && count[h.task] >= (/Summoning/.test(h.task) ? 1 : wantNow ? 9 : 4)))); if (!hit) continue; const fine = b => { if (wantNow === 'clear:1' && Object.values(b).filter(v => v < 0).length < r.min) return null; const x = look(posOf(b, hand, r.acts, flare, hit.task), r, [hit.task], r.want ? r.wins || 8 : 2); return x && x[0]; };
       let best = null;
       for (let go = 0; go < 2; go++) {
         let b = { ...board }, last = fine(b), moved = true; if (!last) break;
@@ -115,10 +152,10 @@ function look(pos, r, tasks, W) {
         if (!best || Object.keys(b).length < Object.keys(best.b).length) best = { b, last };
       }
       if (!best || Object.keys(best.b).length > r.max) continue; count[key0 + hit.task] = (count[key0 + hit.task] || 0) + 1; count[hit.task] = (count[hit.task] || 0) + 1;
-      const extra = []; for (let k = 0; k < 30 && extra.length < (r.decoy || 0); k++) { const c = pick(ANY); if (hand.includes(c) || extra.includes(c)) continue; const x = look(posOf(best.b, [...hand, ...extra, c], r.acts, flare, hit.task), { ...r, used: hand }, [hit.task], 2); if (x && x[0] && x[0].ends > best.last.ends * 1.3) { extra.push(c); best.last = x[0]; } }
+      const extra = []; for (let k = 0; k < 30 && extra.length < (r.decoy || 0); k++) { const c = pick(ANY); if (hand.includes(c) || extra.includes(c)) continue; const x = look(posOf(best.b, [...hand, ...extra, c], r.acts, flare, hit.task), { ...r, used: hand }, [hit.task], r.want ? r.wins || 8 : 2); if (x && x[0] && x[0].ends > best.last.ends * 1.3) { extra.push(c); best.last = x[0]; } }
       rows.push({ recipe: name, hand: [...hand, ...extra], decoy: extra, acts: r.acts, flare, pieces: Object.keys(best.b).length, ...best.last, board: best.b });
     }
-    fs.writeFileSync(out, JSON.stringify(rows)); console.log(name, tried, 'tried', rows.filter(x => x.recipe === name).length, 'found');
+    fs.writeFileSync(out, JSON.stringify(rows)); console.log(name, tried, 'tried', rows.filter(x => x.recipe === name).length, 'found', process.env.STAT ? stat.join(' ') : '');
   }
   fs.writeFileSync(out, JSON.stringify(rows));
 })();
