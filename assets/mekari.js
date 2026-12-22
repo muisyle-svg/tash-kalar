@@ -412,6 +412,9 @@ function mkRender() {
   const boardOf = (b, o) => mkBoard(mkFlip(b, p), { ...base, ...marks, ...o });
   const diff = (a, b) => { const o = []; b.forEach((v, i) => { if (v !== a[i]) o.push(i); }); return o; };
   const startOf = t => t ? log[t - 1].board : Array(81).fill(0), prevB = L ? show.step > 0 ? L.steps[show.step - 1].b : startOf(show.turn) : null, nowB = L ? step ? step.b : show.step < 0 ? startOf(show.turn) : L.board : null;
+  // The turn the computer just played: named above the prompt and marked on the board until the first click.
+  const lt = log[log.length - 1], back1 = lt && V && !mkHuman(lt.p) && T.hist.length === 1 && !T.card && !V.eff && !T.ret;
+  if (back1 && !(V.b.last || []).length) V.b.last = diff(startOf(log.length - 1), g.board);
   const board = L ? mkBoard(nowB, { ...base, last: show.step >= 0 ? diff(prevB, nowB) : [] }) : V ? boardOf(V.shown.b, V.b) : mkBoard(g.board, { ...base, ...marks });
   const s = V && V.shown, met = V && !V.eff && !T.ret && !T.card ? MKG.met(g, V.s) : [], scoreNow = i => V ? (() => { const c = MKG.counts(mkFlip(s.b, p)); return g.pl[i].pts + (i ? c.oL : c.mL) - ((i === p ? s.pend : g.pl[i].pend) ? 2 : 0); })() : L ? L.scores[i] : sc[i];
   const side = i => `<div class="mkside ${!g.over && p === i ? 'turn' : ''}"><span class="mkdot"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">${mkPiece(i ? -1 : 1, 15, 15, 30, opp)}</svg></span><div><b>${esc(mkSide(i))}</b><small>${mkHuman(i) ? 'played here' : 'computer'} · ${g.pl[i].deck.length} in deck</small>${(V && i === p ? V.s.fab : g.pl[i].fab) ? `<small>In front: <span class="cn" data-card="Fabricator">Fabricator</span></small>` : ''}</div><strong>${scoreNow(i)}</strong></div>`;
@@ -422,7 +425,7 @@ function mkRender() {
   else if (g.over) { const w = MKG.winner(g); main = `<h2>${w < 0 ? 'A full tie' : `${esc(mkSide(w))} wins`} ${sc.join('–')}</h2>${sc[0] === sc[1] && w >= 0 ? '<p class="small">Equal points: more upgraded pieces, then more pieces, decide.</p>' : ''}<p>How did the cards feel? Your verdicts and notes go into the report on the <a href="#/mekari/notes">Notes and results</a> page.</p>${mkVerdicts(Object.keys(g.use).filter(c => g.use[c].summoned))}<div class="mkbtns"><button type="button" id="mkNew">New game</button></div>`; }
   else if (V) {
     const claims = met.map(t => `<button type="button" data-end="${esc(t)}">End turn and claim ${esc(t)} (${MKG.val(t)})</button>`).join(''), ks = V.s.sm[0] && T.hist.some(h => h.lab && h.lab[1] === 'Kiskin Spirit') ? [...g.pl[p].pile, ...T.hist.filter(h => h.lab && h.lab[0] === 'summon' && !MKG.isLeg(h.lab[1]) && h.lab[1] !== 'Kiskin Spirit').map(h => h.lab[1])] : [];
-    main = `${V.prompt}${!V.eff && !T.ret && !T.card ? `${ks.length ? `<label class="small">Kiskin Spirit puts on top of the deck <select id="mkKis">${ks.reverse().map(c => `<option>${esc(c)}</option>`).join('')}</select></label>` : ''}<div class="mkbtns mkend">${claims}<button type="button" class="${met.length ? 'ghost' : V.s.act > 0 ? 'ghost' : ''}" data-end="">${met.length ? 'End turn without claiming' : 'End turn'}</button></div>` : ''}`;
+    main = `${back1 ? `<p class="small mkdid"><b>${esc(mkSide(lt.p))}:</b> ${esc(lt.steps.flatMap(x => x.lines).map(l => mkWords(l, lt.p)).join('. ') || 'did nothing')}.${lt.claim ? ` Claims <b class="cn" data-card="${esc(lt.claim)}">${esc(lt.claim)}</b> for ${MKG.val(lt.claim)}.` : ''} <button type="button" class="ghost" id="mkAgain">Watch again</button></p>` : ''}${V.prompt}${!V.eff && !T.ret && !T.card ? `${ks.length ? `<label class="small">Kiskin Spirit puts on top of the deck <select id="mkKis">${ks.reverse().map(c => `<option>${esc(c)}</option>`).join('')}</select></label>` : ''}<div class="mkbtns mkend">${claims}<button type="button" class="${met.length ? 'ghost' : V.s.act > 0 ? 'ghost' : ''}" data-end="">${met.length ? 'End turn without claiming' : 'End turn'}</button></div>` : ''}`;
   } else main = `<b>${esc(mkSide(p))} is played by the computer</b><p class="mkask" role="status">${MK.err ? esc(MK.err) : MK.pause ? 'Paused.' : 'Thinking…'}</p>${!mkHuman(0) && !mkHuman(1) || MK.err ? `<div class="mkbtns"><button type="button" class="ghost" id="mkPause">${MK.pause || MK.err ? 'Go on' : 'Pause'}</button></div>` : ''}`;
   const handOf = i => { const q = g.pl[i]; return `<div class="mkhand">${[...q.hand, ...(q.pend ? [q.pend] : []), ...q.legends, ...(q.flare >= 0 ? [`Flare #${q.flare + 1}`] : [])].map(c => `<div class="mkslot">${mkCard(c)}<small></small></div>`).join('')}</div>`; };
   const shownHand = T ? p : mkHuman(0) ? 0 : mkHuman(1) ? 1 : 0, bothPeople = mkHuman(0) && mkHuman(1), open = V && T.hist.length === 1 && !V.eff && !T.card;
@@ -450,6 +453,7 @@ function mkRender() {
   document.querySelectorAll('[data-step]').forEach(el => el.onclick = () => { clearTimeout(mkTimer); show.step = +el.dataset.step; show.hold = true; mkRender(); });
   document.querySelectorAll('[data-turn]').forEach(el => el.onclick = () => { mkStop(); const t = +el.dataset.turn; MK.show = { turn: t, step: log[t].steps.length - 1, look: true }; mkRender(); });
   on('mkGo', () => { clearTimeout(mkTimer); MK.show = null; mkRender(); });
+  on('mkAgain', () => { MK.show = { turn: log.length - 1, step: -1 }; mkRender(); });
   on('mkBack', () => mkRewind(show.turn)); on('mkTake', () => mkRewind(back)); on('mkNew', () => { mkDrop(); mkPlay(); });
   on('mkQuit', () => { if (!g.over && !MK.quit) { MK.quit = true; $('#mkQuit').textContent = 'Really stop? Click again'; setTimeout(() => { MK.quit = false; const b = $('#mkQuit'); if (b && MK.g && !MK.g.over) b.textContent = 'Stop this game'; }, 4000); return; } mkDrop(); mkPlay(); });
   on('mkPause', () => { MK.pause = MK.err ? false : !MK.pause; MK.err = null; if (MK.pause) mkStop(); mkRender(); });
@@ -457,7 +461,7 @@ function mkRender() {
   const chk = (id, k) => { const el = $('#' + id); if (el) el.onchange = () => { mkSave({ [k]: el.checked }); mkRender(); }; }; chk('mkHints', 'hints'); chk('mkBoth', 'both');
   const d = $('#mkLogD'); d.ontoggle = () => { MK.logOpen = d.open; }; const sd = $('#mkSwapD'); if (sd) sd.ontoggle = () => { MK.swapOpen = sd.open; };
   mkWireNote(typing); mkWireVerdicts();
-  if (show && !show.look && !show.hold) { clearTimeout(mkTimer); mkTimer = setTimeout(() => { if (!mkHere('play') || MK.show !== show) return; if (show.step < L.steps.length - 1) { show.step++; mkRender(); } else if (!mkHuman(0) && !mkHuman(1)) { MK.show = null; mkRender(); } else show.hold = true; }, show.step < 0 ? 350 : 1100); }
+  if (show && !show.look && !show.hold) { clearTimeout(mkTimer); mkTimer = setTimeout(() => { if (!mkHere('play') || MK.show !== show) return; if (show.step < L.steps.length - 1) { show.step++; mkRender(); } else { MK.show = null; mkRender(); } }, show.step >= L.steps.length - 1 ? mkHuman(0) || mkHuman(1) ? 2200 : 1100 : show.step < 0 ? 350 : 1100); }
 }
 function mkWireNote(typing) {
   const n = $('#mkNote'); if (!n) return; n.oninput = () => { MK.note = n.value; }; $('#mkNoteC').onchange = e => { MK.noteCard = e.target.value; };
