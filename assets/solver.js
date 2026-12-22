@@ -1262,7 +1262,7 @@ const SV = (() => {
       const me = (pos.myPoints || 0) + (claim ? VAL[claim] || 0 : 0) + c.mL - (s.pend ? 2 : 0), op = (pos.oppPoints || 0) + c.oL - (pos.oppPending ? 2 : 0);
       const kept = s.hand.filter(x => !CARD[x].legend).length + (s.pend ? 1 : 0), draws = Math.max(0, 3 - kept) + s.xd;
       const deck = deckNow(pos.deck, s), deckOut = pos.deck != null && pos.deck > 0 && draws >= deck;
-      return { me, op, draws, deckOut, trig: !info.endTrig && !info.endTrigMine && !pos.lastTurn && (me >= 9 || op >= 9 || deckOut), deck, deckAfter: deck == null ? null : Math.max(0, deck - draws) };
+      return { me, op, draws, drawn: deck == null ? draws : Math.min(draws, deck), deckOut, trig: !info.endTrig && !info.endTrigMine && !pos.lastTurn && (me >= 9 || op >= 9 || deckOut), deck, deckAfter: deck == null ? null : Math.max(0, deck - draws) };
     };
     // A returned Hell Hound is at the bottom of the deck: drawn at the end of this turn only when the whole deck is.
     const hhDrawn = (s, e) => !!s.hh && pos.deck != null && pos.deck > 0 && e.draws >= e.deck;
@@ -1438,7 +1438,7 @@ const SV = (() => {
       const kept = [...hand.map(n => ({ n, src: 'hand' })), ...(s.pend ? [{ n: s.pend, src: 'pending' }] : [])];
       // Returned cards go to the BOTTOM of their decks, so the replacements drawn now come from the rest (before 2026-12-16
       // they could be redrawn at once, which made throwing away a hard-to-summon card look like it improved the draws).
-      const pool = pool0.filter(n => !ret.b.includes(n)), legPoolD = legPool.filter(n => !ret.l.includes(n)), nB = e.draws + ret.b.length, nL = Math.max(0, 2 - hand.filter(n => CARD[n].legend).length);
+      const pool = pool0.filter(n => !ret.b.includes(n)), legPoolD = legPool.filter(n => !ret.l.includes(n)), nB = e.drawn + ret.b.length, nL = Math.max(0, 2 - hand.filter(n => CARD[n].legend).length);
       const pDraw = pool.length ? Math.min(1, nB / pool.length) : 0, pDrawL = legPoolD.length ? Math.min(1, nL / legPoolD.length) : 0;
       const ltBD = avg(pool, n => ltOf(n, stg)), ltLD = avg(legPoolD, n => ltOf(n, stg));
       // The hand's long-term worth: cards kept + replacements drawn (+ what returned cards may bring back later).
@@ -1467,8 +1467,10 @@ const SV = (() => {
       const te2o = teO ? teO.ph * LG2O[gapKey(teO.gap)[1]] : 0, teM = myLegs.find(l => l.n === TE_N), te2m = teM ? LG2M[gapKey(teM.gap)[1]] : 0;
       const h = { o: W.hT * (e2o - H2BAR.eo) + W.hL * (l2o - H2BAR.lo) + W.TE * te2o, m: W.hT * (e2m - H2BAR.em) + W.hL * (l2m - H2BAR.lm) + W.TE * te2m };
       // Cards played or discarded are replaced at the end of the turn: a little for the fresh options (the deck running out is in the end-of-game estimate).
+      // Only cards the deck still holds: a second card played when one empties the deck isn't replaced, so it's one fewer for
+      // your last turn (2026-12-22, Alex; before, both the bonus and the chance to draw each card counted it as replaced).
       // (Beings sent back with the discard action aren't counted here: what they bring is judged by the cards drawn instead.)
-      const draws = x.ovr && x.ovr.draws != null ? x.ovr.draws : e.draws, dsc = x.disc != null ? x.disc : s.du ? 1 : 0;
+      const draws = Math.min(x.ovr && x.ovr.draws != null ? x.ovr.draws : e.draws, e.deck == null ? 99 : e.deck), dsc = x.disc != null ? x.disc : s.du ? 1 : 0;
       // The discard action's own draw counts less than a draw after a summon (2026-12-16, Alex: an early discard action
       // gives up initiative on the board): fitted separately on real turns, 0.12 against 0.21 (most draws follow a summon,
       // so the flow weight alone credited a discard action with a summon's momentum).

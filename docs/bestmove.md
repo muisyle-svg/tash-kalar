@@ -93,6 +93,7 @@ Real data (826 hand cards at discard actions): early (13+ cards left) 2-piece co
 - **Your last turn, opponent still to come** (`info.endTrig`): nothing for later turns counts (cards cycled, long-term worth, summon spots). The best positions are rated by `reply()`: 24 hands the opponent could hold, the same for every position, each searched for a win. P = 20% plain rating + 80% share of hands that don't win. Only positions tried with all 24 can be suggested. Limits are in positions, not time, so the same move always rates the same. On 144 real turns: log loss 0.227 → 0.200; with the real hand, a win found always happened (98 of 98).
 - This makes a Quick search on such a turn take 15–30 s, longer with Etherweave.
 - The turn that triggers the end keeps the cycled-cards term: without it the fit got worse (0.282 → 0.314), since the draws are for your one turn left.
+- Only cards the deck still holds count as drawn (`endOf().drawn`; 2026-12-22, Alex): with 1 card left, playing 2 leaves one card fewer for your last turn. Before, the second card got the cycled-cards bonus and raised the chance of drawing each card. Rare in real games (10 of 194 triggering turns), fit 0.282 → 0.284 (noise), kept because it is how the draw works.
 - The discard action's card isn't named in BGA's log, so a card the opponent threw away still counts as possible.
 
 ## Turns left

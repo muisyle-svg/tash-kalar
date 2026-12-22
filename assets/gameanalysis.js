@@ -4,10 +4,12 @@
    Finished analyses are saved to data/analysis/<table>.json. docs/analysis.md explains the choices. */
 
 // Bump when the engine's ratings or search change (solver.js, bmInfo, bmActual): saved analyses with another value are marked as older.
-const GA_ENGINE = '2026-12-22';
+const GA_ENGINE = '2026-12-22b';
 // What an older engine rated the same way as this one, so redoing an analysis only searches the rest.
 // 2026-12-21 -> 22: only the turns after the end was triggered changed, and turns with Time Elemental's extra turn.
-const GA_SAME = { '2026-12-21': (e, g) => !e.extra && !e.err && (g.trigger_turn == null || e.t <= g.trigger_turn) };
+// deck = the mover's deck at the start of the turn: with 1-4 cards left, plans that use more cards than it holds were rated too high until 2026-12-22b.
+const gaDeckOk = deck => !(deck >= 1 && deck <= 4);
+const GA_SAME = { '2026-12-21': (e, g, deck) => !e.extra && !e.err && gaDeckOk(deck) && (g.trigger_turn == null || e.t <= g.trigger_turn), '2026-12-22': (e, g, deck) => !e.extra && !e.err && gaDeckOk(deck) };
 // First every turn with a Quick search, then the turns it could not search completely again with a Normal one.
 // More time than the panel's settings, because several searches share the processor.
 const GA_PASS = [{ limit: 500000, ms: 30000 }, { limit: 2000000, ms: 100000 }];
@@ -68,7 +70,7 @@ async function gaRun(g, { workers } = {}) {
   if (gaJob) return null;
   const steps = await ckSteps(g); if (!steps) throw new Error('This game has no replay data.');
   const items = gaTurns(g, steps), A = gaLocal(g) || { n: g.n, table: g.table, engine: GA_ENGINE, turns: {} };
-  if (!Object.keys(A.turns).length) { const old = await gaFetch(g), same = old && GA_SAME[old.engine]; if (same) for (const e of Object.values(old.turns)) if (same(e, g)) A.turns[e.t] = e; }
+  if (!Object.keys(A.turns).length) { const old = await gaFetch(g), same = old && GA_SAME[old.engine]; if (same) for (const e of Object.values(old.turns)) { const x = items.find(y => y.t === e.t); if (x && same(e, g, gaSetup(g, steps, x).pos.deck)) A.turns[e.t] = e; } }
   if (gaJob) return null;
   delete A.done;
   const cores = navigator.hardwareConcurrency || 4, n = workers || Math.max(1, Math.min(6, cores > 4 ? cores - 2 : cores - 1));
