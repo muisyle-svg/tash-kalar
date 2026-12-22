@@ -153,10 +153,10 @@ async function mkLoadData() {
 }
 async function pageMekari(tab, arg) {
   try { await mkLoadData(); } catch (e) { $('#app').innerHTML = `<p class="bad">Could not load the page: ${esc(e.message)}</p>`; return; }
-  tab = ['try', 'cards', 'notes'].includes(tab) ? tab : 'play'; MK.tab = tab;
+  tab = ['try', 'cards', 'rules', 'notes'].includes(tab) ? tab : 'play'; MK.tab = tab;
   if (MK.show) MK.show = null;
-  $('#app').innerHTML = `${MK_DEFS}<div class="mkhead"><h1>Mekari playtest</h1><nav class="tabs">${[['play', 'Play a game'], ['try', 'Try a card'], ['cards', 'Cards'], ['notes', 'Notes and results']].map(([k, l]) => `<a href="#/mekari${k === 'play' ? '' : '/' + k}" class="${k === tab ? 'on' : ''}" ${k === tab ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav></div><div id="mk"></div>`;
-  ({ play: mkPlay, try: () => mkTry(decodeURIComponent(arg || '')), cards: mkCardsPage, notes: mkNotesPage })[tab]();
+  $('#app').innerHTML = `${MK_DEFS}<div class="mkhead"><h1>Mekari playtest</h1><nav class="tabs">${[['play', 'Play a game'], ['try', 'Try a card'], ['cards', 'Cards'], ['rules', 'Rules'], ['notes', 'Notes and results']].map(([k, l]) => `<a href="#/mekari${k === 'play' ? '' : '/' + k}" class="${k === tab ? 'on' : ''}" ${k === tab ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav></div><div id="mk"></div>`;
+  ({ play: mkPlay, try: () => mkTry(decodeURIComponent(arg || '')), cards: mkCardsPage, rules: mkRulesPage, notes: mkNotesPage })[tab]();
 }
 const mkHere = tab => MK.tab === tab && /^#\/mekari/.test(location.hash) && !!$('#mk');
 if (typeof window !== 'undefined') window.addEventListener('hashchange', () => { if (!/^#\/mekari/.test(location.hash)) { MK.show = null; mkStop(); } });
@@ -230,7 +230,18 @@ function mkExample(c) {
   };
   return `<div class="mkex" data-nocard><figure>${one(e.b, true)}<figcaption>Before</figcaption></figure><span aria-hidden="true">→</span><figure>${one(e.a, false)}<figcaption>${esc(e.al || 'After')}</figcaption></figure></div><p class="small">${esc(e.t)}${e.act ? ' <b>+1 action.</b>' : ''}</p>`;
 }
-const mkTerms = () => `<dl class="mkterms small">${Object.entries(MK.data.terms).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+// The Mekari terms a card text uses (a Combat Push is not also a Push).
+const mkTermsOf = text => { const left = text.replace(/Combat Push/g, '#'); return MK.data.terms.filter(t => t.name === 'Combat Push' ? left.includes('#') : new RegExp(`\\b${t.name}(es|s)?\\b`).test(left)); };
+const mkTerms = text => { const l = mkTermsOf(text); return l.length ? `<dl class="mkterms small" data-nocard>${l.map(t => `<dt>${esc(t.name)}</dt><dd>${esc(t.text)}${t.name === 'Combat Push' && !l.some(x => x.name === 'Push') ? ` <span class="muted">(Push: ${esc(MK.data.terms[0].text)})</span>` : ''}</dd>`).join('')}</dl>` : ''; };
+function mkRulesPage() {
+  const uses = t => mkCards().filter(c => mkTermsOf(c.effect).includes(t)).map(c => `<span class="cn" data-card="${esc(c.name)}">${esc(c.name)}</span>`).join(', ');
+  $('#mk').innerHTML = `<p class="muted">What the special words on the Mekari cards mean. Everything else follows the normal rules of Tash-Kalar.</p>
+    <div class="mkrules">${MK.data.terms.map(t => `<section class="panel"><h2>${esc(t.name)}</h2><p>${esc(t.text)}</p>${mkExample(t)}<p class="small muted">Used by ${uses(t)}</p></section>`).join('')}</div>
+    <p class="small muted">In the pictures, gears are yours, and the yellow ring marks the piece that does the Push or Pull.</p>
+    ${MK.data.rules.map(x => `<section class="panel"><h2>${esc(x.title)}</h2><ul class="mkrl" data-nocard>${x.items.map(l => `<li>${esc(l)}</li>`).join('')}</ul></section>`).join('')}
+    <section class="panel"><h2>On the cards</h2><ul class="mkrl"><li>Brass dot: one of your pieces, of any rank.</li><li>White frame: the square you summon on.</li><li>Orange: a marked square, used by the effect. It doesn't need to be empty or full to summon.</li><li>Formations can be turned and mirrored, as in every school.</li></ul></section>
+    <section class="panel"><h2>Reminder: normal moves</h2><dl class="mkterms"><dt>Standard move</dt><dd>One square in any direction, onto an empty square or a piece of lower rank, which is destroyed.</dd><dt>Combat move</dt><dd>The same, but the piece destroyed may also be of the same rank.</dd><dt>Leap</dt><dd>Like a move, but straight to the square the card names, however far, over anything in between.</dd></dl></section>`;
+}
 const mkEffect = name => { const c = mkCardOf(name) || allCards().find(x => x.name === name), f = /^Flare #(\d+)/.exec(name); return c ? c.effect : f ? `Upper half: ${S.cards.flares[f[1] - 1].heroic_effect} Lower half: ${S.cards.flares[f[1] - 1].total_effect}` : ''; };
 
 /* ----- playing one turn by hand ----- */
@@ -259,7 +270,7 @@ function mkTurnView(T, redraw) {
   const btn = (label, go, cls = 'ghost', prev = null) => { btns.push({ go: () => { go(); redraw(); }, prev }); return `<button type="button" class="${cls}" data-b="${btns.length - 1}">${esc(label)}</button>`; };
   const kind = (k, n) => opts.find(t => t.lab && t.lab[0] === k && (n == null || t.lab[1] === n)), byName = n => opts.filter(t => t.lab && t.lab[0] === 'summon' && t.lab[1] === n);
   let prompt = '', onSq = null, shown = s;
-  const fx = n => { const t = mkEffect(n); return t ? `<p class="small muted" data-nocard>${esc(t)}</p>` : ''; };
+  const fx = n => { const t = mkEffect(n); return t ? `<p class="small muted" data-nocard>${esc(t)}</p>${mkBase(n) ? mkTerms(t) : ''}` : ''; };
   // An effect: squares are clicked on the board, buttons only for what the board cannot show.
   const effect = (st, src, cancel) => {
     const kinds = PZE.modes(st.cands), none = st.cands.filter(c => !c.sq.length), play = c => { mkStep(T, st.path(c)); }, w = st.base.q[st.base.q.length - 1] || { k: '' }, going = !/^[@~*]/.test(w.k) && w.k !== 'frz';
@@ -497,7 +508,7 @@ function mkTry(name) {
           <div id="mkP" class="mkprompt">${T ? V.prompt : '<p class="mkask">Choose a piece above the board, then click squares. Clicking a square with the same piece clears it.</p>'}${T && T.hist.length > 1 ? `<p class="small">${T.hist.slice(1).flatMap(h => h.lines).map(l => mkWords(l, 0, X.opp)).map(esc).join('<br>')}</p>${gone ? `<p class="small"><b>${gone}</b> enemy piece${gone === 1 ? '' : 's'} destroyed.</p>` : ''}` : ''}</div>
           <div class="mkbtns"><button type="button" class="ghost" id="mkEx">Load the card's example</button>${T && T.hist.length > 1 && !V.eff ? '<button type="button" class="ghost" id="mkOn">Keep this board and use the card again</button>' : ''}${T && !V.eff && V.s.tok >= 0 ? '<button type="button" id="mkTok">Next turn: use the token</button>' : ''}</div>
           <label class="small"><input type="checkbox" id="mkAny" ${X.anywhere ? 'checked' : ''}> Summon anywhere, without the formation</label></div></div></div>
-        <div class="panel"><h3>Example</h3>${mkExample(c)}</div><details class="panel"><summary><b>What the moves mean</b></summary>${mkTerms()}</details></div></div>`;
+        <div class="panel"><h3>Example</h3>${mkExample(c)}</div></div></div>`;
     if (T) mkWireTurn(T, V, draw, boardOf);
     else $('#mkB').onclick = ev => { const q = ev.target.closest('[data-sq]'); if (!q) return; const i = +q.dataset.sq; X.b[i] = X.b[i] === X.brush ? 0 : X.brush; draw(); };
     if (!T) $('#mkB').onkeydown = ev => { const q = ev.target.closest('[data-sq]'); if (q && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); q.dispatchEvent(new MouseEvent('click', { bubbles: true })); const n = $(`#mkB [data-sq="${q.dataset.sq}"]`); if (n) n.focus(); } };
@@ -530,7 +541,7 @@ function mkCheckPattern(name, grid) {
 function mkTrim(grid) { let ys = grid.map((r, y) => r.some(c => c !== '.') ? y : -1).filter(y => y >= 0), xs = [0, 1, 2, 3, 4].filter(x => grid.some(r => r[x] !== '.')); return ys.length ? grid.slice(ys[0], ys[ys.length - 1] + 1).map(r => r.slice(xs[0], xs[xs.length - 1] + 1).join('')) : []; }
 function mkCardsPage() {
   const E = MK.edit, st = mkStats();
-  $('#mk').innerHTML = `<p class="muted">All 18 cards. Try one on a free board, or change its formation: new games use your version, and it is saved in this browser.</p><details class="panel"><summary><b>What the moves mean</b></summary>${mkTerms()}</details>
+  $('#mk').innerHTML = `<p class="muted">All 18 cards. Try one on a free board, or change its formation: new games use your version, and it is saved in this browser. Push, Pull and the other special words are explained under <a href="#/mekari/rules">Rules</a>.</p>
     <div class="mkgal">${mkCards().map(c => { const s = st[c.name]; return `<article class="panel mkitem" id="mk-${esc(c.name.replace(/ /g, '-'))}"><div class="mkbig">${mkCard(c.name)}</div><div>${E && E.name === c.name ? mkEditor() : `${mkExample(c)}
       <p class="small muted">${s ? `Drawn ${s.drawn}, summoned ${s.summoned} in your games.` : 'Not played yet.'}</p><div class="mkbtns"><a class="mkbtn" href="#/mekari/try/${encodeURIComponent(c.name)}">Try it</a><button type="button" class="ghost" data-edit="${esc(c.name)}">Change formation</button>${c.changed ? `<button type="button" class="ghost" data-orig="${esc(c.name)}">Original formation</button>` : ''}</div>`}</div></article>`; }).join('')}</div>`;
   document.querySelectorAll('[data-edit]').forEach(el => el.onclick = () => { const c = mkCardOf(el.dataset.edit), w = Math.max(...c.pattern.map(r => r.length)), g = Array.from({ length: 5 }, () => Array(5).fill('.')), oy = Math.floor((5 - c.pattern.length) / 2), ox = Math.floor((5 - w) / 2); c.pattern.forEach((r, y) => [...r].forEach((ch, x) => { g[oy + y][ox + x] = ch; })); MK.edit = { name: c.name, g, brush: '1' }; mkCardsPage(); });
