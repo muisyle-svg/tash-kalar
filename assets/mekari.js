@@ -230,9 +230,9 @@ function mkExample(c) {
   };
   return `<div class="mkex" data-nocard><figure>${one(e.b, true)}<figcaption>Before</figcaption></figure><span aria-hidden="true">→</span><figure>${one(e.a, false)}<figcaption>${esc(e.al || 'After')}</figcaption></figure></div><p class="small">${esc(e.t)}${e.act ? ' <b>+1 action.</b>' : ''}</p>`;
 }
-// The Mekari terms a card text uses (a Combat Push is not also a Push).
-const mkTermsOf = text => { const left = text.replace(/Combat Push/g, '#'); return MK.data.terms.filter(t => t.name === 'Combat Push' ? left.includes('#') : new RegExp(`\\b${t.name}(es|s)?\\b`).test(left)); };
-const mkTerms = text => { const l = mkTermsOf(text); return l.length ? `<dl class="mkterms small" data-nocard>${l.map(t => `<dt>${esc(t.name)}</dt><dd>${esc(t.text)}${t.name === 'Combat Push' && !l.some(x => x.name === 'Push') ? ` <span class="muted">(Push: ${esc(MK.data.terms[0].text)})</span>` : ''}</dd>`).join('')}</dl>` : ''; };
+// The Mekari terms a card text uses (its plural forms count too).
+const mkTermsOf = text => { return MK.data.terms.filter(t => new RegExp(`\\b${t.name}(es|s)?\\b`).test(text)); };
+const mkTerms = text => { const l = mkTermsOf(text); return l.length ? `<dl class="mkterms small" data-nocard>${l.map(t => `<dt>${esc(t.name)}</dt><dd>${esc(t.text)}${t.base && !l.some(x => x.name === t.base) ? ` <span class="muted">(${esc(t.base)}: ${esc(MK.data.terms.find(x => x.name === t.base).text)})</span>` : ''}</dd>`).join('')}</dl>` : ''; };
 function mkRulesPage() {
   const uses = t => mkCards().filter(c => mkTermsOf(c.effect).includes(t)).map(c => `<span class="cn" data-card="${esc(c.name)}">${esc(c.name)}</span>`).join(', ');
   $('#mk').innerHTML = `<p class="muted">What the special words on the Mekari cards mean. Everything else follows the normal rules of Tash-Kalar.</p>
@@ -258,7 +258,7 @@ function mkMark(T) { const k = JSON.stringify([T.hist.length, T.card, T.sq, T.mo
 function mkUndo(T) { T.past.pop(); const { k, n, ...x } = T.past[T.past.length - 1]; T.hist.length = n; Object.assign(T, x); }
 // The card or flare whose effect is resolving.
 function mkSource(T) { for (let i = T.hist.length - 1; i > 0; i--) { const l = T.hist[i].lab; if (l) return l[0] === 'flare' ? `Flare #${l[1] + 1}` : l[1]; } return 'Replicator'; }
-const MK_ASK = { away: 'the enemy piece to move away', flip: 'the piece to flip', pull: 'a piece to pull in', boom: 'the Reactor Knight to destroy it and everything common around it', dir: 'a direction', to: 'where it moves', move: 'the piece to move', kill: 'a piece to destroy', up: 'a piece to upgrade', place1: 'a square to place a piece on' };
+const MK_ASK = { away: 'the enemy piece to move away', flip: 'the piece to flip', pull: 'a piece to pull in', tow: 'the piece to pull along', boom: 'the Reactor Knight to destroy it and everything common around it', dir: 'a direction', to: 'where it moves', move: 'the piece to move', kill: 'a piece to destroy', up: 'a piece to upgrade', place1: 'a square to place a piece on' };
 const mkAsk = ks => ks.every(k => MK_ASK[k]) ? `Click ${[...new Set(ks.map(k => MK_ASK[k]))].join(' or ')}.` : PZE.askText(ks);
 // Settle a state without choices left; the Replicator token's piece at the start of the turn is a choice of its own.
 const mkGo = (T, t) => { mkStep(T, PZE.settle(t)); };
