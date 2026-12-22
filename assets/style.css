@@ -437,3 +437,5 @@ button.cklink{padding:1px 8px;font-size:12px}
 #pzSync{padding:10px 0 0;font-size:13px;color:var(--muted)}#pzSync button{padding:2px 12px;margin:0 2px;border:1px solid #121212;border-radius:999px;background:#fff;color:#121212;font-size:13px}#pzSync button:hover{background:#f1f1f1}#pzSync>span:not(.bad){margin-left:8px}
 .pzhand .ckflslot{align-self:start;max-width:290px}.pzhand .ckflslot small{display:none}.pzhand .ckflb{font-size:15px;font-weight:600;padding:6px 4px}
 @media (max-width:700px){.pzmode .pzhand .ckflslot{flex:0 0 46%;scroll-snap-align:start}.pzmode .pzhand .ckflslot .pzc{flex:1 1 auto}}
+.pztile{position:relative}.pzdone{position:absolute;top:8px;right:8px;display:flex;align-items:center;gap:6px;background:#2e7d4f;color:#fff;font-size:13px;font-weight:700;border-radius:999px;padding:3px 10px 3px 4px}.pzdone .pztick{width:18px;height:18px}.pztile.solved{border:2px solid #2e7d4f}.pztile.solved .pzmini svg{opacity:.55}
+#pzMine{display:flex;align-items:baseline;gap:8px;background:none;color:var(--muted);padding:0;font-size:14px}#pzMine:hover span{text-decoration:underline}
