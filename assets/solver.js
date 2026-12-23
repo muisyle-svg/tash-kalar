@@ -209,7 +209,7 @@ const SV = (() => {
     }
     return out;
   };
-  H.fCor2S = s => s.mek ? [...H.mk(s, mkOf(-1, ['sPL', 'sPL'], { sel: 'NL' })), ...H.mk(clone(s), mkOf(-1, ['c'], { sel: 'NL', hard: 1 })).slice(1)] : [s, push(clone(s), { k: 'G', n: 1, m: 'c', sel: 'NL', p: -1 }), push(clone(s), { k: 'G', n: 2, m: 's', sel: 'NL', p: -1 })];
+  H.fCor2S = s => s.mek ? [...H.mk(s, mkOf(-1, ['sPL', 'sPL'], { sel: 'NL' })), ...H.mk(clone(s), mkOf(-1, ['cL'], { sel: 'NL', hard: 1 })).slice(1)] : [s, push(clone(s), { k: 'G', n: 1, m: 'c', sel: 'NL', p: -1 }), push(clone(s), { k: 'G', n: 2, m: 's', sel: 'NL', p: -1 })];
   // One piece of yours (or a given one) leaps (m 's' / 'c') to any square allowed by `to`.
   const leaps = (s, a, m, to) => { const out = []; if (a < 0 || !s.b[a]) return out; for (const b of SQS) if ((m === 's' ? canStd : canCmb)(s, a, b) && (!to || to(b))) { const t = clone(s); moveP(t, a, b); out.push(t); } return out; };
   // Frozen effect choice after a summon: keep the new one or the one already in play.
@@ -315,13 +315,13 @@ const SV = (() => {
     return subsets(need, n, n).map(l => { const t = clone(s); for (const i of sq) { if (s.b[i] <= 0 && !l.includes(i)) continue; extraHeroic(t, i, 'Fabricator'); } return n < need.length ? clk(t, l, l.map(() => 'fab')) : t; });
   };
   const NLP = (s, i) => i >= 0 && s.b[i] !== 0 && R(s.b[i]) < 3;
-  // One Mekari move of own piece a in direction d: s/c = standard/combat move, P/V = push / shove, L/D = pull / drag of the piece on e (any neighbour of a: it follows into a, like a trailer). -> [state, {old: new}]
-  function mkMove(s, a, d, m, e) {
+  // One Mekari move of own piece a in direction d: s/c = standard/combat move, P/V = push / shove, L/D = pull / drag of the piece on e (any neighbour of a: it follows into a, like a trailer), after a combat move if cmb. -> [state, {old: new}]
+  function mkMove(s, a, d, m, e, cmb) {
     const b = STEP[a][d]; if (b < 0) return null;
     if (m === 's' || m === 'c') { if (!(m === 's' ? canStd : canCmb)(s, a, b)) return null; const t = clone(s); moveP(t, a, b); return [t, { [a]: b }]; }
     if (m === 'P' || m === 'V') { if (!s.b[b] || R(s.b[b]) > R(s.b[a]) + (m === 'V' ? 1 : 0)) return null; const c = STEP[b][d]; if (c < 0 || !canStd(s, b, c)) return null;
       const t = clone(s); moveP(t, b, c); moveP(t, a, b); return [t, { [a]: b, [b]: c }]; }
-    if (e === b || !s.b[e] || R(s.b[e]) > R(s.b[a]) + (m === 'D' ? 1 : 0) || !canStd(s, a, b)) return null;
+    if (e === b || !s.b[e] || R(s.b[e]) > R(s.b[a]) + (m === 'D' ? 1 : 0) || !(cmb ? canCmb : canStd)(s, a, b)) return null;
     const t = clone(s); moveP(t, a, b); moveP(t, e, a); return [t, { [a]: b, [e]: a }];
   }
   // The Mekari rule: a standard or combat move of your own piece may be a Push or a Pull. Every such move of piece a in direction d with
@@ -330,7 +330,7 @@ const SV = (() => {
     const b = STEP[a][d], out = [], tows = []; if (b < 0) return out;
     for (const m of ms) {
       if (m !== 'L' && m !== 'D') { const r = mkMove(s, a, d, m); if (r) out.push([...r, m]); continue; }
-      const back = STEP[a][(d + 4) % 8]; for (const e of few === 3 ? [] : few === 2 ? (back < 0 ? [] : [back]) : NEI[a]) { if (few && s.b[e] > 0) continue; const r = mkMove(s, a, d, m, e); if (r) tows.push([...r, m, e]); }
+      const back = STEP[a][(d + 4) % 8]; for (const e of few === 3 ? [] : few === 2 ? (back < 0 ? [] : [back]) : NEI[a]) { if (few && s.b[e] > 0) continue; const r = mkMove(s, a, d, m, e, ms.includes('c')); if (r) tows.push([...r, m, e]); }
     }
     return [...out, ...tows].map(([t, mp, m, e]) => { if (HAND) { if (e != null) clk(t, [a, b, e], ['move', 'to', 'tow']); else clk(t, [a, b], ['move', 'to'], MKN[m]); } return [t, mp, m]; });
   };
@@ -341,9 +341,9 @@ const SV = (() => {
     const out = [s], few = HAND || st.p >= 0 ? 0 : st.i ? st.gs.length > 1 || st.u ? 3 : 2 : st.gs.length > 2 ? 2 : 1, from = st.p >= 0 ? (s.b[st.p] > 0 ? [st.p] : []) : SQS.filter(i => (st.sel ? SEL[st.sel](s, i) : s.b[i] > 0) && i !== st.x && !(st.u && st.u.includes(i)));
     const gs = [...new Set(st.gs)].sort((a, b) => b.includes('s') - a.includes('s')), took = new Set(), pr = few ? relevant(s) : null;
     for (const g of gs) {
-      const ms = [...g].filter(m => !took.has(m)).join(''), std = gs[0].includes('s') && !g.includes('s'), rest = st.gs.slice(); rest.splice(rest.indexOf(g), 1); if (g.includes('s')) for (const m of g) took.add(m);
+      const ms = [...g].filter(m => !took.has(m) || (m === 'L' && g.includes('c'))).join(''), std = gs[0].includes('s') && !g.includes('s'), rest = st.gs.slice(); rest.splice(rest.indexOf(g), 1); if (g.includes('s')) for (const m of g) took.add(m);
       for (const a of from) for (let d = 0; d < 8; d++) for (const [t, mp, m] of mkMoves(s, a, d, ms, few)) {
-        const b = STEP[a][d], h = i => mp[i] ?? i; if (m === 'c' && (std || st.hard) && canStd(s, a, b)) continue; if (st.col && !RED[b] && !GREEN[b]) continue;
+        const b = STEP[a][d], h = i => mp[i] ?? i; if ((m === 'c' || (m === 'L' && g.includes('c'))) && (std || st.hard) && canStd(s, a, b)) continue; if (st.col && !RED[b] && !GREEN[b]) continue;
         if (few && (m === 's' || m === 'c') && (s.b[b] > 0 || (pr && !rest.length && !(pr[b] > 0) && !s.b[b]))) continue; // as in H.G: a last move must land somewhere useful or destroy an enemy piece
         if (rest.length) push(t, { ...st, gs: rest, i: 1, p: st.p >= 0 ? h(st.p) : -1, x: st.x >= 0 ? h(st.x) : -1, u: st.u ? [...st.u.map(h), h(a)] : null });
         out.push(t);

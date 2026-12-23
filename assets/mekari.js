@@ -278,13 +278,13 @@ const mkEffect = name => { const c = mkCardOf(name) || allCards().find(x => x.na
 /* MK.T: { pos, p (0 = Mekari moves, 1 = the other school), hist: [{ s, lines, lab, last }], past (undo, one click at a time), what is chosen now: card, sq, clicks, mode, pick, ret (cards to return after a discard) }.
    free: the Try a card board. */
 function mkTurn(pos, p, o = {}) { const s0 = SV._.initState(pos); return { pos, p, hist: [{ s: s0, lines: [], last: [] }], past: [], discarded: [], retd: { b: [], l: [], f: false }, ...o }; }
-const mkClear = T => { T.card = T.sq = T.clicks = T.mode = T.pick = T.ret = null; };
+const mkClear = T => { T.card = T.sq = T.clicks = T.mode = T.pick = T.ret = T.onto = null; };
 const mkNow = T => T.hist[T.hist.length - 1].s;
 function mkStep(T, path) {
   let a = mkNow(T); const lines = [], ch = new Set(); path.forEach(t => { lines.push(...PZE.describe(a, t)); a.b.forEach((v, i) => { if (v !== t.b[i]) ch.add(i); }); a = t; });
   T.hist.push({ s: a, lines, lab: path[0].lab || null, last: [...ch], path }); mkClear(T);
 }
-function mkMark(T) { const k = JSON.stringify([T.hist.length, T.card, T.sq, T.mode || '', T.pick ?? null, T.clicks || [], T.ret]), i = T.past.findIndex(x => x.k === k); if (i >= 0) T.past.length = i + 1; else T.past.push({ k, n: T.hist.length, card: T.card, sq: T.sq, mode: T.mode, pick: T.pick, clicks: T.clicks && T.clicks.slice(), ret: T.ret && T.ret.slice(), discarded: T.discarded.slice(), retd: MKG.copy(T.retd) }); }
+function mkMark(T) { const k = JSON.stringify([T.hist.length, T.card, T.sq, T.mode || '', T.onto || '', T.pick ?? null, T.clicks || [], T.ret]), i = T.past.findIndex(x => x.k === k); if (i >= 0) T.past.length = i + 1; else T.past.push({ k, n: T.hist.length, card: T.card, sq: T.sq, mode: T.mode, onto: T.onto, pick: T.pick, clicks: T.clicks && T.clicks.slice(), ret: T.ret && T.ret.slice(), discarded: T.discarded.slice(), retd: MKG.copy(T.retd) }); }
 function mkUndo(T) { T.past.pop(); const { k, n, ...x } = T.past[T.past.length - 1]; T.hist.length = n; Object.assign(T, x, { clicks: x.clicks && x.clicks.slice(), ret: x.ret && x.ret.slice(), discarded: x.discarded.slice(), retd: MKG.copy(x.retd) }); }
 // The card or flare whose effect is resolving.
 function mkSource(T) { for (let i = T.hist.length - 1; i > 0; i--) { const l = T.hist[i].lab; if (l) return l[0] === 'flare' ? `Flare #${l[1] + 1}` : l[1]; } return 'Fabricator'; }
@@ -305,7 +305,10 @@ function mkTurnView(T, redraw) {
   const effect = (st, src, cancel) => {
     const kinds = PZE.modes(st.cands), none = st.cands.filter(c => !c.sq.length), play = c => { mkStep(T, st.path(c)); }, w = st.base.q[st.base.q.length - 1] || { k: '' }, going = !/^[@~*]/.test(w.k) && w.k !== 'frz';
     let cands = st.cands.filter(c => c.sq.length); if (kinds && !T.mode) cands = []; else if (kinds) cands = cands.filter(c => c.ks[0] === T.mode);
-    if (!T.clicks) T.clicks = PZE.opening(cands); const lead = PZE.opening(cands).length, r = PZE.narrow(cands, T.clicks);
+    if (!T.clicks) T.clicks = PZE.opening(cands); const lead = PZE.opening(cands).length;
+    // "Move onto it, destroying it" was chosen for these clicks: the Push is off, a Pull can still follow.
+    if (T.onto && T.onto === T.clicks.join()) cands = cands.filter(c => !(c.sq.length === T.clicks.length && /^(Push|Shove)$/.test(c.label) && c.sq.join() === T.onto));
+    const r = PZE.narrow(cands, T.clicks);
     const side = c => PZE.sideText(st.base, c.t).join(', '), next = t => { const q = t.q[t.q.length - 1]; return q && q.k === 'G' ? PZE.cap(PZE.moveText(q.m, q.n)) : ''; };
     const down = w.k === 'chain' && cands.some(c => c.ks[0] === 'down'), txt = c => down && !w.n ? "Don't downgrade" : c.label || PZE.cap(side(c)) || next(c.t) || (going ? 'Stop here' : 'Do nothing');
     b.next = r.next || []; b.sel = T.clicks; b.arrows = Object.fromEntries((r.open || []).filter(c => c.dir != null).map(c => [c.sq[0], c.dir]));
@@ -320,11 +323,11 @@ function mkTurnView(T, redraw) {
       return null;
     };
     const ex = r.exact || [], steps = ex.filter(c => c.ks[0] === 'move'), then = steps.length === 1 && r.ks.includes('tow') && onward(steps[0]), alike = new Set(ex.map(side)).size < ex.length;
-    for (const c of ex) { const onto = /^(Combat m|M)ove$/.test(c.label) && c.t.b.filter(Boolean).length < st.base.b.filter(Boolean).length; out.push(btn(ex.length === 1 && r.ks.includes('tow') ? "Don't pull" : ex.length === 1 && r.ks.includes('up') ? "Don't upgrade" : c.label ? onto ? 'Move onto it, destroying it' : c.label : ex.length === 1 ? 'Done' : alike ? PZE.cap([...PZE.opsText(st.base.b, c.ops), side(c)].filter(Boolean).join(', ')) : side(c) ? PZE.cap(side(c)) : 'Nothing more', () => play(c), '', c.t.b)); }
+    for (const c of ex) { const onto = /^(Combat m|M)ove$/.test(c.label) && c.t.b.filter(Boolean).length < st.base.b.filter(Boolean).length; out.push(btn(ex.length === 1 && r.ks.includes('tow') ? "Don't pull" : ex.length === 1 && r.ks.includes('up') ? "Don't upgrade" : c.label ? onto ? 'Move onto it, destroying it' : c.label : ex.length === 1 ? 'Done' : alike ? PZE.cap([...PZE.opsText(st.base.b, c.ops), side(c)].filter(Boolean).join(', ')) : side(c) ? PZE.cap(side(c)) : 'Nothing more', onto && ex.length > 1 && r.ks.includes('tow') ? () => { T.onto = T.clicks.join(); } : () => play(c), '', c.t.b)); }
     if (T.clicks.length <= lead) for (const c of none) out.push(btn(txt(c), () => play(c), 'ghost', c.t.b));
     if (T.clicks.length > lead || T.mode) out.push(btn('Choose again', () => { T.clicks = T.mode = null; }));
     if (cancel) out.push(btn('Cancel summon', cancel));
-    prompt = `<b data-nocard>${w.k === 'fab' ? 'Fabricator: the supply has too few pieces, so choose where to create one' : esc(src)}</b><p class="mkask">${kinds && !T.mode ? 'Choose what to do first:' : down && T.clicks.length <= lead ? w.n ? 'Click the Chain Warden to move again, or click the piece it pulled to downgrade it now.' : 'Click the piece it pulled to downgrade it.' : b.next.length ? then ? 'Click the piece to pull along, or make the next move.' : mkAsk(r.ks) : 'Choose one:'}</p><div class="mkbtns">${out.join('')}</div>${w.k === 'fab' ? '' : fx(src)}`;
+    prompt = `<b data-nocard>${w.k === 'fab' ? 'Fabricator: the supply has too few pieces, so choose where to create one' : esc(src)}</b><p class="mkask">${kinds && !T.mode ? 'Choose what to do first:' : down && T.clicks.length <= lead ? w.n ? 'Click the Chain Warden to move again, or click the piece it pulled to downgrade it now.' : 'Click the piece it pulled to downgrade it.' : b.next.length ? then ? 'Click the piece to pull along, or make the next move.' : ex.length > 1 && r.ks.includes('tow') ? 'Choose one, or click a piece to pull along.' : mkAsk(r.ks) : 'Choose one:'}</p><div class="mkbtns">${out.join('')}</div>${w.k === 'fab' ? '' : fx(src)}`;
     return i => {
       const far = cands.find(c => c.ray && c.ray.includes(i)); if (far) { play(far); return redraw(); }
       if (steps.length && !b.next.includes(i) && i !== T.clicks[0]) {
