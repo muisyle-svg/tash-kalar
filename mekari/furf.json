@@ -400,6 +400,158 @@
     ]
    ],
    "log": 1
+  },
+  {
+   "id": 1798060187688,
+   "at": 1798061565628,
+   "opp": "Imperial",
+   "who": [
+    "me",
+    "pc"
+   ],
+   "first": 0,
+   "scores": [
+    12,
+    2
+   ],
+   "win": 0,
+   "turns": 16,
+   "use": {
+    "Reactor Knight": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 3,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 3,
+     "moved": 1,
+     "lost": 0
+    },
+    "Adjuster": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 2,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 2,
+     "moved": 0,
+     "lost": 0
+    },
+    "Flipper Robot": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 4,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 0
+    },
+    "Transposer": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 1,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 0
+    },
+    "Assembly Master": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 1,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 0
+    },
+    "Chain Warden": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 1,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 1
+    },
+    "Magnetar": {
+     "drawn": 1,
+     "summoned": 0,
+     "held": 4,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 0
+    },
+    "Leverguard": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 0,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 0
+    },
+    "Redirector": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 0,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 1,
+     "moved": 0,
+     "lost": 0
+    },
+    "Ram Unit": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 1,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 2,
+     "moved": 0,
+     "lost": 0
+    },
+    "Fabricator": {
+     "drawn": 1,
+     "summoned": 0,
+     "held": 1,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 0
+    },
+    "Shifter": {
+     "drawn": 1,
+     "summoned": 0,
+     "held": 0,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 0
+    }
+   },
+   "changed": [],
+   "tasks": [
+    [
+     "Rainbow Dominance",
+     "Legendary Summoning",
+     "Green Legends",
+     "Green Summoning",
+     "Green Conquest"
+    ],
+    [
+     "Center Cross"
+    ]
+   ],
+   "log": 1
   }
  ],
  "verdicts": {},
