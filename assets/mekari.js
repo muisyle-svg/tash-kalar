@@ -487,7 +487,7 @@ function mkRender() {
     out.push(['Tasks', won.length ? won.map(t => `${card(t)} ${MKG.val(t)}`).join(', ') : 'none yet']);
     if (x.pend) out.push(['Pending', `${card(x.pend)}, −2 points while it waits${x.mot ? `, holds a ${['', 'common', 'heroic', 'legendary'][Math.abs(x.mot)]} piece` : ''}`]);
     if (x.frozen) out.push(['Frozen effect', card(x.frozen)]);
-    if (x.fab) out.push(['In front', card('Fabricator')]);
+    if (x.fab) out.push(['Fabricator', `${card('Fabricator')} in play${!show && marks.fab.length ? `, ready at ${marks.fab.map(PZE.nm).join(', ')}` : ''}`, 1]);
     if (gw >= 0) out.push(['Gateway', PZE.nm(gw)]);
     if (less) out.push([was.toMove === i ? 'This turn' : 'Next turn', `${less} action${less === 1 ? '' : 's'} less`]);
     if (mine) {
@@ -496,7 +496,7 @@ function mkRender() {
       if (mine.mult > 1) out.push(['Destroyed pieces', `count ${mine.mult} times this turn`]);
     }
     return out;
-  }, stHTML = i => `<div class="mkst">${status(i).map(([k, v]) => `<div><b>${k}</b> ${v}</div>`).join('')}</div>`;
+  }, stHTML = i => `<div class="mkst">${status(i).map(([k, v, fab]) => fab ? `<div class="mkfab"><i aria-hidden="true"></i>${v}</div>` : `<div><b>${k}</b> ${v}</div>`).join('')}</div>`;
   const side = i => `<div class="mkside ${!g.over && p === i ? 'turn' : ''}"><span class="mkdot"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">${mkPiece(i ? -1 : 1, 15, 15, 30, opp)}</svg></span><div><b>${esc(mkSide(i))}</b><small>${mkHuman(i) ? 'played here' : 'computer'} · ${g.pl[i].deck.length} in deck</small></div><strong>${scoreNow(i)}</strong>${stHTML(i)}</div>`;
   const phase = g.over ? '' : g.trig == null ? '' : g.phase === 'last' && g.trig === p ? 'Last turn of the game' : `End of the game: ${mkSide(1 - g.trig)} plays once more, then ${mkSide(g.trig)}`;
   let main = '';
@@ -519,7 +519,7 @@ function mkRender() {
   const chips = i => `<div class="mkhand${mkTiles()}">${handNames(i).map(c => `<div class="mkslot">${mkTile(c, V ? V.shown.b : nowB || g.board, i, g.pl[i].flare)}</div>`).join('')}</div>`;
   const phone = () => {
     const pane = MK.pane = MK.pane || 'cards', c = MKG.counts(L ? nowB : V ? mkFlip(s.b, p) : g.board), pc = (v, n) => `<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">${mkPiece(v, 12, 12, 24, opp)}</svg>${n}`;
-    const box = i => { const more = status(i).slice(1).map(([k, v]) => (k === 'In front' || /turn$/.test(k) ? v : k).replace(/<[^>]*>/g, '')).join(', '), n = i ? [c.on, c.ou] : [c.mn, c.mu], k = i ? -1 : 1; return `<button type="button" class="mkside ${p === i ? 'turn' : ''}" data-tab="goals"><span><b>${esc(mkSide(i))}</b><small aria-label="${n[0]} pieces, ${n[1]} upgraded">${pc(k, n[0])} ${pc(2 * k, n[1])}${more ? ` <em>${esc(more)}</em>` : ''}</small></span><strong>${scoreNow(i)}</strong></button>`; };
+    const box = i => { const more = status(i).slice(1).filter(x => !x[2]).map(([k, v]) => (/turn$/.test(k) ? v : k).replace(/<[^>]*>/g, '')).join(', '), fab = status(i).some(x => x[2]), n = i ? [c.on, c.ou] : [c.mn, c.mu], k = i ? -1 : 1; return `<button type="button" class="mkside ${p === i ? 'turn' : ''}" data-tab="goals"><span><b>${esc(mkSide(i))}${fab ? '<span class="mkfab"><i aria-hidden="true"></i>Fabricator</span>' : ''}</b><small aria-label="${n[0]} pieces, ${n[1]} upgraded">${pc(k, n[0])} ${pc(2 * k, n[1])}${more ? ` <em>${esc(more)}</em>` : ''}</small></span><strong>${scoreNow(i)}</strong></button>`; };
     const goal = (t, cls, nt) => `<div class="mkgoal ${cls}"><b>${esc(t)}</b> <span>${nt}</span><p>${esc(MKG.task(t).task)}</p></div>`, pts = t => `${MKG.val(t)} point${MKG.val(t) === 1 ? '' : 's'}`;
     return `<div class="mkplay mkph ${few ? 'few' : ''}" data-pane="${pane}"><div class="mkscore">${box(0)}${box(1)}</div>${phase ? `<p class="mkphase">${esc(phase)}</p>` : ''}
       <button type="button" class="mkgoals" data-tab="goals" aria-label="Goals: ${esc(g.offer.join(', '))}">${g.offer.map(t => `<span class="${met.includes(t) ? 'met' : ''}">${met.includes(t) ? '✓ ' : ''}${esc(t)} <b>${MKG.val(t)}</b></span>`).join('')}</button>
