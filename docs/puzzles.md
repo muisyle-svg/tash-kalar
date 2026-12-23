@@ -39,6 +39,16 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 - Browser storage: `tk-puzzles` solved ids, `tk-puzzle-log` how each was first solved, `tk-puzzle-save` turns in progress (choice keys, replayed on opening; dropped where they no longer fit), `tk-puzzle-days`, `tk-puzzle-clock`, `tk-puzzle-help`. Reset clears the turn, not the clock or the tries.
 - The same progress on every device (`pzSync`, Alex 2026-12-22): with a GitHub token and a name (Alex or Furf; one chosen on the Mekari page counts) solved marks, results, streak days and turns in progress are also saved to `puzzles/<name>.json` on the branch `playtest`, not on `main`, because every push there rebuilds the site. Saved 1.5 s after a solve, 15 s after the last change of a turn, or when the tab is left; read when a puzzle page opens. `pzMerge` never loses a solve; of a turn in progress the newer side wins (`at`), and `x` marks a finished one so that another device does not bring it back.
 
+## The map (`#/puzzles/map`)
+
+Alex (2026-12-23): an alternate layout of the menu, a pixel-art 3/4 view world with a town per difficulty, in it an area per deck of the player (mixed decks have their own), an arena per puzzle, and one character per kind of deck to walk around with.
+
+- `#/puzzles/map` and `#/puzzles/list` switch and remember the layout (`tk-puzzle-view`); `#/puzzles` opens the one used last, the list at first. The map only changes how a puzzle is chosen: the play page is the same. Its files (`puzzlemap.js`, `puzzlemap-art.js`, `puzzlemap.css`) load on first use.
+- `pmPlan` lays the world out from `pzGroups()`, always the same way for the same puzzles: districts on both sides of an avenue, two columns of towns per land (sets west, real games east), sea and rivers from noise, roads by cheapest way (`pmWay`), then houses and plants. A new puzzle gets its arena by itself; a new group gets a town, named after its title unless `PM_TOWNS` has a name. Everything on a road stays walkable, so every gate can be reached.
+- All art is drawn by code. `Field` in puzzlemap-art.js turns a height per ground pixel into a building seen from the front and above; `arena(school, tier, variant)` makes the arenas, grander in harder towns. Characters are the letter grids in `HEROES` (front and back are left halves, mirrored). The ground is computed per pixel in chunks of 256 (`pmGround`).
+- The sign over a gate is the number of the puzzle: green = solved (also green flags and torches), orange = in progress; a star floats over the puzzle of the day.
+- Character and position are kept in `tk-puzzle-map` (this browser only; the position is dropped when the size of the world changes). Coming back from a puzzle puts you at its gate.
+
 ## Making puzzles (`tools/puzzles/`)
 
 - `mine.js` searches the real turns with the most undos (`undo_seq` in games.json) and lists the goals that very few endings meet, with what every solution needs (extra action, a flare made usable, losing a piece of your own). Tasks not on offer (`*`) can be used with `change: {offer}`.
