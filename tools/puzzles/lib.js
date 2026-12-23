@@ -43,7 +43,9 @@ function everyEnd(pos, cap, visit, seen = new Seen(), max = 0) {
 // A made-up position: board = {'c,r': rank, negative for the opponent}.
 function posOf(board, hand, acts, flare, task) {
   const n = f => Object.values(board).filter(f).length;
-  return { board, gateway: null, hand: hand.slice().sort(), supply: { myNL: 17 - n(v => v === 1 || v === 2), myL: 3 - n(v => v === 3), opNL: 17 - n(v => v === -1 || v === -2), opL: 3 - n(v => v === -3) }, pending: null, frozen: null, discard: [], flare, actions: acts, first: false, offer: task ? [task] : [], myPoints: 0, oppPoints: 0, oppPending: false, lastTurn: false, deck: 9 };
+  return { board, gateway: null, hand: hand.slice().sort(), supply: { myNL: 17 - n(v => v === 1 || v === 2), myL: 3 - n(v => v === 3), opNL: Math.max(0, 17 - n(v => v === -1 || v === -2)), opL: 3 - n(v => v === -3) }, pending: null, frozen: null, discard: [], flare, actions: acts, first: false, offer: task ? [task] : [], myPoints: 0, oppPoints: 0, oppPending: false, lastTurn: false, deck: 9 };
 }
+// "Every card": one of each, without the Time Elemental (its extra turn is not supported).
+const EVERY = [...cards.decks.flatMap(d => d.cards), ...cards.legends].map(c => c.name).filter(c => c !== 'Time Elemental');
 const planOf = labs => labs.map(l => l[0] === 'place' ? 'place' : l[0] === 'flare' ? 'flare' : `${l[0]} ${l[1]}`).join(' > ');
-module.exports = { R, cards, games: gj.games, SV, E, positions, everyEnd, planOf, posOf, Seen };
+module.exports = { R, cards, games: gj.games, SV, E, positions, everyEnd, planOf, posOf, Seen, EVERY };

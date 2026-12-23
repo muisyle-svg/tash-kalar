@@ -99,7 +99,7 @@ const SV = (() => {
   const quiet = f => { const r = REC; REC = false; try { return f(); } finally { REC = r; } };
   const clone = s => { const t = clone0(s); if (REC) t.ops = s.ops; return t; };
   const clone0 = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
-    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, fab: s.fab, ofab: s.ofab, ogw: s.ogw, mek: s.mek });
+    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, fab: s.fab, ofab: s.ofab, ogw: s.ogw, mek: s.mek, fx: s.fx, fp: s.fp });
   // Boards are copied for every position looked at. Chrome's engine copies a plain array much faster than an Int8Array (short turns
   // took about half the time, 2026-12-21); Safari's (every iPhone browser) is the other way round. Same results either way.
   const PLAIN = typeof navigator !== 'undefined' && /Chrome\//.test(navigator.userAgent || '') || typeof process !== 'undefined' && !!process.versions && !!process.versions.v8 && !process.versions.bun;
@@ -115,7 +115,7 @@ const SV = (() => {
     feed(s.act + 100); for (const c of s.hand) feed(cid(c)); feed(1000); feed(cid(s.pend)); feed(cid(s.frozen)); feed(s.flare + 2000);
     for (const c of s.disc) feed(cid(c)); feed(1001); feed(s.gw + 3000);
     for (const x of s.sup) feed(x); for (const x of s.d) feed(Math.min(x, 9)); for (const x of s.sm) feed(Math.min(x, 3));
-    feed(s.hit); feed(s.xd); feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000); if (s.al) feed(6000 + s.al); if (s.hh) feed(6100); if (s.fab) feed(6200); if (s.ofab) feed(6300); if (s.ogw >= 0) feed(6400 + s.ogw);
+    feed(s.hit); feed(s.xd); feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000); if (s.al) feed(6000 + s.al); if (s.hh) feed(6100); if (s.fab) feed(6200); if (s.ofab) feed(6300); if (s.ogw >= 0) feed(6400 + s.ogw); if (s.fx) for (const f of s.fx) feed(6500 + f);
     if (s.q.length) { const k = JSON.stringify(s.q); for (let i = 0; i < k.length; i++) feed(k.charCodeAt(i)); }
     return [(H1 >>> 0) || 1, H2 >>> 0];
   }
@@ -221,6 +221,8 @@ const SV = (() => {
     return [a, b];
   };
   H.disc = (s, st) => { if (st.kd != null && s.d[2] > st.kd) s.hit = 1; s.disc = addDisc(s.disc, st.c); return [s]; };
+  // Your flare leaves your hand. Only puzzles give more than one: the others wait in s.fx (sorted; null = none) and move up; s.fp = flares played.
+  const dropFlare = (s, f = s.flare) => { const l = [s.flare, ...(s.fx || [])]; l.splice(l.indexOf(f), 1); s.flare = l.length ? l[0] : -1; s.fx = l.length > 1 ? l.slice(1) : null; };
   const addDisc = (d, c) => DISC_MATTERS(c) || /Shadow Twin/.test(c) ? [...d, c].sort() : d;
 
   /* ---------- the summon action ---------- */
@@ -569,7 +571,7 @@ const SV = (() => {
   E['War Sled'] = (s, st, v) => H.sled(s, { p: st.sq, n: 3, d: -1, a: v.arrows });
   H.sled = (s, st) => { const out = [s]; const ds = st.d < 0 ? st.a : [(st.d + 7) % 8, st.d, (st.d + 1) % 8]; for (const d of ds) { const b = STEP[st.p][d]; if (!canCmb(s, st.p, b)) continue; const t = clone(s); moveP(t, st.p, b); if (st.n > 1) push(t, { k: 'sled', p: b, n: st.n - 1, d, a: [] }); out.push(t); } return out; };
   E['Winter Whisperer'] = s => [s];
-  F['Winter Whisperer'] = s => { const out = []; for (const c of [-1, ...myPieces(s, r => r === 1)]) for (const f of s.flare >= 0 ? [0, 1] : [0]) { const t = clone(s); if (c >= 0) kill(t, c); if (f) t.flare = -1; if (c >= 0 && f) t.act++; out.push(t); } return out; };
+  F['Winter Whisperer'] = s => { const out = []; for (const c of [-1, ...myPieces(s, r => r === 1)]) for (const f of s.flare >= 0 ? [0, 1] : [0]) { const t = clone(s); if (c >= 0) kill(t, c); if (f) dropFlare(t); if (c >= 0 && f) t.act++; out.push(t); } return out; };
 
   // Nethervoid (the Gateway is s.gw: one of your common/heroic pieces, −1 = none)
   E['Acolyte of Destruction'] = s => { const c = allPieces(s, r => r === 1); if (!c.length) return [s]; return each(c, j => { const t = clone(s); kill(t, j); if (t.gw >= 0 && RED[t.gw]) return [t, ...NEI[j].filter(n => R(t.b[n]) === 2).map(n => withT(t, u => kill(u, n))[0])]; return [t]; }); };
@@ -604,7 +606,7 @@ const SV = (() => {
   E['Possessed Summoner'] = s => {
     const e = s.sup[2] > 0 ? empties(s, i => NEI[i].some(j => s.b[j] < 0)) : [];
     const base = e.length ? e.map(i => withT(s, t => place(t, i, -1, 1))[0]) : [s];
-    return each(base, t => { t.poss = 1; return t.flare >= 0 ? [t, withT(t, u => { u.flare = -1; u.act++; })[0]] : [t]; });
+    return each(base, t => { t.poss = 1; return t.flare >= 0 ? [t, withT(t, u => { dropFlare(u); u.act++; })[0]] : [t]; });
   };
   E['Power Seeker'] = (s, st) => { if (s.gw === st.sq) return H.G(s, { k: 'G', n: 1, m: 's', p: st.sq }); return H.seek(s, { p: st.sq }); };
   H.seek = (s, st) => { const out = [s]; if (s.gw < 0 || s.b[st.p] <= 0) return out; for (const b of NEI[st.p]) if (canCmb(s, st.p, b) && dist(b, s.gw) < dist(st.p, s.gw)) { const t = clone(s); moveP(t, st.p, b); if (t.gw >= 0) push(t, { k: 'seek', p: b }); out.push(t); } return out; };
@@ -651,7 +653,7 @@ const SV = (() => {
   };
   // Reality Patch: destroy up to 1 enemy heroic piece, may discard the pending being, may discard one card of any type from hand.
   E['Reality Patch'] = s => each(each([-1, ...enPieces(s, r => r === 2)], j => { const t = clone(s); if (j >= 0) kill(t, j); return t.pend && t.pend !== 'Merchant of Time' ? [t, withT(t, u => { u.disc = addDisc(u.disc, u.pend); u.pend = null; })[0]] : [t]; }),
-    t => [t, ...[...new Set(t.hand)].map(c => withT(t, u => { const h = u.hand.slice(); h.splice(h.indexOf(c), 1); u.hand = h; u.disc = addDisc(u.disc, c); })[0]), ...(t.flare >= 0 ? [withT(t, u => { u.flare = -1; })[0]] : [])]);
+    t => [t, ...[...new Set(t.hand)].map(c => withT(t, u => { const h = u.hand.slice(); h.splice(h.indexOf(c), 1); u.hand = h; u.disc = addDisc(u.disc, c); })[0]), ...(t.flare >= 0 ? [withT(t, u => { dropFlare(u); })[0]] : [])]);
   E['Singularity'] = s => { const e = empties(s, i => !RED[i] && !GREEN[i]); if (!e.length) return [s]; return each(e, i => { const c = NEI[i].filter(j => R(s.b[j]) === 1); if (!c.length) return [s]; return c.map(l => { const t = clone(s); for (const j of c) if (j !== l) kill(t, j); moveP(t, l, i); return t; }); }); };
   E['Time Traveler'] = (s, st) => opt(s, NEI[st.sq].filter(j => R(s.b[j]) === 1).map(j => withT(s, t => kill(t, j))[0]));
   W['Translocationist'] = s => { s.act++; return [s]; };
@@ -713,9 +715,9 @@ const SV = (() => {
     }
     const out = [];
     // Flare: not an action; criteria checked when it is invoked; upper effect first.
-    if (s.flare >= 0) {
-      const [up, low, nh, nt] = FLARES[s.flare], c = counts(s), u = c.ou - c.mu >= nh, l = c.on - c.mn >= nt;
-      if (u || l) { const t = clone(s); t.lab = ['flare', s.flare, u ? 1 : 0, l ? 1 : 0]; t.flare = -1; if (l) t.q.push(...low.slice().reverse()); if (u) t.q.push(...up.slice().reverse()); out.push(t); }
+    if (s.flare >= 0) for (const f of s.fx ? [s.flare, ...s.fx] : [s.flare]) {
+      const [up, low, nh, nt] = FLARES[f], c = counts(s), u = c.ou - c.mu >= nh, l = c.on - c.mn >= nt;
+      if (u || l) { const t = clone(s); t.lab = ['flare', f, u ? 1 : 0, l ? 1 : 0]; dropFlare(t, f); t.fp++; if (l) t.q.push(...low.slice().reverse()); if (u) t.q.push(...up.slice().reverse()); out.push(t); }
     }
     // Thaw the frozen effect in play.
     if (s.frozen && F[s.frozen]) { const t = clone(s); t.lab = ['thaw', s.frozen]; t.disc = addDisc(t.disc, t.frozen); t.q.push({ k: '*' + t.frozen }); t.frozen = null; out.push(t); }
@@ -860,7 +862,7 @@ const SV = (() => {
     const b = newBoard();
     for (const [k, v] of Object.entries(pos.board || {})) { const [x, y] = k.split(',').map(Number); const i = at(x, y); if (i >= 0) b[i] = v; }
     const s = { b, act: pos.actions ?? 2, hand: (pos.hand || []).filter(c => CARD[c]).sort(), pend: pos.pending && CARD[pos.pending] ? pos.pending : null, frozen: pos.frozen && CARD[pos.frozen] ? pos.frozen : null,
-      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null, mek: pos.mek ? 1 : 0, fab: pos.fab ? 1 : 0, ofab: pos.ofab ? 1 : 0, ogw: pos.ogw ?? -1 };
+      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null, mek: pos.mek ? 1 : 0, fab: pos.fab ? 1 : 0, ofab: pos.ofab ? 1 : 0, ogw: pos.ogw ?? -1, fx: pos.flares && pos.flares.length ? pos.flares.slice() : null, fp: 0 };
     for (const c of pos.discard || []) s.disc = addDisc(s.disc, c);
     // Mid-turn start: what was already done this turn (enemy pieces destroyed, beings summoned, discard action used).
     if (pos.start && s.fab && fabSpots(b, 1).some(i => b[i] !== 2)) s.q.push({ k: 'fab' }); // the start of the turn

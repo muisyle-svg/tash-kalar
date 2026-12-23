@@ -49,6 +49,14 @@ Alex (2026-12-23): an alternate layout of the menu, a pixel-art 3/4 view world w
 - The sign over a gate is the number of the puzzle: green = solved (also green flags and torches), orange = in progress; a star floats over the puzzle of the day.
 - Character and position are kept in `tk-puzzle-map` (this browser only; the position is dropped when the size of the world changes). Coming back from a puzzle puts you at its gate.
 
+## Over the Top (batch `wild`)
+
+Alex (2026-12-23): puzzles on a different level that need not look like a real game: many actions, extra flares, copies of a card, every card in hand, new goals. The cards themselves always follow all their rules (3 legendary pieces included).
+
+- What a puzzle can have: `title`, `rules` (the line "Special rules" above the board), `library` (every card in hand except the Time Elemental: `pzLibrary` shows a tab per deck and a search; used cards stay, greyed), `golf` (plays of the shortest known line, shown with your own count and best; any number of plays solves it, fewer than known is "a new record"), copies in `pos.hand` (shown once with "× 8"), `pos.flares` = flares besides `pos.flare`, all playable in the same turn (solver: `s.fx`, `s.fp` = flares played; an effect that discards your flare takes the first). More than 50 actions reads "Unlimited actions".
+- Goals made for it: `flares`, `legsummons`, `empty` (no piece of either side left).
+- `wild.json` holds the positions with their solution (`sol`). The turns are too long to try every line: `node tools/puzzles/wild.js <id> [width] [randomness] [cap]` is a beam search that prints a line and its keys; `make.js` only plays `sol` back. So "shortest known" is not proven, and a wider search may beat it. `FAR` holds the measure of progress per goal; `skip` = cards left out of the search for speed.
+
 ## Making puzzles (`tools/puzzles/`)
 
 - `mine.js` searches the real turns with the most undos (`undo_seq` in games.json) and lists the goals that very few endings meet, with what every solution needs (extra action, a flare made usable, losing a piece of your own). Tasks not on offer (`*`) can be used with `change: {offer}`.
