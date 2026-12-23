@@ -340,7 +340,7 @@ function mkTurnView(T, redraw) {
   };
   const hints = T.free || mkSaved().hints;
   if (T.ret) {
-    const n = T.ret.length; prompt = `<b>Return cards</b><p class="mkask">You may also put other cards back at the bottom of their decks: click them in your hand. New ones are drawn at the end of the turn.</p><div class="mkbtns">${btn(n ? `Return ${n} card${n === 1 ? '' : 's'}` : 'Return nothing', () => {
+    const n = T.ret.length; prompt = `<b>Return cards</b><p class="mkask">Click other cards in your hand to put them back in their decks too. New ones are drawn at the end of the turn.</p><div class="mkbtns">${btn(n ? `Return ${n} card${n === 1 ? '' : 's'}` : 'Return nothing', () => {
       const t = { ...s, hand: s.hand.slice(), q: [] }; for (const c of T.ret) { if (/^Flare/.test(c)) { t.flare = -1; T.retd.f = true; } else { t.hand.splice(t.hand.indexOf(c), 1); T.retd[MKG.isLeg(c) ? 'l' : 'b'].push(c); } }
       const lines = n ? [`Return ${T.ret.join(', ')} to the bottom of the deck`] : []; if (n) T.hist.push({ s: t, lines, lab: null, last: [], path: [{ ...t, rt: 1 }] }); mkClear(T); }, '')}</div>`;
   } else if (eff) onSq = effect({ base: s, cands: MKG.clickable(s, opts), path: c => PZE.settle(c.t) }, mkSource(T));
@@ -366,11 +366,11 @@ function mkTurnView(T, redraw) {
   return { s, shown, b, prompt, onSq, btns, eff, live, canSummon, flare: kind('flare'), thaw: kind('thaw') };
 }
 // Hand cards of the turn being played. A card stays in the hand until its effect has finished.
-function mkHand(T, V) {
+function mkHand(T, V, ph) {
   const { s, live } = V, busy = V.eff, fl = /^Flare/.test(live) && s.flare < 0, hand = busy && live && !fl && !s.hand.includes(live) && live !== s.pend && live !== s.frozen ? [...s.hand, live] : s.hand;
-  const slot = (name, k, note) => `<button type="button" class="mkslot ${T.card && T.card.name === name ? 'on' : ''} ${T.ret && T.ret.includes(name) ? 'ret' : ''} ${V.canSummon(name) ? 'can' : ''}" data-hand="${esc(name)}" data-k="${k}" ${busy ? 'disabled' : ''} title="${esc(name)}">${mkCard(name)}<small>${esc(T.ret && T.ret.includes(name) ? 'returns to its deck' : note || (V.canSummon(name) ? 'can be summoned' : ''))}</small></button>`;
+  const slot = (name, k, note) => `<button type="button" class="mkslot ${T.card && T.card.name === name ? 'on' : ''} ${T.ret && T.ret.includes(name) ? 'ret' : ''} ${V.canSummon(name) ? 'can' : ''}" data-hand="${esc(name)}" data-k="${k}" ${busy ? 'disabled' : ''} title="${esc(name)}">${ph ? mkChip(name, V.shown.b, T.p, T.pos.flare) : mkCard(name)}<small>${esc(T.ret && T.ret.includes(name) ? 'returns to its deck' : note || (V.canSummon(name) ? 'can be summoned' : ''))}</small></button>`;
   const order = c => MKG.isLeg(c) ? 1 : 0;
-  return `<div class="mkhand">${hand.slice().sort((a, b) => order(a) - order(b)).map(c => slot(c, 'hand', c === live ? 'resolving' : '')).join('')}${s.pend ? slot(s.pend, 'pend', 'pending') : ''}${s.frozen ? slot(s.frozen, 'frozen', 'frozen effect: use it') : ''}${s.flare >= 0 ? slot(`Flare #${s.flare + 1}`, 'flare', V.flare ? 'usable now' : 'not usable now') : fl ? slot(live, 'flare', 'resolving') : ''}</div>`;
+  return `<div class="mkhand${ph ? ' mkchips' : ''}">${hand.slice().sort((a, b) => order(a) - order(b)).map(c => slot(c, 'hand', c === live ? 'resolving' : '')).join('')}${s.pend ? slot(s.pend, 'pend', 'pending') : ''}${s.frozen ? slot(s.frozen, 'frozen', 'frozen effect: use it') : ''}${s.flare >= 0 ? slot(`Flare #${s.flare + 1}`, 'flare', V.flare ? 'usable now' : 'not usable now') : fl ? slot(live, 'flare', 'resolving') : ''}</div>`;
 }
 function mkWireTurn(T, V, redraw, boardOf) {
   const B = $('#mkB'); B.onclick = ev => { const q = ev.target.closest('[data-sq]'); if (q && V.onSq) V.onSq(+q.dataset.sq); };
@@ -382,7 +382,7 @@ function mkWireTurn(T, V, redraw, boardOf) {
     if (k === 'flare') { if (!V.flare) return toast('Neither half of the flare is usable now.'); mkGo(T, V.flare); return redraw(); }
     if (k === 'frozen') { if (V.thaw) mkGo(T, V.thaw); return redraw(); }
     const same = T.card && T.card.name === name; mkClear(T); T.card = same ? null : { name, k }; redraw();
-    const box = $('#mkB').getBoundingClientRect(); if (T.card && (box.bottom < 200 || box.top > innerHeight - 100)) window.scrollTo({ top: Math.max(0, box.top + scrollY - 70) }); // on a phone the hand is below the board
+    const box = $('#mkB').getBoundingClientRect(); if (T.card && !$('.mkph') && (box.bottom < 200 || box.top > innerHeight - 100)) window.scrollTo({ top: Math.max(0, box.top + scrollY - 70) }); // on a phone the hand is below the board
   });
   const u = $('#mkUndo'); if (u) u.onclick = () => { mkUndo(T); redraw(); };
   const z = $('#mkReset'); if (z) z.onclick = () => { T.hist.length = 1; T.past = []; T.discarded = []; T.retd = { b: [], l: [], f: false }; mkClear(T); redraw(); };
@@ -427,13 +427,35 @@ function mkWords(line, p, opp = mkSide(1)) {
   const a = p ? opp : 'Mekari', b = p ? 'Mekari' : opp;
   return line.replace(/the opponent's (common|heroic|legendary) piece/g, (m, r) => `the ${b} ${r} piece`).replace(/your (common|heroic|legendary) piece/g, (m, r) => `the ${a} ${r} piece`).replace(/an enemy (common|heroic|legendary) piece/g, (m, r) => `the ${b} ${r} piece`).replace(/\byour\b/g, 'the').replace(/^The the/, 'The');
 }
+// What the two halves of flare number `flare` still need for side p on board b (own pieces positive): [label, missing, effect].
+const mkHalves = (b, p, flare) => { const c = MKG.counts(mkFlip(b, p)), f = S.cards.flares[flare], k = p ? -1 : 1; return f ? [['upper', f.heroic - k * (c.ou - c.mu), f.heroic_effect], ['lower', f.total - k * (c.on - c.mn), f.total_effect]] : []; };
 function mkPieces(b, p, s, flare, V, opp) {
   const c = MKG.counts(mkFlip(b, p)), f = S.cards.flares[flare], pc = (v, n) => `<span class="mkn"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">${mkPiece(v, 12, 12, 24, opp)}</svg><b>${n}</b></span>`;
-  const mine = p ? [c.on, c.ou] : [c.mn, c.mu], their = p ? [c.mn, c.mu] : [c.on, c.ou], up = their[1] - mine[1], low = their[0] - mine[0];
-  const half = (l, d, need, e) => `<span class="mkhalf ${d >= need ? 'on' : ''}" title="${esc(e)}">${l}: ${d >= need ? '✓ usable' : `${need - d} short`}</span>`;
-  return `<div class="mkcounts"><span>Pieces ${pc(1, c.mn)} ${pc(-1, c.on)}</span><span>Upgraded ${pc(1, c.mu)} ${pc(-1, c.ou)}</span>${f && s.flare >= 0 ? `<span>Flare #${flare + 1} ${half('upper', up, f.heroic, f.heroic_effect)} ${half('lower', low, f.total, f.total_effect)}</span>` : ''}</div>`;
+  const half = ([l, n, e]) => `<span class="mkhalf ${n <= 0 ? 'on' : ''}" title="${esc(e)}">${l}: ${n <= 0 ? '✓ usable' : `${n} short`}</span>`;
+  return `<div class="mkcounts"><span>Pieces ${pc(1, c.mn)} ${pc(-1, c.on)}</span><span>Upgraded ${pc(1, c.mu)} ${pc(-1, c.ou)}</span>${f && s.flare >= 0 ? `<span>Flare #${flare + 1} ${mkHalves(b, p, flare).map(half).join(' ')}</span>` : ''}</div>`;
 }
 const mkTaskCard = (t, cls, note) => `<div class="mktask ${cls}"><div class="cn" data-card="${esc(t)}">${artOn() ? artHTML(t) : `<b>${esc(t)}</b><p class="small">${esc(MKG.task(t).task)}</p>`}</div><small>${esc(note)}</small></div>`;
+/* The phone layout of a game: everything on one screen. Score, goals and board stay in place; the tabs at the bottom choose what is below the board (MK.pane). */
+const mkSmall = typeof matchMedia === 'function' ? matchMedia('(max-width:600px)') : { matches: false };
+if (mkSmall.addEventListener) mkSmall.addEventListener('change', () => { if (mkHere('play') && MK.g) mkRender(); });
+// A hand card as a small tile: formation, name, rank; for a flare how far each half is from usable.
+function mkChip(name, b, p, flare) {
+  if (/^Flare/.test(name)) return `<span class="mkcf mkfl" aria-hidden="true">✦</span><b>${esc(name)}</b><i>${b ? mkHalves(b, p, flare).map(([l, n]) => `${l} ${n <= 0 ? '✓' : `${n} short`}`).join('<br>') : 'Flare'}</i>`;
+  const own = mkCardOf(name), c = own || allCards().find(x => x.name === name), q = own && mkPattern(own);
+  return `<span class="mkcf" aria-hidden="true">${own ? `<svg viewBox="0 0 ${q.w} ${q.h}">${q.svg}</svg>` : patternHTML(c.pattern, Math.min(12, Math.floor(40 / Math.max(c.pattern.length, ...c.pattern.map(r => r.length))) - 1))}</span><b>${esc(name)}</b><i>${LEVEL[MKG.isLeg(name) ? 3 : c.level]}</i>`;
+}
+function mkPane(k) {
+  MK.pane = k; const el = $('.mkph'); if (!el) return; el.dataset.pane = k;
+  el.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === k)); const x = $('#mkPane'); x.scrollTop = k === 'log' ? 1e6 : 0;
+}
+// The cards in full size, side by side, to swipe through.
+function mkReader(names, at, choose) {
+  const d = document.createElement('dialog'); d.className = 'mkread'; d.setAttribute('aria-label', 'Cards');
+  d.innerHTML = `<div class="mkreads">${names.map(n => `<div class="mkreadc">${mkCard(n)}${mkBase(n) ? mkTerms(n) : ''}${choose && choose(n) ? `<button type="button" data-n="${esc(n)}">Choose this card</button>` : ''}</div>`).join('')}</div><button type="button" class="ghost" data-x>Back to the game</button>`;
+  document.body.append(d); d.onclose = () => d.remove(); d.showModal(); window.addEventListener('hashchange', () => d.close(), { once: true });
+  const row = d.firstChild, c = row.children[Math.max(0, names.indexOf(at))]; row.scrollLeft = c.offsetLeft - (row.clientWidth - c.offsetWidth) / 2;
+  d.onclick = e => { const n = e.target.closest('[data-n]'); if (n) { d.close(); choose(n.dataset.n)(); } else if (e.target === d || e.target.closest('[data-x]')) d.close(); };
+}
 function mkRender() {
   if (!mkHere('play') || !MK.g) return;
   const g = MK.g, p = g.toMove, opp = mkSide(1), human = !g.over && mkHuman(p), sc = MKG.scores(g), sv = mkSaved(), show = MK.show;
@@ -463,9 +485,9 @@ function mkRender() {
       if (mine.en) out.push(['Next summon', 'may use one enemy piece']); if (mine.vd) out.push(['Next summon', 'may use up to two empty squares as common pieces']); if (mine.poss) out.push(['Next summon', "uses the opponent's pieces"]);
       if (mine.mult > 1) out.push(['Destroyed pieces', `count ${mine.mult} times this turn`]);
     }
-    return `<div class="mkst">${out.map(([k, v]) => `<div><b>${k}</b> ${v}</div>`).join('')}</div>`;
-  };
-  const side = i => `<div class="mkside ${!g.over && p === i ? 'turn' : ''}"><span class="mkdot"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">${mkPiece(i ? -1 : 1, 15, 15, 30, opp)}</svg></span><div><b>${esc(mkSide(i))}</b><small>${mkHuman(i) ? 'played here' : 'computer'} · ${g.pl[i].deck.length} in deck</small></div><strong>${scoreNow(i)}</strong>${status(i)}</div>`;
+    return out;
+  }, stHTML = i => `<div class="mkst">${status(i).map(([k, v]) => `<div><b>${k}</b> ${v}</div>`).join('')}</div>`;
+  const side = i => `<div class="mkside ${!g.over && p === i ? 'turn' : ''}"><span class="mkdot"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">${mkPiece(i ? -1 : 1, 15, 15, 30, opp)}</svg></span><div><b>${esc(mkSide(i))}</b><small>${mkHuman(i) ? 'played here' : 'computer'} · ${g.pl[i].deck.length} in deck</small></div><strong>${scoreNow(i)}</strong>${stHTML(i)}</div>`;
   const phase = g.over ? '' : g.trig == null ? '' : g.phase === 'last' && g.trig === p ? 'Last turn of the game' : `End of the game: ${mkSide(1 - g.trig)} plays once more, then ${mkSide(g.trig)}`;
   let main = '';
   if (show) main = `<b>${esc(mkSide(L.p))}, turn ${show.turn + 1}</b><ol class="mksteps">${L.steps.map((x, i) => `<li class="${i === show.step ? 'on' : i > show.step ? 'later' : ''}"><button type="button" data-step="${i}">${x.lines.map(l => esc(mkWords(l, L.p))).join('<br>')}</button></li>`).join('') || '<li>Did nothing.</li>'}</ol>${L.claim && show.step >= L.steps.length - 1 ? `<p>Claims <b class="cn" data-card="${esc(L.claim)}">${esc(L.claim)}</b> for ${MKG.val(L.claim)}.</p>` : ''}
@@ -475,28 +497,58 @@ function mkRender() {
     const claims = met.map(t => `<button type="button" data-end="${esc(t)}">End turn and claim ${esc(t)} (${MKG.val(t)})</button>`).join(''), ks = V.s.sm[0] && T.hist.some(h => h.lab && h.lab[1] === 'Kiskin Spirit') ? [...g.pl[p].pile, ...T.hist.filter(h => h.lab && h.lab[0] === 'summon' && !MKG.isLeg(h.lab[1]) && h.lab[1] !== 'Kiskin Spirit').map(h => h.lab[1])] : [];
     main = `${back1 ? `<p class="small mkdid"><b>${esc(mkSide(lt.p))}:</b> ${esc(lt.steps.flatMap(x => x.lines).map(l => mkWords(l, lt.p)).join('. ') || 'did nothing')}.${lt.claim ? ` Claims <b class="cn" data-card="${esc(lt.claim)}">${esc(lt.claim)}</b> for ${MKG.val(lt.claim)}.` : ''} <button type="button" class="ghost" id="mkAgain">Watch again</button></p>` : ''}${V.prompt}${!V.eff && !T.ret && !T.card ? `${ks.length ? `<label class="small">Kiskin Spirit puts on top of the deck <select id="mkKis">${ks.reverse().map(c => `<option>${esc(c)}</option>`).join('')}</select></label>` : ''}<div class="mkbtns mkend">${claims}<button type="button" class="${met.length ? 'ghost' : V.s.act > 0 ? 'ghost' : ''}" data-end="">${met.length ? 'End turn without claiming' : 'End turn'}</button></div>` : ''}`;
   } else main = `<b>${esc(mkSide(p))} is played by the computer</b><p class="mkask" role="status">${MK.err ? esc(MK.err) : MK.pause ? 'Paused.' : 'Thinking…'}</p>${!mkHuman(0) && !mkHuman(1) || MK.err ? `<div class="mkbtns"><button type="button" class="ghost" id="mkPause">${MK.pause || MK.err ? 'Go on' : 'Pause'}</button></div>` : ''}`;
-  const handOf = i => { const q = g.pl[i]; return `<div class="mkhand">${[...q.hand, ...(q.pend ? [q.pend] : []), ...q.legends, ...(q.flare >= 0 ? [`Flare #${q.flare + 1}`] : [])].map(c => `<div class="mkslot">${mkCard(c)}<small></small></div>`).join('')}</div>`; };
+  const handNames = i => { const q = g.pl[i]; return [...q.hand, ...(q.pend ? [q.pend] : []), ...q.legends, ...(q.flare >= 0 ? [`Flare #${q.flare + 1}`] : [])]; };
+  const handOf = i => `<div class="mkhand">${handNames(i).map(c => `<div class="mkslot">${mkCard(c)}<small></small></div>`).join('')}</div>`;
   const shownHand = T ? p : mkHuman(0) ? 0 : mkHuman(1) ? 1 : 0, bothPeople = mkHuman(0) && mkHuman(1), open = V && T.hist.length === 1 && !V.eff && !T.card;
   const back = (() => { for (let i = log.length - 1; i >= 0; i--) if (mkHuman(log[i].p)) return i; return -1; })();
   const noteCard = MK.noteCard || (V && V.live && mkBase(V.live) ? V.live : T && T.card && mkBase(T.card.name) ? T.card.name : '');
   const logs = mkLogsHTML(T, show, i => g.over || sv.both || i === shownHand && !(bothPeople && !T)), lb = $('#mkLogB'), keepTop = lb && MK.logLen === log.length ? lb.scrollTop : null; MK.logLen = log.length;
+  const opts = `<div class="mkopts small"><label><input type="checkbox" id="mkHints" ${sv.hints ? 'checked' : ''}> Show which cards can be summoned, and where</label><label><input type="checkbox" id="mkBoth" ${sv.both ? 'checked' : ''}> Show the other hand</label></div>`, swap = open && g.pl[p].hand.length && g.pl[p].deck.length ? `<details class="small" ${MK.swapOpen ? 'open' : ''} id="mkSwapD"><summary>Swap a card for testing</summary><div class="mkform"><label>Put back <select id="mkSwOut">${g.pl[p].hand.map(c => `<option>${esc(c)}</option>`).join('')}</select></label><label>Take from the deck <select id="mkSwIn">${g.pl[p].deck.slice().sort().map(c => `<option>${esc(c)}</option>`).join('')}</select></label><button type="button" class="ghost" id="mkSw">Swap</button></div></details>` : '', note = `<h3>Add a note <span class="small muted">Kept with turn ${mkNoteAt().turn}</span></h3><div class="mknote"><select id="mkNoteC" aria-label="About">${['', ...mkCards().map(c => c.name)].map(c => `<option value="${esc(c)}" ${c === noteCard ? 'selected' : ''}>${esc(c || 'The game in general')}</option>`).join('')}</select><textarea id="mkNote" rows="2" aria-label="Note" placeholder="What worked, what felt off?">${esc(MK.note || '')}</textarea><button type="button" id="mkNoteGo">Save note</button></div>`;
+  const quit = `<button type="button" class="ghost" id="mkQuit">${g.over ? 'Close' : 'Stop this game'}</button>`, take = back >= 0 && !show && !g.over ? `<button type="button" class="ghost" id="mkTake">Take back my last turn</button>` : '';
+  const ph = mkSmall.matches && !g.over, hidden = !T && bothPeople, few = show || (V && !T.ret && (T.card || V.eff || met.length || (V.s.act <= 0 && !V.flare)));
+  const chips = i => `<div class="mkhand mkchips">${handNames(i).map(c => `<div class="mkslot">${mkChip(c, V ? V.shown.b : nowB || g.board, i, g.pl[i].flare)}</div>`).join('')}</div>`;
+  const phone = () => {
+    const pane = MK.pane = MK.pane || 'cards', c = MKG.counts(L ? nowB : V ? mkFlip(s.b, p) : g.board), pc = (v, n) => `<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">${mkPiece(v, 12, 12, 24, opp)}</svg>${n}`;
+    const box = i => { const more = status(i).slice(1).map(x => x[0].replace(/<[^>]*>/g, '')).join(', '), n = i ? [c.on, c.ou] : [c.mn, c.mu], k = i ? -1 : 1; return `<button type="button" class="mkside ${p === i ? 'turn' : ''}" data-tab="goals"><span><b>${esc(mkSide(i))}</b><small aria-label="${n[0]} pieces, ${n[1]} upgraded">${pc(k, n[0])} ${pc(2 * k, n[1])}${more ? ` <em>${esc(more)}</em>` : ''}</small></span><strong>${scoreNow(i)}</strong></button>`; };
+    const goal = (t, cls, nt) => `<div class="mkgoal ${cls}"><b>${esc(t)}</b> <span>${nt}</span><p>${esc(MKG.task(t).task)}</p></div>`, pts = t => `${MKG.val(t)} point${MKG.val(t) === 1 ? '' : 's'}`;
+    return `<div class="mkplay mkph ${few ? 'few' : ''}" data-pane="${pane}"><div class="mkscore">${box(0)}${box(1)}</div>${phase ? `<p class="mkphase">${esc(phase)}</p>` : ''}
+      <button type="button" class="mkgoals" data-tab="goals" aria-label="Goals: ${esc(g.offer.join(', '))}">${g.offer.map(t => `<span class="${met.includes(t) ? 'met' : ''}">${met.includes(t) ? '✓ ' : ''}${esc(t)} <b>${MKG.val(t)}</b></span>`).join('')}</button>
+      <div id="mkB">${board}</div>
+      <div class="mkprompt" id="mkP">${main}</div>
+      <div id="mkPane" data-nocard><section data-p="cards">${T ? mkHand(T, V, true) : hidden ? '<p class="small muted">Cards are hidden until the next turn starts.</p>' : chips(shownHand)}</section>
+        <section data-p="goals">${g.offer.map(t => goal(t, met.includes(t) ? 'met' : '', met.includes(t) ? `met now, ${pts(t)}` : pts(t))).join('')}${g.next ? goal(g.next, 'next', `next, ${pts(g.next)}`) : ''}${[0, 1].map(i => `<div class="mkgoal"><b>${esc(mkSide(i))}</b>${stHTML(i)}</div>`).join('')}</section>
+        <section data-p="log">${logs[1]}${logs[0]}</section>
+        <section data-p="more"><div class="mkbtns">${T ? `<button type="button" class="ghost" id="mkReset" ${T.past.length > 1 ? '' : 'disabled'}>Restart turn</button>` : ''}${take}${quit}</div>${opts}${sv.both ? `<h4>${esc(mkSide(1 - shownHand))} hand</h4>${chips(1 - shownHand)}` : ''}${swap}${note}
+          <p class="mkmore"><a href="#/mekari/rules">Rules</a><a href="#/mekari/cards">All cards</a><a href="#/mekari/notes">Notes and results</a><a href="#/stats">Stats</a></p></section></div>
+      <nav class="mktabs" aria-label="Below the board">${[['cards', 'Cards'], ['goals', 'Goals'], ['log', 'Log'], ['more', 'More']].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${k === pane}">${l}</button>`).join('')}<button type="button" id="mkReadB" ${hidden ? 'disabled' : ''}>Read cards</button><button type="button" id="mkUndo" ${T && T.past.length > 1 ? '' : 'disabled'}>Undo</button></nav></div>`;
+  };
   const typing = document.activeElement && document.activeElement.id === 'mkNote';
-  $('#mk').innerHTML = `<div class="mkgrid mkplay"><div class="mkleft"><div class="panel">
+  const pt = $('#mkPane'), paneTop = pt ? pt.scrollTop : 0, row = $('.mkph .mkchips'), rowLeft = row ? row.scrollLeft : 0;
+  $('#mk').innerHTML = ph ? phone() : `<div class="mkgrid mkplay"><div class="mkleft"><div class="panel">
       <div class="mkscore">${side(0)}${side(1)}</div>${phase ? `<p class="mkphase">${esc(phase)}</p>` : ''}
       <div id="mkB">${board}</div>
-      <div class="mkbar">${T ? mkUndoBar(T) : ''}${back >= 0 && !show && !g.over ? `<button type="button" class="ghost" id="mkTake">Take back my last turn</button>` : ''}<button type="button" class="ghost" id="mkQuit">${g.over ? 'Close' : 'Stop this game'}</button></div></div>
+      <div class="mkbar">${T ? mkUndoBar(T) : ''}${take}${quit}</div></div>
       <div class="panel mktp"><h3>Tasks</h3><div class="mktasks">${g.offer.map(t => mkTaskCard(t, met.includes(t) ? 'met' : '', met.includes(t) ? 'met now' : `${MKG.val(t)} point${MKG.val(t) === 1 ? '' : 's'}`)).join('')}${g.next ? mkTaskCard(g.next, 'next', 'next') : ''}</div></div>
       ${logs[0]}
       ${logs[1]}</div>
     <div class="mkright"><div class="panel mkprompt" id="mkP">${main}</div>
       ${V ? `<div class="panel mkslim">${mkPieces(s.b, p, s, T.pos.flare, V, opp)}</div>` : ''}
       <div class="panel"><h3>${T || bothPeople ? `${esc(mkSide(shownHand))} hand` : mkHuman(shownHand) ? 'Your hand' : `${esc(mkSide(shownHand))} hand`}</h3>${T ? mkHand(T, V) : bothPeople && !g.over ? '<p class="small muted">Hidden until the next turn starts.</p>' : handOf(shownHand)}
-        <div class="mkopts small"><label><input type="checkbox" id="mkHints" ${sv.hints ? 'checked' : ''}> Show which cards can be summoned, and where</label><label><input type="checkbox" id="mkBoth" ${sv.both ? 'checked' : ''}> Show the other hand</label></div>
+        ${opts}
         ${sv.both ? `<h4>${esc(mkSide(1 - shownHand))} hand</h4>${handOf(1 - shownHand)}` : ''}
-        ${open && g.pl[p].hand.length && g.pl[p].deck.length ? `<details class="small" ${MK.swapOpen ? 'open' : ''} id="mkSwapD"><summary>Swap a card for testing</summary><div class="mkform"><label>Put back <select id="mkSwOut">${g.pl[p].hand.map(c => `<option>${esc(c)}</option>`).join('')}</select></label><label>Take from the deck <select id="mkSwIn">${g.pl[p].deck.slice().sort().map(c => `<option>${esc(c)}</option>`).join('')}</select></label><button type="button" class="ghost" id="mkSw">Swap</button></div></details>` : ''}</div>
-      <div class="panel mklate"><h3>Add a note <span class="small muted">Kept with turn ${mkNoteAt().turn}</span></h3><div class="mknote"><select id="mkNoteC" aria-label="About">${['', ...mkCards().map(c => c.name)].map(c => `<option value="${esc(c)}" ${c === noteCard ? 'selected' : ''}>${esc(c || 'The game in general')}</option>`).join('')}</select><textarea id="mkNote" rows="2" aria-label="Note" placeholder="What worked, what felt off?">${esc(MK.note || '')}</textarea><button type="button" id="mkNoteGo">Save note</button></div></div>
+        ${swap}</div>
+      <div class="panel mklate">${note}</div>
     </div></div>`;
   /* wiring */
+  if (ph) {
+    const el = $('.mkph'), box = $('#mkPane'), pr = $('#mkP'), cur = pr.querySelector('.mksteps .on');
+    el.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => mkPane(b.dataset.tab === MK.pane && !b.closest('.mktabs') ? 'cards' : b.dataset.tab));
+    $('#mkB').addEventListener('click', () => { if (el.dataset.pane !== 'cards') mkPane('cards'); }, true);
+    if (cur) pr.scrollTop = cur.offsetTop - pr.offsetTop - 20;
+    $('#mkReadB').onclick = () => mkReader(handNames(shownHand), T && T.card ? T.card.name : V && V.live, n => { const b = [...document.querySelectorAll('#mkPane button[data-hand]')].find(x => x.dataset.hand === n); return b && !b.disabled && !(T.card && T.card.name === n) ? () => { mkPane('cards'); b.click(); } : null; });
+    const hand = $('.mkph .mkchips'), sel = hand && hand.querySelector('.on'); if (hand) hand.scrollLeft = sel ? sel.offsetLeft - hand.offsetLeft - 40 : rowLeft;
+    box.scrollTop = el.dataset.pane === 'log' ? 1e6 : paneTop;
+  }
   if (T) mkWireTurn(T, V, mkRender, boardOf);
   const on = (id, f) => { const el = $('#' + id); if (el) el.onclick = f; };
   document.querySelectorAll('[data-end]').forEach(el => el.onclick = () => mkEnd(el.dataset.end || null));
@@ -532,7 +584,7 @@ function mkEnd(claim) {
   const g = MK.g, T = MK.T, s = mkNow(T), kis = $('#mkKis');
   // Steps: one per action, flare, warp or thaw, with everything that followed from it.
   const steps = []; for (const h of T.hist.slice(1)) { if (h.lab || !steps.length) steps.push({ lab: h.lab, lines: h.lines.slice(), b: Array.from(h.s.b) }); else { const o = steps[steps.length - 1]; o.lines.push(...h.lines); o.b = Array.from(h.s.b); } }
-  mkFinish({ s, claim, steps: steps.filter(x => x.lines.length), path: [T.hist[0].s, ...T.hist.flatMap(h => h.path || [])], start: Array.from(T.hist[0].s.b), ret: T.retd, discarded: T.discarded, kiskin: kis ? kis.value : null }); window.scrollTo({ top: 0 }); mkRender();
+  mkFinish({ s, claim, steps: steps.filter(x => x.lines.length), path: [T.hist[0].s, ...T.hist.flatMap(h => h.path || [])], start: Array.from(T.hist[0].s.b), ret: T.retd, discarded: T.discarded, kiskin: kis ? kis.value : null }); MK.pane = 'cards'; window.scrollTo({ top: 0 }); mkRender();
 }
 // The computer's turn, worked out in a worker.
 function mkThink() {
