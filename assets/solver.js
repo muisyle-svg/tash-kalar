@@ -99,7 +99,7 @@ const SV = (() => {
   const quiet = f => { const r = REC; REC = false; try { return f(); } finally { REC = r; } };
   const clone = s => { const t = clone0(s); if (REC) t.ops = s.ops; return t; };
   const clone0 = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
-    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, fab: s.fab, ofab: s.ofab, ogw: s.ogw, mek: s.mek, fx: s.fx, fp: s.fp });
+    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, fab: s.fab, ofab: s.ofab, ogw: s.ogw, mek: s.mek, fx: s.fx, fp: s.fp, bd: s.bd });
   // Boards are copied for every position looked at. Chrome's engine copies a plain array much faster than an Int8Array (short turns
   // took about half the time, 2026-12-21); Safari's (every iPhone browser) is the other way round. Same results either way.
   const PLAIN = typeof navigator !== 'undefined' && /Chrome\//.test(navigator.userAgent || '') || typeof process !== 'undefined' && !!process.versions && !!process.versions.v8 && !process.versions.bun;
@@ -724,7 +724,7 @@ const SV = (() => {
     // Play a warp effect from hand (not on your first turn, not while you have a pending being).
     if (!s.first && !s.pend) for (const c of new Set(s.hand)) if (W[c]) { const t = clone(s); t.lab = ['warp', c]; const h = t.hand.slice(); h.splice(h.indexOf(c), 1); t.hand = h; t.pend = c; if (c === 'Eternal Emperor') t.ee = 1; t.q.push({ k: '~' + c }); out.push(t); }
     if (s.act > 0) {
-      const base = clone(s); fireBomb(base);
+      const base = clone(s); fireBomb(base); base.bd = 0;
       // Summon a being (hand or pending being).
       for (const name of new Set([...s.hand, ...(s.pend ? [s.pend] : [])])) {
         if (!CARD[name]) continue;
@@ -738,6 +738,9 @@ const SV = (() => {
     }
     return out;
   }
+  // By hand the Bomb goes off right after its summoning, as on the card, when an action is left. bd = 1: that action still has to be taken
+  // (the search lets it go off with the next action, which ends in the same position).
+  function blow(s) { if (s.bomb < 0 || s.act <= 0 || s.q.length) return null; REC = true; try { const t = clone(s); t.ops = []; t.lab = null; fireBomb(t); t.bd = 1; return t; } finally { REC = false; } }
   let DISC_ANY = false;
   const NEEDS_DISC = s => [...s.hand, s.pend, s.frozen].some(c => c === 'Ziggurat Sentinel' || c === 'Frozen Chest' || /Shadow Twin/.test(c || ''));
 
@@ -1747,7 +1750,7 @@ const SV = (() => {
     const d = DISC_ANY; REL = null; REC = true; DISC_ANY = true; HAND = !flat;
     try { const t = clone(s); t.ops = []; t.lab = null; return successors(t, {}); } finally { REC = HAND = false; DISC_ANY = d; }
   }
-  return { persist, setCards, solve, choices, judge, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, fabSpots, hash, placements, CARD: () => CARD, at, xy, readyCost, patternGap, spotCount, NEI: () => NEI, CENTRAL: () => CENTRAL, placementsFor, RED, GREEN, SQS, colorKey, summonKey, H2BAR } };
+  return { persist, setCards, solve, choices, blow, judge, bestMove, flareReady, TASKS, MODELLED, BMW, _: { initState, successors, fabSpots, hash, placements, CARD: () => CARD, at, xy, readyCost, patternGap, spotCount, NEI: () => NEI, CENTRAL: () => CENTRAL, placementsFor, RED, GREEN, SQS, colorKey, summonKey, H2BAR } };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = SV;

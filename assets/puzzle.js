@@ -9,7 +9,7 @@ const PZE = (() => {
   const pc = v => `${v > 0 ? 'your' : "the opponent's"} ${RK[Math.abs(v)]} piece`;
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
   // Everything that makes two positions different for the rest of the turn.
-  const sig = s => JSON.stringify([Array.from(s.b), s.act, s.hand, s.pend, s.frozen, s.flare, s.disc, s.gw, s.sup, s.d, s.sm, s.en, s.poss, s.vd, s.mult, s.du, s.bomb, s.ee, s.mot || 0, s.xd, s.al || 0, s.q, ...(s.fx || s.fp > 1 ? [s.fx, s.fp] : [])]);
+  const sig = s => JSON.stringify([Array.from(s.b), s.act, s.hand, s.pend, s.frozen, s.flare, s.disc, s.gw, s.sup, s.d, s.sm, s.en, s.poss, s.vd, s.mult, s.du, s.bomb, s.ee, s.mot || 0, s.xd, s.al || 0, s.q, ...(s.fx || s.fp > 1 ? [s.fx, s.fp] : []), ...(s.bd ? ['bd'] : [])]);
   // Short key of a position, used to store solutions (data/puzzles.json).
   const key = s => { const t = sig(s); let a = 0x811c9dc5, b = 0x9e3779b1; for (let i = 0; i < t.length; i++) { a = Math.imul(a ^ t.charCodeAt(i), 0x01000193); b = Math.imul(b ^ t.charCodeAt(i), 0x5bd1e995); b ^= b >>> 15; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 
@@ -84,6 +84,7 @@ const PZE = (() => {
   }
   // The text lines for going from s to t.
   function describe(s, t) {
+    if (t.bd && !s.bd) return ['The Bomb explodes', ...opsText(s.b, t.ops || []).map(cap)];
     const l = t.lab, out = []; let ops = t.ops || [];
     if (l) {
       out.push(labelText(t));
@@ -225,7 +226,8 @@ const PZE = (() => {
   const start = pos => settle(sv()._.initState(pos))[0];
   // Play a stored solution: the list of [state, ...] stops, one per choice; null when it no longer fits the rules.
   function walk(pos, sol) {
-    const out = [[start(pos)]]; for (const k of sol) { const p = out[out.length - 1], t = options(p[p.length - 1]).find(t => key(t) === k); if (!t) return null; out.push(settle(t)); } return out;
+    const out = [[start(pos)]]; for (const k of sol) { const p = out[out.length - 1], last = p[p.length - 1], at = x => options(x).find(t => key(t) === k); let t; const b = sv().blow(last);
+      if (b && (t = at(b))) p.push(b); else t = at(last); if (!t) return null; out.push(settle(t)); } return out;
   }
   return { nm, cap, sig, clicks, wayOf, key, options, settle, describe, opsText, sideText, labelText, clickable, modes, modeText, moveText, askText, narrow, opening, soFar, fold, summonsOn, goalText, goalNote, reached, WANTS, check, gained, start, walk };
 })();
@@ -392,7 +394,7 @@ function pzOpen(p, fresh) {
   PZ = { p, hist: [{ s: PZE.start(p.pos), lines: [], path: [] }], card: null, sq: null, clicks: null, res: null, sol: null, at: 0, past: [], t: old.t || 0, tries: old.tries || 0, seen: !!old.seen, done: !!old.done, deck: fresh && PZ ? PZ.deck : null };
   if (!fresh) for (const keys of old.h || []) { // take up a turn in progress again
     const from = PZ.hist[PZ.hist.length - 1].s, path = []; let a = from;
-    for (const k of keys) { a = PZE.options(a).find(t => PZE.key(t) === k); if (!a) break; path.push(a); }
+    for (const k of keys) { a = PZE.options(a).find(t => PZE.key(t) === k) || [SV.blow(a)].find(t => t && PZE.key(t) === k); if (!a) break; path.push(a); }
     if (!a || !path.length) break;
     pzMark(); PZ.hist.push(pzStop(from, path));
   }
@@ -420,7 +422,7 @@ const pzNow = () => PZ.sol ? PZ.sol[PZ.at] : PZ.hist[PZ.hist.length - 1];
 // One stop of the turn: the choice made plus everything that followed without a choice.
 function pzStop(from, path) { const lines = []; let a = from; const ch = new Set(); path.forEach(t => { lines.push(...PZE.describe(a, t)); a.b.forEach((v, i) => { if (v !== t.b[i]) ch.add(i); }); a = t; }); return { s: a, lines, keys: path.map(PZE.key), head: !!path[0].lab, last: [...ch] }; }
 const pzClear = () => { PZ.card = PZ.sq = PZ.clicks = PZ.mode = PZ.pick = PZ.res = null; };
-function pzPlay(path) { PZ.hist.push(pzStop(pzNow().s, path)); pzClear(); PZ.fresh = true; pzRender(); }
+function pzPlay(path) { const b = SV.blow(path[path.length - 1]); if (b) path = [...path, b]; PZ.hist.push(pzStop(pzNow().s, path)); pzClear(); PZ.fresh = true; pzRender(); }
 const pzPlays = hist => hist.filter(h => h.head).length;
 function pzSolution(p) { const w = PZE.walk(p.pos, p.sol); return w && w.slice(1).map((path, i) => pzStop(w[i][w[i].length - 1], path)); }
 /* ---------- windows: how to play, result ---------- */
@@ -446,7 +448,10 @@ function pzWon(p, res) {
     <div class="pzdb">${next ? `<a class="pzpill dark" id="pzNext" href="#/puzzles/${next.id}">Next: ${esc(pzName(next))}</a>` : '<a class="pzpill dark" href="#/puzzles">All puzzles</a>'}${pzOnMap() ? '<a class="pzpill" href="#/puzzles">Back to the map</a>' : ''}<button class="pzpill" id="pzShare">Share</button><button class="pzpill" data-close>View board</button></div>`, 'Puzzle solved');
   d.querySelector('#pzShare').onclick = async e => { const b = e.currentTarget; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } } catch (err) { if (err.name !== 'AbortError') b.textContent = 'Could not copy'; } };
 }
+// The Bomb that has just gone off, left on the board instead: then its summoning is the last action.
+function pzKeepBomb() { const h = PZ.hist.pop(), from = pzNow().s; let a = from; const path = []; for (const k of h.keys.slice(0, -1)) { a = PZE.options(a).find(t => PZE.key(t) === k); path.push(a); } PZ.hist.push(pzStop(from, path)); pzClear(); pzRender(); }
 function pzSubmit(p, s) {
+  if (s.bd) return toast('The Bomb only explodes if another action follows. Take one more action first.', 4500);
   const r = PZE.check(p.pos, p.goals, s), ok = r.met.every(Boolean); pzClear(); PZ.res = { ...r, ok };
   if (!ok) { if (!PZ.done) PZ.tries++; pzRender(); $('#pzB').classList.add('shake'); toast(p.goals.length > 1 ? `Not yet: ${r.met.filter(Boolean).length} of ${p.goals.length} goals met` : 'Not yet', 2500); return; }
   if (!PZ.done) {
@@ -505,7 +510,7 @@ function pzRender() {
       if (PZ.sq == null) { b.click = s.act > 0 ? SV._.SQS : []; // every square looks the same: finding where a being fits is part of the puzzle
       onSq = i => { if (s.act <= 0) return; if (!sqs.includes(i)) return toast(`${name} cannot be summoned on ${PZE.nm(i)}.`); const ways = PZE.summonsOn(sm, name, i); if (ways.length === 1) pzPlay(PZE.settle(ways[0].t)); else { PZ.sq = i; PZ.clicks = PZ.mode = PZ.pick = null; pzRender(); } }; }
     } else {
-      prompt = `<b>${pzFree(s) ? 'Unlimited actions' : s.act > 0 ? `${s.act} action${s.act === 1 ? '' : 's'} left` : 'No actions left'}</b><p>${s.act > 0 ? `${s.hand.length || s.pend ? 'Choose a card to use it, or click' : 'Click'} an empty square to place a common piece.` : 'You can still use a flare, a warp or a frozen effect if you have one. Otherwise, submit your turn.'}</p>`;
+      prompt = `<b>${pzFree(s) ? 'Unlimited actions' : s.act > 0 ? `${s.act} action${s.act === 1 ? '' : 's'} left` : 'No actions left'}</b><p>${s.act > 0 ? `${s.hand.length || s.pend ? 'Choose a card to use it, or click' : 'Click'} an empty square to place a common piece.` : 'You can still use a flare, a warp or a frozen effect if you have one. Otherwise, submit your turn.'}</p>${s.bd ? `<p>The Bomb exploded because another action follows. Take that action before you submit.</p><div class="pzbtns">${btn('Make the Bomb my last action (no explosion)', pzKeepBomb)}</div>` : s.bomb >= 0 && s.act > 0 ? '<p>If you take another action, the Bomb explodes first.</p>' : ''}`;
       b.quiet = true; onSq = i => { if (places.has(i)) pzPlay(PZE.settle(places.get(i))); };
       b.click = [...places.keys()];
     }

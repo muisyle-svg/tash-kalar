@@ -24,6 +24,7 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 - The window asks only what the board cannot show: `modes` = the same square could mean two things (move or upgrade, rank of Storm Elemental's piece), either/or cards (`MENU`), stopping early, and options off the board (gain an action, discard).
 - A summon that fits in several ways goes straight to its effect over all ways (`fold`); only a missing piece in the supply asks first which piece to pick up. Steps with one option play themselves (`settle`).
 - The card stays in the hand, marked "resolving", until its effect has finished. Reset also works while the solution is showing.
+- The Bomb goes off right after its summoning when an action is left (`SV.blow`, Alex 2026-12-23: with the blast shown only at the next action it looked as if nothing happened); the turn cannot be submitted before that action is taken, or the player keeps the Bomb as the last action. `walk` shows stored solutions the same way.
 - `check` judges the end of the turn with the solver's `judge` (tiebreakers included). solver.js is loaded only on this page.
 - Not supported: Time Elemental's extra turn, so its positions are left out. Cards drawn or returned do not matter within one turn.
 
