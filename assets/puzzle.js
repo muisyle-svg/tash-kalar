@@ -555,12 +555,13 @@ function pzRender() {
     const x = btns[+el.dataset.b]; el.onclick = x.go; if (!x.prev) return;
     const o = { s: { ...shown, b: x.prev }, next: [], sel: [] }; const F = $('#pzF'); el.onmouseenter = el.onfocus = () => { B.innerHTML = board(o); F.innerHTML = pzFlare(o.s, p, true); }; el.onmouseleave = el.onblur = () => { B.innerHTML = board({}); F.innerHTML = pzFlare(shown, p, view); };
   });
+  const toBoard = () => { if ($('#pzB').getBoundingClientRect().top < 56) $('#pzB').scrollIntoView({ block: 'start', behavior: 'smooth' }); }; // on a phone the hand is below the board
   document.querySelectorAll('.pzc').forEach(el => el.onclick = () => {
     const k = el.dataset.cardK, name = el.dataset.name; PZ.sq = PZ.clicks = PZ.mode = PZ.pick = null;
-    if (k === 'flare') { const t = kind('flare', +name.slice(7) - 1); if (t) pzPlay(PZE.settle(t)); else toast(`Neither half of ${many ? name : 'your flare'} is usable now.`); return; }
+    if (k === 'flare') { const t = kind('flare', +name.slice(7) - 1); if (t) { pzPlay(PZE.settle(t)); toBoard(); } else toast(`Neither half of ${many ? name : 'your flare'} is usable now.`); return; }
     if (k === 'frozen') return pzPlay(PZE.settle(kind('thaw')));
     PZ.card = PZ.card && PZ.card.name === name && PZ.card.k === k ? null : { name, k }; pzRender();
-    if (PZ.card && $('#pzB').getBoundingClientRect().top < 56) $('#pzB').scrollIntoView({ block: 'start', behavior: 'smooth' }); // on a phone the hand is below the board
+    if (PZ.card) toBoard();
   });
   $('#pzF').onclick = ev => { if (ev.target.closest('#pzFl') && canFl) pzPlay(PZE.settle(canFl)); };
   document.querySelectorAll('.pzlog [data-at]').forEach(el => el.onclick = () => { PZ.at = +el.dataset.at; pzRender(); });
