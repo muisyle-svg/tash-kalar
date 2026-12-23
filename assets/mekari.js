@@ -173,7 +173,7 @@ async function pageMekari(tab, arg) {
   try { await mkLoadData(); } catch (e) { $('#app').innerHTML = `<p class="bad">Could not load the page: ${esc(e.message)}</p>`; return; }
   tab = ['try', 'cards', 'rules', 'notes'].includes(tab) ? tab : 'play'; MK.tab = tab;
   if (MK.show) MK.show = null;
-  $('#app').innerHTML = `${MK_DEFS}<div class="mkhead"><h1>Mekari playtest</h1><nav class="tabs">${[['play', 'Play a game'], ['try', 'Try a card'], ['cards', 'Cards'], ['rules', 'Rules'], ['notes', 'Notes and results']].map(([k, l]) => `<a href="#/mekari${k === 'play' ? '' : '/' + k}" class="${k === tab ? 'on' : ''}" ${k === tab ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav></div><div id="mk"></div>`;
+  $('#app').innerHTML = `${MK_DEFS}<div class="mkhead"><h1>Mekari playtest</h1><nav class="tabs">${[['play', 'Play a game'], ['try', 'Try a card'], ['cards', 'Cards'], ['rules', 'Rules'], ['notes', 'Notes and results']].map(([k, l]) => `<a href="#/mekari${k === 'play' ? '' : '/' + k}" class="${k === tab ? 'on' : ''}" ${k === tab ? 'aria-current="page"' : ''}>${l}</a>`).join('')}</nav>${mkFaceSwitch()}</div><div id="mk"></div>`;
   ({ play: mkPlay, try: () => mkTry(decodeURIComponent(arg || '')), cards: mkCardsPage, rules: mkRulesPage, notes: mkNotesPage })[tab]();
   if (tab === 'notes' || !MK.synced) mkSync();
 }
@@ -197,11 +197,44 @@ function mkPattern(c, u = 27) {
   return { svg: o, w: w * u + 4, h: p.length * u + 4 };
 }
 const mkRankIcon = r => r === 1 ? '<path d="M-6 5L0-6L6 5Z" fill="#f0cf83"/>' : '<path d="M-6 0L0-9L6 0ZM-6 9L0 0L6 9Z" fill="#f0cf83"/>';
+// Two sets of card faces: 'painted' (img/mekari/, laid out like the printed cards) and 'drawn' (mekari-art.js). A choice per browser.
+const mkFace = () => mkRead('tk-mekari-art', 'painted') === 'drawn' ? 'drawn' : 'painted';
+const mkFaceSwitch = () => `<span class="mkface" role="group" aria-label="Card art"><span class="small muted">Card art</span>${[['painted', 'Painted'], ['drawn', 'Drawn']].map(([k, l]) => `<button type="button" data-face="${k}" aria-pressed="${k === mkFace()}">${l}</button>`).join('')}</span>`;
+if (typeof document !== 'undefined') document.addEventListener('click', e => { // swaps the cards where they are, so nothing under way is lost
+  const b = e.target.closest && e.target.closest('[data-face]'); if (!b) return;
+  store.set('tk-mekari-art', b.dataset.face); document.querySelectorAll('[data-face]').forEach(x => x.setAttribute('aria-pressed', x.dataset.face === b.dataset.face));
+  document.querySelectorAll('.mkc[data-mk]').forEach(x => { x.outerHTML = mkCard(x.dataset.mk, x.hasAttribute('data-mini')); });
+});
+// Where the formation goes over the painting: l(eft), r(ight) or c(entre); its last row always ends just above the text.
+const MK_GRID = { Shifter: 'l', Redirector: 'c', Actuator: 'r', Transposer: 'c', Adjuster: 'r', Leverguard: 'r', 'Flipper Robot': 'l', Duplicator: 'c', Magnetar: 'r', 'Mass Driver': 'r', 'Chain Warden': 'l', 'Conveyor Belt': 'c', 'Iron Marshal': 'r', Fabricator: 'r', 'Reactor Knight': 'l', Dynamo: 'r', 'Assembly Master': 'r', 'Ram Unit': 'c' };
+const MK_WRENCH = 'M-1.5-5V6.2A2.4 2.4 0 1 0 1.5 6.2V-5A3.9 3.9 0 0 0 2.7-11.4V-8L0-6.6L-2.7-8V-11.4A3.9 3.9 0 0 0-1.5-5Z'; // common = one wrench, heroic = two crossed, like the swords of the Imperial cards
+const mkWrench = (a, s) => `<path d="${MK_WRENCH}" transform="rotate(${a}) scale(${s})" fill="#33261b"/>`;
+function mkPaintedGrid(c, mini) {
+  const p = c.twin ? c.pattern.map(r => r.replace('r', 'S')) : c.pattern, h = p.length, w = Math.max(...p.map(r => r.length)), u = Math.min(28.5, 118 / h) * (mini ? Math.min(1.75, 226 / (w * 28.5), 4.4 / h) : 1), side = MK_GRID[c.name];
+  const x0 = side === 'c' || mini ? 125 - w * u / 2 : side === 'l' ? 17 : 233 - w * u, y0 = 281 - h * u, over = 4; let o = '', top = '';
+  const S = p.flatMap((r, y) => [...r].map((ch, x) => ({ ch, x, y }))).find(q => q.ch === 'S' || q.ch === 'X'), line = d => `<path d="${d}" stroke="#2a1a10" stroke-opacity=".75" stroke-width="3.4"/><path d="${d}" stroke="#ecd9b4" stroke-width="1.7"/>`;
+  p.forEach((r, y) => [...r.padEnd(w, '.')].forEach((ch, x) => {
+    const X = x0 + x * u, Y = y0 + y * u, m = `translate(${(X + u / 2).toFixed(1)} ${(Y + u / 2).toFixed(1)})`;
+    o += `<rect x="${X.toFixed(1)}" y="${Y.toFixed(1)}" width="${u}" height="${u}" fill="${ch === 'r' ? '#d8401c' : '#3a2416'}" fill-opacity="${ch === 'r' ? .72 : .5}"/>`;
+    if ('SX'.includes(ch)) top += `<rect x="${(X + .6).toFixed(1)}" y="${(Y + .6).toFixed(1)}" width="${u - 1.2}" height="${u - 1.2}" rx="1.5" fill="#fff" fill-opacity=".34" stroke="#fff" stroke-width="3"/>`;
+    if ('1X'.includes(ch)) top += `<g transform="${m} scale(${(u / 28.5).toFixed(3)})"><circle r="10.6" fill="#f4ecdc" stroke="#2e2015" stroke-width="1.6"/><circle r="8.6" fill="none" stroke="#b9a888" stroke-width=".8"/>${mkWrench(45, .72)}</g>`;
+    if (ch === '/' && S) { const a = Math.atan2(y - S.y, x - S.x) * 180 / Math.PI; top += `<path transform="${m} rotate(${a.toFixed(1)})" d="M0-7.5L11.5 0L0 7.5Z" fill="#ffc62e" stroke="#4a2c08" stroke-width="1.2" stroke-linejoin="round"/>`; }
+  }));
+  for (let i = 0; i <= w; i++) o += line(`M${(x0 + i * u).toFixed(1)} ${(y0 - over).toFixed(1)}V${(y0 + h * u + over).toFixed(1)}`);
+  for (let i = 0; i <= h; i++) o += line(`M${(x0 - over).toFixed(1)} ${(y0 + i * u).toFixed(1)}H${(x0 + w * u + over).toFixed(1)}`);
+  if (c.name === 'Conveyor Belt') { const y = p.findIndex(r => /r/.test(r)); if (y >= 0) for (const [x, a] of [[0, 180], [w - 1, 0]]) top += `<path transform="translate(${(x0 + (x + .5) * u).toFixed(1)} ${(y0 + (y + .5) * u).toFixed(1)}) rotate(${a})" d="M-4-7L7 0L-4 7Z" fill="#ffc62e" stroke="#4a2c08" stroke-width="1.2" stroke-linejoin="round"/>`; }
+  return `<g fill="none">${o}</g>${top}`;
+}
+function mkPaintedCard(c, mini) {
+  const n = c.effect.length, slug = c.name.toLowerCase().replace(/ /g, '-');
+  return `<div class="mkc mkpt" data-nocard data-mk="${esc(c.name)}" ${mini ? 'data-mini' : ''} role="img" aria-label="${esc(`${c.name}, ${LEVEL[c.level]}. ${c.effect}`)}"><div class="mkpa" style="background-image:url(img/mekari/frame.webp),url(img/mekari/${slug}.webp)"></div><svg viewBox="0 0 250 420" aria-hidden="true"><g transform="translate(27 31.5)">${c.level === 1 ? mkWrench(45, 1.15) : mkWrench(45, 1.15) + mkWrench(-45, 1.15)}</g>${mkPaintedGrid(c, mini)}</svg><b>${esc(c.name)}</b><div class="mkpx" style="font-size:${n > 175 ? 6 : n > 135 ? 6.5 : n > 95 ? 6.95 : 8}cqw"><p>${esc(c.effect).replace(/(\d) /g, '$1\u00a0')}</p></div>${c.changed ? '<i class="mkch">changed formation</i>' : ''}</div>`;
+}
 // A Mekari card in the proportions of the printed cards (250 × 420), sized by its container.
 function mkCard(name, mini) {
   const c = mkCardOf(name); if (!c) return artOn() || !allCards().some(x => x.name === name) ? artHTML(name, mkSkin(MK.g ? MK.g.pl[1].school : 'Imperial')) : mkTextCard(allCards().find(x => x.name === name));
+  if (mkFace() === 'painted') return mkPaintedCard(c, mini);
   const p = mkPattern(c), k = mini ? Math.min(3, 330 / p.w, 300 / p.h) : Math.min(1.7, 235 / p.w, 165 / p.h); // mini: the formation is what counts
-  return `<div class="mkc r${c.level}" data-nocard role="img" aria-label="${esc(`${c.name}, ${LEVEL[c.level]}. ${c.effect}`)}"><div class="mkci"><div class="mkct"><svg viewBox="-16 -16 32 32" aria-hidden="true"><circle r="15" fill="#1c2523" stroke="#f0cf83" stroke-width="2"/>${mkRankIcon(c.level)}</svg><b>${esc(c.name)}</b></div>
+  return `<div class="mkc r${c.level}" data-nocard data-mk="${esc(c.name)}" ${mini ? 'data-mini' : ''} role="img" aria-label="${esc(`${c.name}, ${LEVEL[c.level]}. ${c.effect}`)}"><div class="mkci"><div class="mkct"><svg viewBox="-16 -16 32 32" aria-hidden="true"><circle r="15" fill="#1c2523" stroke="#f0cf83" stroke-width="2"/>${mkRankIcon(c.level)}</svg><b>${esc(c.name)}</b></div>
     <svg class="mkca" viewBox="0 0 440 330" aria-hidden="true"><rect width="440" height="330" fill="url(#mk-bg${c.level})"/><ellipse cx="285" cy="302" rx="175" ry="17" fill="#000" opacity=".4"/>${MK_ART[c.name]()}<g transform="translate(8 8) scale(${k.toFixed(3)})">${p.svg}</g></svg>
     <div class="mkcx ${c.effect.length > 170 ? '' : c.effect.length > 105 ? 'md' : 'lg'}"><p>${esc(c.effect)}</p></div></div>${c.changed ? '<i class="mkch">changed formation</i>' : ''}</div>`;
 }
@@ -529,7 +562,7 @@ function mkRender() {
       <div id="mkPane" data-nocard><section data-p="cards">${T ? mkHand(T, V, true) : hidden ? '<p class="small muted">Cards are hidden until the next turn starts.</p>' : chips(shownHand)}</section>
         <section data-p="goals">${g.offer.map(t => goal(t, met.includes(t) ? 'met' : '', met.includes(t) ? `met now, ${pts(t)}` : pts(t))).join('')}${g.next ? goal(g.next, 'next', `next, ${pts(g.next)}`) : ''}${[0, 1].map(i => `<div class="mkgoal"><b>${esc(mkSide(i))}</b>${stHTML(i)}</div>`).join('')}</section>
         <section data-p="log">${logs[1]}${logs[0]}</section>
-        <section data-p="more"><div class="mkbtns">${T ? `<button type="button" class="ghost" id="mkReset" ${T.past.length > 1 ? '' : 'disabled'}>Restart turn</button>` : ''}${take}${quit}</div>${opts}${sv.both ? `<h4>${esc(mkSide(1 - shownHand))} hand</h4>${chips(1 - shownHand)}` : ''}${swap}${note}
+        <section data-p="more">${mkFaceSwitch()}<div class="mkbtns">${T ? `<button type="button" class="ghost" id="mkReset" ${T.past.length > 1 ? '' : 'disabled'}>Restart turn</button>` : ''}${take}${quit}</div>${opts}${sv.both ? `<h4>${esc(mkSide(1 - shownHand))} hand</h4>${chips(1 - shownHand)}` : ''}${swap}${note}
           <p class="mkmore"><a href="#/mekari/rules">Rules</a><a href="#/mekari/cards">All cards</a><a href="#/mekari/notes">Notes and results</a><a href="#/stats">Stats</a></p></section></div>
       <nav class="mktabs" aria-label="Below the board">${[['cards', 'Cards'], ['goals', 'Goals'], ['log', 'Log'], ['more', 'More']].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${k === pane}">${l}</button>`).join('')}<button type="button" id="mkReadB" ${hidden ? 'disabled' : ''}>Read cards</button><button type="button" id="mkUndo" ${T && T.past.length > 1 ? '' : 'disabled'}>Undo</button></nav></div>`;
   };
