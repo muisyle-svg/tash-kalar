@@ -1118,10 +1118,12 @@
   }
  ],
  "verdicts": {
-  "Reactor Knight": "strong"
+  "Reactor Knight": "strong",
+  "Flipper Robot": "weak"
  },
  "vAt": {
-  "Reactor Knight": 1797963203572
+  "Reactor Knight": 1797963203572,
+  "Flipper Robot": 1797996671963
  },
  "gone": [
   "1797954768010",
