@@ -227,7 +227,7 @@ function mkPaintedGrid(c, mini) {
 }
 function mkPaintedCard(c, mini) {
   const n = c.effect.length, slug = c.name.toLowerCase().replace(/ /g, '-');
-  return `<div class="mkc mkpt" data-nocard data-mk="${esc(c.name)}" ${mini ? 'data-mini' : ''} role="img" aria-label="${esc(`${c.name}, ${LEVEL[c.level]}. ${c.effect}`)}"><div class="mkpa" style="background-image:url(img/mekari/frame.webp),url(img/mekari/${slug}.webp)"></div><svg viewBox="0 0 250 420" aria-hidden="true"><g transform="translate(27 31.5)">${c.level === 1 ? mkWrench(45, 1.15) : mkWrench(45, 1.15) + mkWrench(-45, 1.15)}</g>${mkPaintedGrid(c, mini)}</svg><b>${esc(c.name)}</b><div class="mkpx" style="font-size:${n > 175 ? 6 : n > 135 ? 6.5 : n > 95 ? 6.95 : 8}cqw"><p>${esc(c.effect).replace(/(\d) /g, '$1\u00a0')}</p></div>${c.changed ? '<i class="mkch">changed formation</i>' : ''}</div>`;
+  return `<div class="mkc mkpt" data-nocard data-mk="${esc(c.name)}" ${mini ? 'data-mini' : ''} role="img" aria-label="${esc(`${c.name}, ${LEVEL[c.level]}. ${c.effect}`)}"><div class="mkpa" style="background-image:url(img/mekari/frame.webp),url(img/mekari/${slug}.webp?2)"></div><svg viewBox="0 0 250 420" aria-hidden="true"><g transform="translate(27 31.5)">${c.level === 1 ? mkWrench(45, 1.15) : mkWrench(45, 1.15) + mkWrench(-45, 1.15)}</g>${mkPaintedGrid(c, mini)}</svg><b>${esc(c.name)}</b><div class="mkpx" style="font-size:${n > 175 ? 6 : n > 135 ? 6.5 : n > 95 ? 6.95 : 8}cqw"><p>${esc(c.effect).replace(/(\d) /g, '$1\u00a0')}</p></div>${c.changed ? '<i class="mkch">changed formation</i>' : ''}</div>`;
 }
 // A Mekari card in the proportions of the printed cards (250 × 420), sized by its container.
 function mkCard(name, mini) {

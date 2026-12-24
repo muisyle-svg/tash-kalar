@@ -28,7 +28,7 @@ def metal(name, base, dark, edge, rough=.38, metallic=1, bump=.25, scale=5):
     ge = n.new('ShaderNodeNewGeometry'); dt = n.new('ShaderNodeVectorMath'); dt.operation = 'DOT_PRODUCT'
     l.new(bv.outputs[0], dt.inputs[0]); l.new(ge.outputs['Normal'], dt.inputs[1])
     er = n.new('ShaderNodeMapRange'); er.inputs['From Min'].default_value = .985; er.inputs['From Max'].default_value = .86; l.new(dt.outputs['Value'], er.inputs['Value'])
-    mu = n.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; l.new(er.outputs[0], mu.inputs[0]); l.new(no.outputs[0], mu.inputs[1]); mu2 = n.new('ShaderNodeMath'); mu2.operation = 'MULTIPLY'; mu2.use_clamp = True; mu2.inputs[1].default_value = 1.7; l.new(mu.outputs[0], mu2.inputs[0])
+    mu = n.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; l.new(er.outputs[0], mu.inputs[0]); l.new(no.outputs[0], mu.inputs[1]); mu2 = n.new('ShaderNodeMath'); mu2.operation = 'MULTIPLY'; mu2.use_clamp = True; mu2.inputs[1].default_value = 1.1; l.new(mu.outputs[0], mu2.inputs[0])
     mx = n.new('ShaderNodeMix'); mx.data_type = 'RGBA'
     for i in mx.inputs:
         if i.type == 'RGBA' and i.name == 'B': i.default_value = lin(edge)
@@ -39,7 +39,7 @@ def metal(name, base, dark, edge, rough=.38, metallic=1, bump=.25, scale=5):
     mg = n.new('ShaderNodeMix'); mg.data_type = 'RGBA'; mg.blend_type = 'MULTIPLY'; mg.inputs[0].default_value = 1
     a2 = [i for i in mg.inputs if i.type == 'RGBA' and i.name == 'A'][0]; b2 = [i for i in mg.inputs if i.type == 'RGBA' and i.name == 'B'][0]; o2 = [o for o in mg.outputs if o.type == 'RGBA'][0]
     l.new(co, a2); l.new(ar.outputs[0], b2); l.new(o2, b.inputs['Base Color'])
-    rr = n.new('ShaderNodeMapRange'); rr.inputs['To Min'].default_value = min(1, rough + .28); rr.inputs['To Max'].default_value = rough - .06; rr.inputs['From Min'].default_value = .35; rr.inputs['From Max'].default_value = .65
+    rr = n.new('ShaderNodeMapRange'); rr.inputs['To Min'].default_value = min(1, rough + .4); rr.inputs['To Max'].default_value = rough + .08; rr.inputs['From Min'].default_value = .35; rr.inputs['From Max'].default_value = .65
     l.new(no.outputs[0], rr.inputs['Value']); l.new(rr.outputs[0], b.inputs['Roughness'])
     b.inputs['Metallic'].default_value = metallic
     bu = n.new('ShaderNodeBump'); bu.inputs['Strength'].default_value = bump; bu.inputs['Distance'].default_value = .03; l.new(no.outputs[0], bu.inputs['Height']); l.new(bu.outputs[0], b.inputs['Normal'])
@@ -142,7 +142,7 @@ def ringbolts(loc, R, n, r=.03, mat='brass', rot=(0, 0, 0)):
 def lens(loc, r, col='amber', rot=(0, 0, 0), rim='brass', brow=0):
     """Lit round eye in a socket, facing the viewer. brow = side (-1 left, 1 right) of an angry lid."""
     with at(loc, rot):
-        ring((0, 0, 0), r * 1.15, r * .28, rim, (90, 0, 0)); cyl((0, .1 * r, 0), (0, r * .9, 0), r * 1.1, 'dark'); ball((0, .3 * r, 0), r * .74, col, (1, .5, 1)); ring((0, -.02 * r, 0), r * .8, r * .1, 'dark', (90, 0, 0))
+        ring((0, 0, 0), r * 1.15, r * .28, rim, (90, 0, 0)); cyl((0, .1 * r, 0), (0, r * .9, 0), r * 1.1, 'dark'); ball((0, .36 * r, 0), r * .64, col, (1, .5, 1)); ring((0, -.02 * r, 0), r * .8, r * .1, 'dark', (90, 0, 0))
         if brow: slab([(-1.35*r, .15*r), (1.35*r, .15*r), (1.1*r, 1.3*r), (-1.1*r, 1.3*r)], r * .9, (0, -r * .12, r * .12), (0, brow * -20, 0), 'dark', r * .12)
 def joint(p, r, mat='brass', d=(0, 1, 0)):
     v = Vector(d).normalized(); p = Vector(p); cyl(p - v * r * .95, p + v * r * .95, r, mat, None, r * .2); cyl(p - v * r * 1.12, p + v * r * 1.12, r * .5, 'dark')
@@ -275,7 +275,7 @@ def humanoid(hip=(0, 0, 1.15), chest=(0, 0, 1.75), feet=((-.38, -.05, 0), (.38, 
 # ---- stage and render
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True); MATS.clear(); mats()
-def stage(lift=0, cam_z=1.35, key='#ffe2b8', rim='#ff8a3c', rim2='#59c8c0', floor=True):
+def stage(lift=0, cam_z=1.35, key='#ffe2b8', rim='#ffa765', rim2='#9fb0a0', floor=True):
     s = bpy.context.scene; c = bpy.data.cameras.new('c'); o = bpy.data.objects.new('c', c); bpy.context.collection.objects.link(o); s.camera = o
     o.location = (0, -11, cam_z); o.rotation_euler = (math.pi / 2, 0, 0); c.sensor_fit = 'HORIZONTAL'; c.sensor_width = 36; c.lens = 36 * 11 / 3.6; c.shift_y = (.86 - lift - cam_z) / 3.6
     w = bpy.data.worlds.new('w'); s.world = w; w.use_nodes = True; n = w.node_tree.nodes; l = w.node_tree.links; bg = n['Background']
@@ -283,16 +283,20 @@ def stage(lift=0, cam_z=1.35, key='#ffe2b8', rim='#ff8a3c', rim2='#59c8c0', floo
     r = n.new('ShaderNodeValToRGB'); r.color_ramp.elements[0].position = .38; r.color_ramp.elements[0].color = lin('#1c0f0a'); r.color_ramp.elements[1].position = .7; r.color_ramp.elements[1].color = lin('#e0a468'); l.new(no.outputs[0], r.inputs[0]); l.new(r.outputs[0], bg.inputs['Color']); bg.inputs['Strength'].default_value = .55
     def area(loc, to, size, e, col):
         a = bpy.data.lights.new('a', 'AREA'); a.size = size; a.energy = e; a.color = lin(col)[:3]; q = bpy.data.objects.new('a', a); q.location = loc; q.rotation_euler = (Vector(to) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(q)
-    area((-4.2, -5, 5.6), (0, 0, 1.4), 1.8, 1000, key); area((4.4, 3, 3.6), (0, 0, 1.4), 1.6, 640, rim); area((-4.2, 3.4, 3), (0, 0, 1.5), 1.4, 300, rim2); area((2.5, -7, 1.5), (0, 0, 1.2), 4, 130, '#d8b090')
+    area((-4.2, -5, 5.6), (0, 0, 1.4), 2.8, 1150, key); area((4.4, 3, 3.6), (0, 0, 1.4), 2.4, 420, rim); area((-4.2, 3.4, 3), (0, 0, 1.5), 2.2, 170, rim2); area((2.5, -7, 1.5), (0, 0, 1.2), 4, 130, '#d8b090')
     if floor:
         m = bpy.data.materials.new('floor'); m.use_nodes = True; n = m.node_tree.nodes; l = m.node_tree.links; b = n['Principled BSDF']; g = n.new('ShaderNodeNewGeometry'); sx = n.new('ShaderNodeSeparateXYZ'); l.new(g.outputs['Position'], sx.inputs[0])
         no = n.new('ShaderNodeTexNoise'); no.inputs['Scale'].default_value = 2.5; no.inputs['Detail'].default_value = 10; l.new(g.outputs['Position'], no.inputs['Vector'])
-        br = n.new('ShaderNodeTexBrick'); br.inputs['Scale'].default_value = .75; br.inputs['Mortar Size'].default_value = .012; br.inputs['Color1'].default_value = lin('#5a4334'); br.inputs['Color2'].default_value = lin('#483529'); br.inputs['Mortar'].default_value = lin('#120b08'); l.new(g.outputs['Position'], br.inputs['Vector'])
-        mx = n.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.blend_type = 'MULTIPLY'; mx.inputs[0].default_value = .8; l.new(br.outputs[0], [i for i in mx.inputs if i.type == 'RGBA'][0]); l.new(no.outputs[0], [i for i in mx.inputs if i.type == 'RGBA'][1]); l.new([q for q in mx.outputs if q.type == 'RGBA'][0], b.inputs['Base Color'])
-        b.inputs['Roughness'].default_value = .5; b.inputs['Metallic'].default_value = .3; bu = n.new('ShaderNodeBump'); bu.inputs['Distance'].default_value = .05; bu.inputs['Strength'].default_value = .7; l.new(no.outputs[0], bu.inputs['Height']); l.new(bu.outputs[0], b.inputs['Normal'])
+        ra = n.new('ShaderNodeValToRGB'); ra.color_ramp.elements[0].position = .35; ra.color_ramp.elements[1].position = .7; ra.color_ramp.elements[0].color = lin('#33251c'); ra.color_ramp.elements[1].color = lin('#6e5340'); l.new(no.outputs[0], ra.inputs[0]); l.new(ra.outputs[0], b.inputs['Base Color'])
+        b.inputs['Roughness'].default_value = .75; bu = n.new('ShaderNodeBump'); bu.inputs['Distance'].default_value = .05; bu.inputs['Strength'].default_value = .7; l.new(no.outputs[0], bu.inputs['Height']); l.new(bu.outputs[0], b.inputs['Normal'])
         al = n.new('ShaderNodeMapRange'); al.inputs['From Min'].default_value = .8; al.inputs['From Max'].default_value = 7; al.inputs['To Min'].default_value = 1; al.inputs['To Max'].default_value = 0; l.new(sx.outputs[1], al.inputs['Value']); l.new(al.outputs[0], b.inputs['Alpha']); MATS['floor'] = m
-        mesh([(-12, -9, 0), (12, -9, 0), (12, 9, 0), (-12, 9, 0)], [(0, 1, 2, 3)], 'floor')
+        mesh([(-12, -9, 0), (12, -9, 0), (12, 9, 0), (-12, 9, 0)], [(0, 1, 2, 3)], 'floor').name = 'floor'
 def render(path, samples=96, scale=100):
     s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.device = 'CPU'; s.cycles.samples = samples; s.cycles.use_denoising = True; s.cycles.use_adaptive_sampling = True; s.cycles.adaptive_threshold = .03; s.cycles.max_bounces = 5; s.cycles.transparent_max_bounces = 8; s.cycles.sample_clamp_indirect = 4
     s.render.resolution_x = W; s.render.resolution_y = H; s.render.resolution_percentage = scale; s.render.film_transparent = True; s.view_settings.view_transform = 'Khronos PBR Neutral'
     s.render.image_settings.file_format = 'PNG'; s.render.image_settings.color_mode = 'RGBA'; s.render.filepath = path; bpy.ops.render.render(write_still=True)
+    # a second picture of the subject alone, without the floor: paint.py needs to know where it is
+    f = bpy.data.objects.get('floor')
+    if f: f.hide_render = True
+    m = bpy.data.materials.new('mask'); m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Emission Strength'].default_value = 1; bpy.context.view_layer.material_override = m
+    s.cycles.samples = 6; s.cycles.use_denoising = False; s.cycles.max_bounces = 0; s.render.filepath = path[:-4] + '.mask.png'; bpy.ops.render.render(write_still=True)
