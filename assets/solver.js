@@ -99,7 +99,7 @@ const SV = (() => {
   const quiet = f => { const r = REC; REC = false; try { return f(); } finally { REC = r; } };
   const clone = s => { const t = clone0(s); if (REC) t.ops = s.ops; return t; };
   const clone0 = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
-    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, fab: s.fab, ofab: s.ofab, ogw: s.ogw, mek: s.mek, fx: s.fx, fp: s.fp, bd: s.bd });
+    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, fab: s.fab, ofab: s.ofab, ogw: s.ogw, mek: s.mek, fx: s.fx, fp: s.fp, bd: s.bd, kn: s.kn, th: s.th, wp: s.wp });
   // Boards are copied for every position looked at. Chrome's engine copies a plain array much faster than an Int8Array (short turns
   // took about half the time, 2026-12-21); Safari's (every iPhone browser) is the other way round. Same results either way.
   const PLAIN = typeof navigator !== 'undefined' && /Chrome\//.test(navigator.userAgent || '') || typeof process !== 'undefined' && !!process.versions && !!process.versions.v8 && !process.versions.bun;
@@ -132,7 +132,7 @@ const SV = (() => {
   const swapMarks = (s, a, b) => { s.ogw = s.ogw === a ? b : s.ogw === b ? a : s.ogw; };
   // Destroy the piece on square i (enemy pieces count for destruction tasks unless `free`; `x` = how many it counts as).
   function kill(s, i, free = false, x = 1, removed = false) {
-    const v = s.b[i]; if (!v) return; note(s, 'kill', i);
+    const v = s.b[i]; if (!v) return; note(s, 'kill', i); s.kn++;
     if (v < 0 && !free) s.d[R(v) - 1] += x * s.mult;
     if (!removed) s.sup[(v > 0 ? 0 : 2) + (R(v) === 3 ? 1 : 0)]++;
     if (s.gw === i) s.gw = -1; dropMarks(s, i);
@@ -626,7 +626,7 @@ const SV = (() => {
   E['Antimatter Spirit'] = s => [s];
   E['Dark Sphere'] = (s, st) => H.sphere(s, { k: 'sphere', sq: st.sq, n: 3, m: 0, o: 0, mv: [] });
   H.sphere = (s, st) => { const out = [s]; for (const a of allPieces(s, (r, i) => r < 3 && i !== st.sq)) { if (st.mv.includes(a)) continue; const me = s.b[a] > 0; if ((me ? st.m : st.o) >= 2) continue; for (const b of NEI[a]) if (canCmb(s, a, b) && dist(b, st.sq) === 2) { const t = clone(s); moveP(t, a, b); if (st.n > 1) push(t, { ...st, n: st.n - 1, m: st.m + (me ? 1 : 0), o: st.o + (me ? 0 : 1), mv: [...st.mv.filter(x => x !== b), b] }); out.push(t); } } return out; };
-  E['Doppelganger'] = s => (s.pend && W[s.pend] && s.pend !== 'Merchant of Time') ? W[s.pend](s, {}) : [s];
+  E['Doppelganger'] = s => (s.pend && W[s.pend] && s.pend !== 'Merchant of Time') ? (s.wp++, W[s.pend](s, {})) : [s];
   W['Eternal Emperor'] = s => {
     const out = [];
     s.ee = 1;
@@ -667,7 +667,7 @@ const SV = (() => {
   E['Void Summoner'] = s => { s.vd = 2; return [s]; };
   E['Warpmaster'] = (s, st) => { const out = H.G(s, { k: 'G', n: 1, m: 's', p: st.sq }); if (s.pend && !(s.pend === 'Merchant of Time' && s.mot)) out.push(withT(s, t => { t.hand = [...t.hand, t.pend].sort(); t.pend = null; })[0]); return out; };
   W['Ziggurat Sentinel'] = s => [s, ...myPieces(s, r => r < 3).flatMap(p => [push(clone(s), { k: 'G', n: 1, m: 'c', p }), push(clone(s), { k: 'G', n: 2, m: 's', p })])];
-  E['Ziggurat Sentinel'] = (s, st, v) => [...H.zig(clone(s), { n: 3, p: st.sq, d: v.arrows[0] }), ...[...new Set(s.disc)].filter(c => W[c] && c !== 'Merchant of Time').flatMap(c => W[c](clone(s), {}))];
+  E['Ziggurat Sentinel'] = (s, st, v) => [...H.zig(clone(s), { n: 3, p: st.sq, d: v.arrows[0] }), ...[...new Set(s.disc)].filter(c => W[c] && c !== 'Merchant of Time').flatMap(c => W[c](withT(s, t => { t.wp++; })[0], {}))];
 
   // Legends
   E['Fire Dragon'] = (s, st, v) => v.arrows.map(d => { const t = clone(s); note(t, 'dir', d); for (const dd of [(d + 7) % 8, d, (d + 1) % 8]) for (const j of ray(st.sq, dd).slice(0, 2)) if (t.b[j] && R(t.b[j]) < 3) kill(t, j); return t; });
@@ -720,9 +720,9 @@ const SV = (() => {
       if (u || l) { const t = clone(s); t.lab = ['flare', f, u ? 1 : 0, l ? 1 : 0]; dropFlare(t, f); t.fp++; if (l) t.q.push(...low.slice().reverse()); if (u) t.q.push(...up.slice().reverse()); out.push(t); }
     }
     // Thaw the frozen effect in play.
-    if (s.frozen && F[s.frozen]) { const t = clone(s); t.lab = ['thaw', s.frozen]; t.disc = addDisc(t.disc, t.frozen); t.q.push({ k: '*' + t.frozen }); t.frozen = null; out.push(t); }
+    if (s.frozen && F[s.frozen]) { const t = clone(s); t.lab = ['thaw', s.frozen]; t.th++; t.disc = addDisc(t.disc, t.frozen); t.q.push({ k: '*' + t.frozen }); t.frozen = null; out.push(t); }
     // Play a warp effect from hand (not on your first turn, not while you have a pending being).
-    if (!s.first && !s.pend) for (const c of new Set(s.hand)) if (W[c]) { const t = clone(s); t.lab = ['warp', c]; const h = t.hand.slice(); h.splice(h.indexOf(c), 1); t.hand = h; t.pend = c; if (c === 'Eternal Emperor') t.ee = 1; t.q.push({ k: '~' + c }); out.push(t); }
+    if (!s.first && !s.pend) for (const c of new Set(s.hand)) if (W[c]) { const t = clone(s); t.lab = ['warp', c]; t.wp++; const h = t.hand.slice(); h.splice(h.indexOf(c), 1); t.hand = h; t.pend = c; if (c === 'Eternal Emperor') t.ee = 1; t.q.push({ k: '~' + c }); out.push(t); }
     if (s.act > 0) {
       const base = clone(s); fireBomb(base); base.bd = 0;
       // Summon a being (hand or pending being).
@@ -865,7 +865,7 @@ const SV = (() => {
     const b = newBoard();
     for (const [k, v] of Object.entries(pos.board || {})) { const [x, y] = k.split(',').map(Number); const i = at(x, y); if (i >= 0) b[i] = v; }
     const s = { b, act: pos.actions ?? 2, hand: (pos.hand || []).filter(c => CARD[c]).sort(), pend: pos.pending && CARD[pos.pending] ? pos.pending : null, frozen: pos.frozen && CARD[pos.frozen] ? pos.frozen : null,
-      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null, mek: pos.mek ? 1 : 0, fab: pos.fab ? 1 : 0, ofab: pos.ofab ? 1 : 0, ogw: pos.ogw ?? -1, fx: pos.flares && pos.flares.length ? pos.flares.slice() : null, fp: 0 };
+      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null, mek: pos.mek ? 1 : 0, fab: pos.fab ? 1 : 0, ofab: pos.ofab ? 1 : 0, ogw: pos.ogw ?? -1, fx: pos.flares && pos.flares.length ? pos.flares.slice() : null, fp: 0, kn: 0, th: 0, wp: 0 }; // kn = pieces destroyed on either side, th = frozen effects thawed, wp = warp effects done (copies too): goals of puzzles
     for (const c of pos.discard || []) s.disc = addDisc(s.disc, c);
     // Mid-turn start: what was already done this turn (enemy pieces destroyed, beings summoned, discard action used).
     if (pos.start && s.fab && fabSpots(b, 1).some(i => b[i] !== 2)) s.q.push({ k: 'fab' }); // the start of the turn

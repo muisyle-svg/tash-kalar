@@ -2,7 +2,7 @@
    One town per difficulty, in it one district per kind of deck, in it one arena per puzzle. The world is laid out from data/puzzles.json by `pmPlan`, so new puzzles get an arena by themselves.
    Loaded on demand by puzzle.js, after puzzlemap-art.js (PMA = the drawings). */
 'use strict';
-const PM_T = 16, PM_KINDS = Object.keys(PMA.SCHOOLS), PM_TOWNS = { easy: 'Greenmeadow', medium: 'Millbridge', challenging: 'Stonewatch', expert: 'Highcrown', wild: 'Wildmoor', 1: 'Old Harbor', 2: 'Ironford', 3: 'Dreadspire' };
+const PM_T = 16, PM_KINDS = Object.keys(PMA.SCHOOLS), PM_TOWNS = { easy: 'Greenmeadow', medium: 'Millbridge', challenging: 'Stonewatch', expert: 'Highcrown', wild: 'Wildmoor', schools: 'Sixgates', 1: 'Old Harbor', 2: 'Ironford', 3: 'Dreadspire' };
 const PM_AREA = { Imperial: 'Imperial Forum', Highland: 'Highland Camp', Sylvan: 'Sylvan Grove', Everfrost: 'Everfrost Reach', Nethervoid: 'Nethervoid Rift', Etherweave: 'Etherweave Sanctum', Mixed: 'Mixed Decks Bazaar' };
 let PM_WORLD = null; // kept while the page is open; only the first visit builds it
 

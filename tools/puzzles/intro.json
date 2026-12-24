@@ -4,6 +4,7 @@
 {"key":"challenging","title":"Challenging","about":"Three plays, and every one has to prepare the next."},
 {"key":"expert","title":"Expert","about":"Long turns, and the most ways to go wrong. Some of the tasks do not exist in the real game."},
 {"key":"wild","title":"Over the Top","about":"Positions no real game would ever reach. The cards still follow all of their rules; everything else is up for grabs."},
+{"key":"schools","title":"Old School","about":"One puzzle for each school, built around what only that school can do. As far from a real game as Over the Top."},
 {"key":"practice","title":"Practice","about":"Three very easy puzzles to try it out."}
 ],"puzzles":[
 {"id":"easy-2","hand":["Sylvan Princess","Dryad","Kiskin Farseeders","Fire Elemental","Storm Elemental"],"acts":2,"flare":5,"task":"Heroic Destruction","board":{"3,6":1,"2,5":1,"2,7":1,"2,8":-1,"2,6":-2,"1,7":-1}},

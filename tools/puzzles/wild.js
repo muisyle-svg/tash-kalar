@@ -4,7 +4,7 @@
 'use strict';
 const { SV, E, posOf, EVERY } = require('./lib.js'), { initState, successors, hash, NEI, SQS } = SV._;
 // The solver's hash caps some counters that matter here (legends summoned, flares played).
-const key = s => { const h = hash(s); return (h[0] ^ Math.imul(s.sm[4] * 31 + s.sm[0] * 7 + s.fp + 1, 0x9e3779b1)) * 2097152 + (h[1] >>> 11); };
+const key = s => { const h = hash(s); return (h[0] ^ Math.imul(s.sm[4] * 31 + s.sm[0] * 7 + s.fp + 1 + s.wp * 211 + s.th * 307 + (s.kn ? 401 : 0) + (s.d[0] + s.d[1] + s.d[2]) * 1009, 0x9e3779b1)) * 2097152 + (h[1] >>> 11); };
 // Every position after one more play (a summon, a placement, a flare... with its whole effect). node = {s, up: node before, via: states in between}.
 function plays(node, cap = 3000) {
   const out = [], seen = new Set(); let n = 0;
@@ -42,6 +42,21 @@ const FAR = {
 };
 FAR.bombs = s => { const near = s.bomb >= 0 ? NEI()[s.bomb] : [], hit = v => near.filter(j => s.b[j] === v).length; return sum(s, v => v < 0 ? 1 : 0) - hit(-1) - .6 * Math.min(6, sum(s, v => v > 0 ? 1 : 0) - (s.bomb >= 0 ? 1 + hit(1) : 0)) - 1.5 * s.act; };
 const posWild = k => ({ ...posOf(k.board, k.hand === 'all' ? EVERY : k.hand, k.acts, (k.flares || [-1])[0], null), ...(k.flares && k.flares.length > 1 ? { flares: k.flares.slice(1) } : {}) });
+// The measures of the later puzzles: what counts for the goal, actions left, cards that could be summoned now and your own pieces.
+const ready = s => new Set([...s.hand, s.pend].filter(c => c && placements(s, c).length)).size, foes = s => sum(s, v => v === -1 ? 1 : v === -2 ? 1.7 : v === -3 ? 3 : 0), own = s => Math.min(14, sum(s, v => v > 0 ? [0, .5, .9, .9][v] : 0)), kills = s => s.d[0] + s.d[1] + s.d[2], red = s => s.gw >= 0 && RED[s.gw];
+Object.assign(FAR, {
+  guns: s => foes(s) - own(s) - 1.2 * s.act - .3 * ready(s),
+  beings: s => -2 * s.sm[0] - 3 * s.act - .7 * ready(s) - .5 * own(s),
+  convert: s => 1.5 * foes(s) - sum(s, v => v > 0 ? 1 : 0) - 1.6 * s.act - .3 * ready(s),
+  thaws: s => -4 * s.th - (s.frozen ? 3 : 0) - 3 * s.act - .7 * ready(s) - .4 * own(s),
+  demons: s => -3 * s.sm[0] - 3 * s.act - .8 * ready(s) - .4 * own(s) - (red(s) ? 1.2 : 0) + (s.gw < 0 && s.sm[0] ? 1 : 0),
+  warps: s => -3 * s.wp - 3 * s.act - .7 * ready(s) - .4 * own(s),
+  bulls: s => foes(s) - 1.3 * own(s) - 1.2 * s.act - 2 * ready(s),
+  peace: s => s.kn ? null : -sum(s, (v, i) => RED[i] || GREEN[i] ? v > 0 ? 2 : v < 0 ? -1 : 0 : 0) - 1.2 * s.act - .3 * own(s) - .2 * ready(s),
+  upgraded: s => -sum(s, v => v > 1 ? 2 : v > 0 ? .6 : 0) - 2.5 * s.act - .3 * ready(s),
+  borrow: s => -5 * s.sm[4] - 2.5 * s.act - (s.poss ? 2 : 0) - .5 * ready(s) - .4 * own(s),
+  kills: s => -.8 * kills(s) - 4 * s.mult - 3 * s.act - .7 * own(s) - .4 * ready(s),
+});
 // A line as one key per choice (steps without a choice are played by themselves).
 function keysOf(trail) { const out = []; let i = 0; while (i < trail.length - 1) { const k = E.key(trail[i + 1]), t = E.options(trail[i]).find(x => E.key(x) === k); if (!t) throw new Error('step not found'); out.push(k); i += E.settle(t).length; } return out; }
 function find(k, width = 100, rnd = 0.3, cap = 150) {

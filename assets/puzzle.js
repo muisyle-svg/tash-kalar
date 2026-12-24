@@ -207,6 +207,12 @@ const PZE = (() => {
     legends: [n => `Have ${n} legendary pieces on the board`, 'Your own, at the end of the turn.', s => own(s, v => v === 3)],
     legsummons: [n => `Summon ${n} legends`, 'All in this one turn. You still have only 3 legendary pieces.', s => s.sm[4]],
     flares: [n => n === 12 ? 'Play all 12 flares' : `Play ${n} flares`, 'All in this one turn. A flare counts when at least one of its halves was usable.', s => s.fp],
+    warps: [n => `Use ${n} warp effects`, 'All in this one turn. A copied warp effect counts too.', s => s.wp],
+    thaws: [n => `Thaw ${n} frozen effects`, 'All in this one turn. Only one frozen effect can be in play at a time.', s => s.th],
+    gatered: [n => 'Put the Gateway on a red square', 'Where it stands at the end of the turn.', s => s.gw >= 0 && sv()._.RED[s.gw] ? 1 : 0],
+    pieces: [n => `Have ${n} pieces on the board`, 'Your own, of any rank, at the end of the turn. You have 17 common and heroic pieces and 3 legendary ones.', s => own(s, v => v > 0)],
+    upgraded: [n => `Have ${n} upgraded pieces`, 'Your heroic and legendary pieces at the end of the turn.', s => own(s, v => v > 1)],
+    peace: [n => 'Destroy nothing', 'No piece of either side is destroyed this turn. Moving or summoning onto a piece destroys it, and so does converting it.', s => s.kn ? 0 : 1],
     empty: [n => 'Empty the board', 'No piece is left on the board at the end of the turn: not one of theirs, not one of yours.', s => own(s, v => v) ? 0 : 1],
     clear: [n => 'Wipe out the opponent', 'No enemy piece is left on the board at the end of the turn, however it went.', s => own(s, v => v < 0) ? 0 : 1],
     alone: [n => 'Leave no upgraded enemy piece', 'The opponent has only common pieces, or none, at the end of the turn.', s => own(s, v => v < -1) ? 0 : 1],
@@ -562,8 +568,8 @@ function pzRender() {
   };
   wire(); if (b.click) for (const i of b.click) { const g = B.querySelector(`[data-sq="${i}"]`); if (g) { g.classList.add('can'); g.setAttribute('tabindex', 0); g.setAttribute('role', 'button'); } }
   document.querySelectorAll('#pzP [data-b]').forEach(el => {
-    const x = btns[+el.dataset.b]; el.onclick = x.go; if (!x.prev) return;
-    const o = { s: { ...shown, b: x.prev }, next: [], sel: [] }; const F = $('#pzF'); el.onmouseenter = el.onfocus = () => { B.innerHTML = board(o); F.innerHTML = pzFlare(o.s, p, true); }; el.onmouseleave = el.onblur = () => { B.innerHTML = board({}); F.innerHTML = pzFlare(shown, p, view); };
+    const x = btns[+el.dataset.b]; el.onclick = x.go; if (!x.prev || !matchMedia('(hover:hover)').matches) return; // a preview under a finger makes an iPhone ignore the tap
+    const o = { s: { ...shown, b: x.prev }, next: [], sel: [] }; const F = $('#pzF'); el.onmouseenter = el.onfocus = () => { F.style.height = F.offsetHeight + 'px'; F.style.overflow = 'hidden'; B.innerHTML = board(o); /* fixed height: the button must not move away */ F.innerHTML = pzFlare(o.s, p, true); }; el.onmouseleave = el.onblur = () => { F.style.height = F.style.overflow = ''; B.innerHTML = board({}); F.innerHTML = pzFlare(shown, p, view); };
   });
   const toBoard = () => { if ($('#pzB').getBoundingClientRect().top < 56) $('#pzB').scrollIntoView({ block: 'start', behavior: 'smooth' }); }; // on a phone the hand is below the board
   document.querySelectorAll('.pzc').forEach(el => el.onclick = () => {
