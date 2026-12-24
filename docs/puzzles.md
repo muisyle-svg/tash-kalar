@@ -48,6 +48,7 @@ Up to 600px wide (`pzSmall`) a puzzle is one screen without page scrolling, like
 
 - Always in view: site menu, back, previous / next; one row of counts (`pzStat`: actions, pieces, upgraded, supply as common/heroic + legendary, what each flare half still needs); the board, which never moves or changes size during a turn. Below it the goals with their live count, one line while a card is chosen or resolving (`.few`), the card's prompt and the hand. Bottom bar: Cards, Goals, Steps, More (`PZ.pane`) and Undo, Redo, Submit.
 - Puzzle extras: copies carry "× 8", large hands and several flares slide sideways, special rules stand where the prompt is until the first move (always under Goals), the every-card puzzle has one row of cards with search and decks below it. "Read cards" swipes through the hand in full size (`cardReader`, shared with Playtesting). Reset, hints and the numbers of the group are under More.
+- A finger held on a card or goal shows it large above the finger; sliding along the hand goes on to the next card (Alex, 2026-12-24; `HOLD` in app.js, also on the Playtesting game). Letting go never chooses the card.
 - `--rest` in style.css is everything except the board: raise it when a row is added.
 - The site header is hidden during play, so `siteMenuButton()` (app.js; also on the Playtesting game) opens the same links.
 

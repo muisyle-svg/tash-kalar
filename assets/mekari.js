@@ -395,7 +395,7 @@ function mkTurnView(T, redraw) {
     }
   } else {
     const places = new Map(opts.filter(t => t.lab && t.lab[0] === 'place').map(t => [t.lab[1], t]));
-    prompt = `<b>${s.act > 0 ? `${s.act} action${s.act === 1 ? '' : 's'} left` : 'No actions left'}</b><p class="mkask">${s.act > 0 ? 'Choose a card, or click an empty square to place a common piece.' : T.free ? 'Undo, or set up a new position.' : 'End your turn when you are ready.'}</p>${!T.free && T.hist.length === 2 && !h.lab && h.lines.length ? `<p class="small">${h.lines.map(l => esc(mkWords(l, T.p))).join('<br>')}</p>` : ''}`;
+    prompt = `<b>${s.act > 0 ? `${s.act} action${s.act === 1 ? '' : 's'} left` : 'No actions left'}</b><p class="mkask">${s.act > 0 ? mkSmall.matches && !T.free ? 'Choose a card (hold it to read it), or tap an empty square to place a common piece.' : 'Choose a card, or click an empty square to place a common piece.' : T.free ? 'Undo, or set up a new position.' : 'End your turn when you are ready.'}</p>${!T.free && T.hist.length === 2 && !h.lab && h.lines.length ? `<p class="small">${h.lines.map(l => esc(mkWords(l, T.p))).join('<br>')}</p>` : ''}`;
     b.act = [...places.keys()]; onSq = i => { if (places.has(i)) { mkGo(T, places.get(i)); redraw(); } };
   }
   mkMark(T);

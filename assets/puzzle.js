@@ -454,7 +454,7 @@ function pzDialog(html, label) {
 }
 if (typeof window !== 'undefined') window.addEventListener('hashchange', () => document.querySelectorAll('.pzdlg').forEach(d => d.close()));
 function pzHelp() {
-  pzDialog(`<h2>How to play</h2><p class="pzlead">Meet every goal in one turn.</p><ul><li>Click a card, then the square to summon it on.</li><li>Click an empty square to place a common piece.</li><li>Effects are played on the board: click the highlighted squares.</li><li>Submit your turn when you think every goal is met. Any solution counts.</li></ul>
+  pzDialog(`<h2>How to play</h2><p class="pzlead">Meet every goal in one turn.</p><ul><li>Click a card, then the square to summon it on.</li><li>Click an empty square to place a common piece.</li>${pzSmall.matches ? '<li>Hold your finger on a card or goal to see it large.</li>' : ''}<li>Effects are played on the board: click the highlighted squares.</li><li>Submit your turn when you think every goal is met. Any solution counts.</li></ul>
     <p>Undo takes back one click, Redo steps forward again until you make a new move, and Reset takes back the whole turn, as often as you like. Under the board, click any step of your turn to go back to it. The later steps stay there until you make a different move. A turn in progress is kept for when you come back.</p><p>There is a new puzzle of the day every day. Solve it on its day, without looking at the solution, to build a streak.</p><p><a class="pzlearn" href="#/puzzles/tutorial">New to the game? Learn to play</a></p><button class="pzpill dark" data-close>Play</button>`, 'How to play');
 }
 // The puzzle after this one: the next unsolved one in menu order, starting over at the top.
@@ -568,7 +568,7 @@ function pzRender() {
     <button type="button" class="pzst" id="pzF" data-tab="goals">${pzStat(shown, p)}</button>
     <div id="pzB">${board(fresh && !view ? { pop: h.last } : hop ? { hop } : {})}</div>
     <button type="button" class="pzpg n${p.goals.length}" data-tab="goals" aria-label="Goals">${p.goals.map((g, i) => `<span class="${res ? (res.met[i] ? 'yes' : 'no') : ''}">${g.task && artOn() && p.goals.length < 3 ? artHTML(g.task) : ''}<span><b>${res ? (res.met[i] ? '✓ ' : '✗ ') : ''}${esc(PZE.goalText(g))}</b>${g.want && g.n > 1 ? ` <em>${PZE.reached(g, shown)} of ${g.n}</em>` : ''}${g === 'win' ? ` <em>${e.end.me - e.end.claim} to ${e.end.op}</em>` : ''}</span></span>`).join('')}${pzScored(p) && artOn() ? `<span class="pzpo">${p.pos.offer.map(t => artHTML(t)).join('')}</span>` : ''}</button>
-    <div class="pzprompt" id="pzP">${few ? prompt : `<div class="pzidle"><div>${res && !s.bd ? '' : prompt}${resHTML}${res && !resHTML ? '<p>Not yet. Go on, or undo and try something else.</p>' : prompt || res ? '' : p.rules || p.tip ? tipHTML : s.act > 0 ? '<p>Choose a card, or tap an empty square to place a common piece.</p>' : ''}</div><button type="button" class="ghost" id="pzRead">Read cards</button></div>`}</div>
+    <div class="pzprompt" id="pzP">${few ? prompt : `<div class="pzidle"><div>${res && !s.bd ? '' : prompt}${resHTML}${res && !resHTML ? '<p>Not yet. Go on, or undo and try something else.</p>' : prompt || res ? '' : p.rules || p.tip ? tipHTML : s.act > 0 ? '<p>Choose a card (hold it to read it), or tap an empty square to place a common piece.</p>' : ''}</div><button type="button" class="ghost" id="pzRead">Read cards</button></div>`}</div>
     <div id="pzPane"><section data-p="cards">${tidy}</section>
       <section data-p="goals" ${artOn() ? 'data-nocard' : ''}>${goalsHTML}${resHTML}${tipHTML}<div class="pzstrip">${pzFlare(shown, p, true)}</div></section>
       <section data-p="log">${logHTML}</section>
@@ -595,7 +595,7 @@ function pzRender() {
     $('#pzPane').scrollTop = paneTop; const row = $('.pzhand'), sel = row.querySelector('.pzc.on, .pzc[aria-current]'), rd = $('#pzRead');
     if (sel) { row.scrollLeft = handX; const a = sel.getBoundingClientRect(), r = row.getBoundingClientRect(); PZ.handX = a.left < r.left || a.right > r.right ? handX + a.left - r.left - 40 : handX; } else PZ.handX = handX;
     // The hand in full size, to swipe through. A card is chosen there as by a tap in the hand.
-    if (rd) rd.onclick = () => { const l = [...row.querySelectorAll('.pzc')], mid = row.getBoundingClientRect().left; cardReader(l.map((c, i) => { const name = c.dataset.name, f = c.dataset.cardK === 'flare', u = f && pzFlState(shown, +name.slice(7) - 1); return { html: artOn() ? artHTML(name, PZ_SKINS[0]) : `<div class="panel"><b>${esc(name)}</b>${f ? '' : patternHTML((allCards().find(x => x.name === name) || {}).pattern, 16)}${pzEffect(name)}</div>`, go: view || eff || (f && !u.up && !u.low) ? null : () => { show('cards'); c.click(); }, label: f ? 'Play this flare' : 'Choose this card' }; }), Math.max(0, l.findIndex(c => c.getBoundingClientRect().right > mid + 5)), 'Back to the puzzle'); };
+    if (rd) rd.onclick = () => { const l = [...row.querySelectorAll('.pzc')], mid = row.getBoundingClientRect().left; cardReader(l.map((c, i) => { const name = c.dataset.name, f = c.dataset.cardK === 'flare', u = f && pzFlState(shown, +name.slice(7) - 1); return { html: artOn() ? artHTML(name, PZ_SKINS[0]) : pzTextCard(name), go: view || eff || (f && !u.up && !u.low) ? null : () => { show('cards'); c.click(); }, label: f ? 'Play this flare' : 'Choose this card' }; }), Math.max(0, l.findIndex(c => c.getBoundingClientRect().right > mid + 5)), 'Back to the puzzle'); };
   }
   // The cards are tall: when an effect needs a choice while its panel is scrolled out of view, bring it back.
   const P = $('#pzP'); if (needBtn && P.getBoundingClientRect().top < 60) window.scrollTo({ top: Math.max(0, P.getBoundingClientRect().top + scrollY - 150) });
@@ -669,6 +669,7 @@ function pzStat(s, p) {
 }
 // The card or flare whose effect is resolving, and its text.
 function pzSource() { for (let i = PZ.hist.length - 1; i > 0; i--) { const h = PZ.hist[i]; if (h.head) { const m = /^(?:Summon (.+?) on [A-I]\d|Thaw (.+?)'s|Play (Flare #\d+)|Play (.+?)'s warp)/.exec(h.lines[0]); if (m) return m[1] || m[2] || m[3] || m[4]; } } return ''; }
+const pzTextCard = name => `<div class="panel"><b>${esc(name)}</b>${/^Flare/.test(name) ? '' : patternHTML((allCards().find(x => x.name === name) || {}).pattern, 16)}${pzEffect(name)}</div>`;
 function pzEffect(name) { const c = allCards().find(x => x.name === name), f = /^Flare #(\d+)/.exec(name), t = c ? c.effect : f ? [S.cards.flares[f[1] - 1].heroic_effect, S.cards.flares[f[1] - 1].total_effect].join(' / ') : ''; return t ? `<p class="small muted">${esc(t)}</p>` : ''; }
 // A follow-up step in words, for options that only differ in what comes next ("1 combat move or 2 standard moves").
 function pzNext(t) { const w = t.q[t.q.length - 1]; return w && w.k === 'G' ? PZE.cap(PZE.moveText(w.m, w.n)) : ''; }

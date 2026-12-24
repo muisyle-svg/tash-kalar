@@ -458,6 +458,9 @@ button.cklink{padding:1px 8px;font-size:12px}
 @media (max-width:385px){.pzbar .pzpill{padding:10px}.pzmode .pzbar{gap:6px;flex-wrap:nowrap}}
 /* cards in full size, to swipe through (cardReader) */
 .mkread{width:100vw;max-width:none;height:100vh;height:100dvh;max-height:none;margin:0;padding:10px 0;border:0;background:rgba(20,17,13,.92);box-sizing:border-box}.mkread[open]{display:flex;flex-direction:column;align-items:center;gap:8px}.mkreads{flex:1;min-height:0;width:100%;display:flex;gap:12px;overflow:auto;scroll-snap-type:x mandatory;padding:0 9vw;box-sizing:border-box;align-items:flex-start}.mkreadc{flex:0 0 min(82vw,300px);scroll-snap-align:center;text-align:center}.mkreadc .mkterms{background:var(--panel);border-radius:8px;padding:8px;text-align:left}.mkreadc>p{color:#fff}.mkreadc>button{margin-top:8px}.mkread>button{background:var(--panel);color:var(--ink)}
+/* a card held under a finger (app.js, HOLD) */
+.bigcard{position:fixed;left:50%;transform:translateX(-50%);z-index:30;pointer-events:none;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.55);animation:bigcard .12s ease-out}.bigcard .art{width:100%;box-shadow:none}.bigcard .panel{margin:0;font-size:17px}@keyframes bigcard{from{opacity:0}}
+:is(.pzph,.mkph) :is(.pzhand,.pzpg,.pzg,.mkhand,.mkgc){-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}:is(.pzph,.mkph) :is(.pzhand,.mkhand) button:disabled{pointer-events:none}
 /* the site's links in a game that fills a phone's screen (siteMenuButton) */
 #app .sitebtn{flex:none;width:40px;height:40px;padding:0;display:grid;place-items:center;border:1px solid var(--line);border-radius:8px;background:var(--panel,#fff);color:var(--ink)}
 .sitemenu{width:min(290px,84vw);max-width:none;height:100vh;height:100dvh;max-height:none;margin:0;padding:10px;border:0;box-sizing:border-box;background:#fff;color:#121212;box-shadow:0 0 40px rgba(0,0,0,.35)}.sitemenu::backdrop{background:rgba(20,17,13,.5)}

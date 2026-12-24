@@ -1869,6 +1869,28 @@ document.addEventListener('click', e => {
   d.innerHTML = `<div class="smh"><b>Tash-Kalar</b><button type="button" data-x aria-label="Close">×</button></div><nav>${links('#nav a')}</nav><nav class="sm2">${links('#more .menu a')}</nav><p>${pz ? 'Your turn is kept for when you come back.' : 'Your game is kept. Open Playtesting again to go on.'}</p>`;
   document.body.append(d); d.onclose = () => d.remove(); d.onclick = x => { if (x.target === d || x.target.closest('[data-x], a')) d.close(); }; d.showModal(); window.addEventListener('hashchange', () => d.close(), { once: true });
 });
+// On a phone, a finger held on a small card or task shows it large above the finger; sliding along the hand goes to the next one, letting go closes it.
+// Cards are found by position, not by the event's target: a disabled button (while an effect resolves) reports no touches.
+const HOLD = '.pzhand .pzc, .pzused, .pzpg .art, .pzg .art, .mkph .mkhand .mkslot, .mkgc button';
+document.addEventListener('touchstart', e => {
+  const root = e.target.closest('.pzph, .mkph'); if (!root || e.touches.length > 1) return;
+  const at = t => [...root.querySelectorAll(HOLD)].find(el => { const r = el.getBoundingClientRect(); return t.clientX >= r.left && t.clientX <= r.right && t.clientY >= r.top && t.clientY <= r.bottom; });
+  const el = e.target, t0 = e.touches[0], x0 = t0.clientX, y0 = t0.clientY; if (!at(t0)) return;
+  let big = null, now = '';
+  const show = c => {
+    const inner = c.querySelector('[data-mk], .art'), name = c.dataset.name || c.dataset.hand || (inner && inner.dataset.mk) || (inner || c).getAttribute('aria-label') || (c.querySelector('b') || c).textContent; if (name === now) return; now = name;
+    const task = S.cards.tasks.some(t => t.name === name), html = root.matches('.mkph') && !task ? mkCard(name) : artOn() ? artHTML(name, PZ_SKINS[0]) : task ? '' : pzTextCard(name); if (!html) return;
+    if (!big) { big = document.createElement('div'); big.className = 'bigcard'; big.setAttribute('aria-hidden', 'true'); document.body.append(big); }
+    const room = c.getBoundingClientRect().top - 18, w = document.documentElement.clientWidth; // above the finger, as large as fits
+    big.style.width = (task ? Math.min(w - 24, 406) : Math.min(w - 60, 320, Math.max(200, room * 250 / 420))) + 'px'; big.innerHTML = html;
+    big.style.top = Math.max(8, room + 8 - big.offsetHeight) + 'px';
+  };
+  const timer = setTimeout(() => { const c = at(t0); if (c) show(c); }, 350);
+  const move = ev => { const t = ev.touches[0]; if (big) { ev.preventDefault(); const c = at(t); if (c) show(c); } else if (Math.hypot(t.clientX - x0, t.clientY - y0) > 10) end(ev); };
+  const end = ev => { clearTimeout(timer); if (big) { if (ev.cancelable) ev.preventDefault(); big.remove(); big = null; } el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); };
+  el.addEventListener('touchmove', move, { passive: false }); el.addEventListener('touchend', end, { passive: false }); el.addEventListener('touchcancel', end); // on the element itself: it may be redrawn during the touch
+}, { passive: true });
+document.addEventListener('contextmenu', e => { if (e.target.closest('.pzph, .mkph') && e.target.closest('.pzhand, .pzlibg, .pzpg, .pzg, .mkhand, .mkgc')) e.preventDefault(); });
 // Cards in full size, side by side, to swipe through. cards: [{ html, go, label }], go = choose this card (or null); at: the one shown first.
 function cardReader(cards, at, back) {
   const d = document.createElement('dialog'); d.className = 'mkread'; d.setAttribute('aria-label', 'Cards');
