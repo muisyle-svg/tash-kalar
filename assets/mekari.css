@@ -111,7 +111,8 @@ body:has(.mkph) .top,#app:has(.mkph) .mkhead{display:none}main:has(.mkph){paddin
 /* painted cards: painting and metal frame (img/mekari/) as one background, title, formation and text on top */
 @font-face{font-family:Aladin;src:url(fonts/aladin-400.woff2) format("woff2");font-display:swap}
 .mkc.mkpt{background:#2a1a11;overflow:hidden}.mkpa,.mkpt>svg{position:absolute;inset:0;width:100%;height:100%}.mkpa{background-size:100% 100%}
-.mkpt>b{position:absolute;left:21.8%;right:7%;top:4.3%;height:6.4%;display:flex;align-items:center;font:400 8.9cqw/1 Aladin,"Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.015em;color:#23180f;white-space:nowrap}
+/* the name is SVG text: its baseline is set for capitals centered on the plate, at any size and in any browser */
+.mkpt text{font:400 22.25px Aladin,"Arial Narrow",sans-serif;text-transform:uppercase;letter-spacing:.015em;fill:#23180f}
 .mkpx{position:absolute;left:8.6%;right:8.6%;top:71.2%;height:24.6%;display:flex;align-items:center;justify-content:center;text-align:center}.mkpx p{margin:0;font:400 1em/1.12 Aladin,"Arial Narrow",sans-serif;color:#1d140c;text-wrap:balance}
 .mkpt .mkch{top:15%}
 .mkface{display:inline-flex;align-items:center;gap:4px;margin-left:auto}.mkface .small{margin-right:4px}.mkface button{padding:4px 12px;border-radius:999px;font-size:13px;background:none;color:var(--ink);border:1px solid var(--line)}.mkface button[aria-pressed=true]{background:#2b2118;color:#f3ead9;border-color:#2b2118}#mkPane .mkface{margin:0 0 6px}
