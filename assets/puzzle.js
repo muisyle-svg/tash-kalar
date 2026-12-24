@@ -290,7 +290,7 @@ const pzName0 = () => { const n = store.get('tk-puzzle-me', null) || (store.get(
 const pzMe = () => store.get('tk-token', '') ? pzName0() : '';
 function pzClean(d) {
   const o = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, L = x => Array.isArray(x) ? x : [], N = x => +x || 0, map = (m, f) => Object.fromEntries(Object.entries(o(m)).sort((a, b) => a[0] < b[0] ? -1 : 1).map(([k, v]) => [k, f(o(v))])); d = o(d);
-  const old = Date.now() - 60 * 864e5, save = map(d.save, v => v.x ? { x: 1, at: N(v.at) } : { h: L(v.h).map(k => L(k).map(String)), t: N(v.t), tries: N(v.tries), seen: !!v.seen, at: N(v.at) });
+  const old = Date.now() - 60 * 864e5, save = map(d.save, v => v.x ? { x: 1, at: N(v.at) } : { h: L(v.h).map(k => L(k).map(String)), ...(L(v.a).length ? { a: v.a.map(k => L(k).map(String)) } : {}), t: N(v.t), tries: N(v.tries), seen: !!v.seen, at: N(v.at) });
   for (const k in save) if (save[k].x && save[k].at < old) delete save[k];
   return { solved: [...new Set(L(d.solved).filter(x => /^(number|string)$/.test(typeof x)))].sort((a, b) => String(a) < String(b) ? -1 : 1), log: map(d.log, v => ({ on: String(v.on || ''), t: N(v.t), plays: N(v.plays), tries: N(v.tries), seen: !!v.seen })), days: [...new Set(L(d.days).map(String))].sort(), save };
 }
@@ -326,7 +326,7 @@ async function pzSync() {
 // Newer progress arrived: redraw the menu, or take up the open puzzle where the other device left it.
 function pzTakeUp(was, all) {
   if ($('.pzhome')) { const y = scrollY; pzMenu(); window.scrollTo(0, y); return; }
-  if (!$('#pzB') || !PZ || PZ.done || PZ.sol) return; const k = PZ.p.id, h = x => JSON.stringify((x && x.h) || []);
+  if (!$('#pzB') || !PZ || PZ.done || PZ.sol) return; const k = PZ.p.id, h = x => JSON.stringify([(x && x.h) || [], (x && x.a) || []]);
   if (h(was.save[k]) !== h(all.save[k])) { pzOpen(PZ.p); toast('Continued from your other device.'); }
 }
 function pzSyncShow() {
@@ -350,7 +350,7 @@ async function pagePuzzles(id) {
 const pzMini = x => `<div class="pzmini">${pzBoard(PZE.start(x.pos), x, { mini: true })}</div>`;
 const pzTile = (x, g, solved, going) => `<a class="pztile ${solved ? 'solved' : ''}" style="--c:${g.col}" href="#/puzzles/${x.id}" data-nocard>${pzMini(x)}<div class="pztt"><b>${esc(pzName(x))}</b>${solved ? `<span class="pzdone">${pzTick}Solved</span>` : going ? '<span class="pzgoing">In progress</span>' : ''}</div><div class="pztg">${pzGoals(x).map(esc).join('<br>')}</div><div class="pztf">${x.batch ? `<span>${esc(pzHolds(x))}</span>` : deckTag(x.school)}${x.source && x.source.undos >= 10 ? `<span>${x.source.undos} undos in the real game</span>` : ''}</div></a>`;
 function pzMenu() {
-  const done = new Set(pzSolved()), save = store.get('tk-puzzle-save', {}), going = x => !!(save[x.id] && save[x.id].h && save[x.id].h.length), day = pzDaily(), today = store.get('tk-puzzle-days', []).includes(pzDay()), streak = pzStreak(), groups = pzGroups();
+  const done = new Set(pzSolved()), save = store.get('tk-puzzle-save', {}), going = x => ['h', 'a'].some(k => ((save[x.id] || {})[k] || []).length), day = pzDaily(), today = store.get('tk-puzzle-days', []).includes(pzDay()), streak = pzStreak(), groups = pzGroups();
   const mini = pzMini, show = x => PZ_SHOW === 'all' || done.has(x.id) === (PZ_SHOW === 'done'), tile = (x, g) => pzTile(x, g, done.has(x.id), going(x));
   $('#app').innerHTML = `<div class="pzhome"><header class="pzhead"><h1>Puzzles</h1><p>One turn. Meet every goal.</p><div class="pzview" role="group" aria-label="Layout"><a href="#/puzzles/list" aria-current="page">List</a><a href="#/puzzles/map">Map</a></div></header>
     ${day ? `<a class="pzday" style="--c:${pzGroupOf(day).col}" href="#/puzzles/${day.id}" data-nocard>${mini(day)}<div><div class="pzdate">${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}</div><h2>Puzzle of the day</h2><p>${pzGoals(day).map(esc).join('<br>')}</p><p class="pzdl">${esc(pzGroupOf(day).title)}</p><span class="pzpill dark">${today ? 'Solved today' : going(day) ? 'Continue' : 'Play'}</span></div></a>` : ''}
@@ -391,21 +391,22 @@ function pzBoard(s, p, o = {}) {
 const pzPiece = (v, p) => `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${artOn() ? artPieceSVG(12, 12, 24, PZ_SKINS[v > 0 ? 0 : 1], 0) : `<circle cx="12" cy="12" r="9" fill="var(--${v > 0 ? 'alex' : 'furf'})"/>`}</svg>`;
 function pzOpen(p, fresh) {
   const old = fresh && PZ && PZ.p === p ? PZ : store.get('tk-puzzle-save', {})[p.id] || {};
-  PZ = { p, hist: [{ s: PZE.start(p.pos), lines: [], path: [] }], card: null, sq: null, clicks: null, res: null, sol: null, at: 0, past: [], t: old.t || 0, tries: old.tries || 0, seen: !!old.seen, done: !!old.done, deck: fresh && PZ ? PZ.deck : null };
-  if (!fresh) for (const keys of old.h || []) { // take up a turn in progress again
+  PZ = { p, hist: [{ s: PZE.start(p.pos), lines: [], path: [] }], ahead: [], card: null, sq: null, clicks: null, res: null, sol: null, at: 0, past: [], t: old.t || 0, tries: old.tries || 0, seen: !!old.seen, done: !!old.done, deck: fresh && PZ ? PZ.deck : null };
+  if (!fresh) for (const keys of [...(old.h || []), ...(old.a || [])]) { // take up a turn in progress again
     const from = PZ.hist[PZ.hist.length - 1].s, path = []; let a = from;
     for (const k of keys) { a = PZE.options(a).find(t => PZE.key(t) === k) || [SV.blow(a)].find(t => t && PZE.key(t) === k); if (!a) break; path.push(a); }
     if (!a || !path.length) break;
-    pzMark(); PZ.hist.push(pzStop(from, path));
+    pzMark(); pzAdd(pzStop(from, path));
   }
+  if (!fresh && (old.a || []).length) pzRewind(Math.min((old.h || []).length, PZ.hist.length - 1));
   pzRender(); pzTimer(); if (!store.get('tk-puzzle-help', 0)) { store.set('tk-puzzle-help', 1); pzHelp(); }
 }
 function pzSave() {
-  const all = store.get('tk-puzzle-save', {}), h = PZ.hist.slice(1).map(x => x.keys);
+  const all = store.get('tk-puzzle-save', {}), h = PZ.hist.slice(1).map(x => x.keys), a = PZ.ahead.map(x => x.keys);
   // at = when the turn itself last changed (the clock alone does not count): the newer side wins between devices. x = finished, so an older copy elsewhere does not bring it back.
-  const old = all[PZ.p.id], sig = o => JSON.stringify([o.h || [], o.tries || 0, !!o.seen]), now = { h, t: Math.round(PZ.t), tries: PZ.tries, seen: PZ.seen };
+  const old = all[PZ.p.id], sig = o => JSON.stringify([o.h || [], o.a || [], o.tries || 0, !!o.seen]), now = { h, ...(a.length ? { a } : {}), t: Math.round(PZ.t), tries: PZ.tries, seen: PZ.seen };
   if (PZ.done) { if (old && !old.x) { all[PZ.p.id] = { x: 1, at: Date.now() }; store.set('tk-puzzle-save', all); pzShare(1500); } return; }
-  if (!(h.length || PZ.tries || PZ.seen || PZ.t >= 5)) { if (!old || old.x) return; }
+  if (!(h.length || a.length || PZ.tries || PZ.seen || PZ.t >= 5)) { if (!old || old.x) return; }
   const same = sig(old || {}) === sig(now); all[PZ.p.id] = { ...now, at: same ? (old && old.at) || 0 : Date.now() }; store.set('tk-puzzle-save', all); if (!same) pzShare(15000);
 }
 // Counts only while the puzzle is on screen, unsolved and not behind a window. A click on the clock hides it.
@@ -417,12 +418,22 @@ function pzTimer() {
 const pzTimeText = () => store.get('tk-puzzle-clock', 1) ? pzClock(PZ.t) : 'Timer';
 // Undo goes back one click: past = the stops of the turn and the choices inside a step. Coming back to an earlier stop (cancel, start over) drops what came after it.
 function pzMark() { const k = JSON.stringify([PZ.hist.length, PZ.sq, PZ.mode || '', PZ.pick ?? null, PZ.clicks || []]), i = PZ.past.findIndex(x => x.k === k); if (i >= 0) PZ.past.length = i + 1; else PZ.past.push({ k, n: PZ.hist.length, card: PZ.card, sq: PZ.sq, mode: PZ.mode, pick: PZ.pick, clicks: PZ.clicks && PZ.clicks.slice() }); }
-function pzUndo() { PZ.past.pop(); const { k, n, ...x } = PZ.past[PZ.past.length - 1]; PZ.hist.length = n; pzClear(); Object.assign(PZ, x); pzRender(); }
+function pzUndo() { PZ.past.pop(); const { k, n, ...x } = PZ.past[PZ.past.length - 1]; pzClear(); Object.assign(PZ, x);
+  while (PZ.hist.length > n) { const h = PZ.hist.pop(); PZ.ahead = h.was || (PZ.ahead.length ? [h, ...PZ.ahead] : []); }
+  pzRender(); }
+// The turn is one line of stops: hist = up to where the board is now, ahead = the later ones after going back to a step (greyed out in the list, still links).
+// A new move replaces what is ahead and remembers it (was), so that Undo can bring it back. by = the clicks that led to a stop, for Undo after a jump.
+function pzAdd(stop) {
+  const a = PZ.ahead, same = a.length && JSON.stringify(a[0].keys) === JSON.stringify(stop.keys); // the same move again only steps forward
+  if (same) stop = a[0]; else if (a.length) stop.was = a;
+  stop.by = PZ.past.filter(x => x.n === PZ.hist.length); PZ.ahead = same ? a.slice(1) : []; PZ.hist.push(stop);
+}
+function pzRewind(n) { const all = [...PZ.hist, ...PZ.ahead]; PZ.hist = all.slice(0, n + 1); PZ.ahead = all.slice(n + 1); PZ.past = PZ.hist.slice(1).flatMap(h => h.by); pzClear(); }
 const pzNow = () => PZ.sol ? PZ.sol[PZ.at] : PZ.hist[PZ.hist.length - 1];
 // One stop of the turn: the choice made plus everything that followed without a choice.
 function pzStop(from, path) { const lines = []; let a = from; const ch = new Set(); path.forEach(t => { lines.push(...PZE.describe(a, t)); a.b.forEach((v, i) => { if (v !== t.b[i]) ch.add(i); }); a = t; }); return { s: a, lines, keys: path.map(PZE.key), head: !!path[0].lab, last: [...ch] }; }
 const pzClear = () => { PZ.card = PZ.sq = PZ.clicks = PZ.mode = PZ.pick = PZ.res = null; };
-function pzPlay(path) { const b = SV.blow(path[path.length - 1]); if (b) path = [...path, b]; PZ.hist.push(pzStop(pzNow().s, path)); pzClear(); PZ.fresh = true; pzRender(); }
+function pzPlay(path) { const b = SV.blow(path[path.length - 1]); if (b) path = [...path, b]; pzAdd(pzStop(pzNow().s, path)); pzClear(); PZ.fresh = true; pzRender(); }
 const pzPlays = hist => hist.filter(h => h.head).length;
 function pzSolution(p) { const w = PZE.walk(p.pos, p.sol); return w && w.slice(1).map((path, i) => pzStop(w[i][w[i].length - 1], path)); }
 /* ---------- windows: how to play, result ---------- */
@@ -435,7 +446,7 @@ function pzDialog(html, label) {
 if (typeof window !== 'undefined') window.addEventListener('hashchange', () => document.querySelectorAll('.pzdlg').forEach(d => d.close()));
 function pzHelp() {
   pzDialog(`<h2>How to play</h2><p class="pzlead">Meet every goal in one turn.</p><ul><li>Click a card, then the square to summon it on.</li><li>Click an empty square to place a common piece.</li><li>Effects are played on the board: click the highlighted squares.</li><li>Submit your turn when you think every goal is met. Any solution counts.</li></ul>
-    <p>Undo takes back one click and Reset the whole turn, as often as you like. A turn in progress is kept for when you come back.</p><p>There is a new puzzle of the day every day. Solve it on its day, without looking at the solution, to build a streak.</p><p><a class="pzlearn" href="#/puzzles/tutorial">New to the game? Learn to play</a></p><button class="pzpill dark" data-close>Play</button>`, 'How to play');
+    <p>Undo takes back one click and Reset the whole turn, as often as you like. Under the board, click any step of your turn to go back to it. The later steps stay there until you make a different move. A turn in progress is kept for when you come back.</p><p>There is a new puzzle of the day every day. Solve it on its day, without looking at the solution, to build a streak.</p><p><a class="pzlearn" href="#/puzzles/tutorial">New to the game? Learn to play</a></p><button class="pzpill dark" data-close>Play</button>`, 'How to play');
 }
 // The puzzle after this one: the next unsolved one in menu order, starting over at the top.
 function pzAfter(p) { const own = pzGroupOf(p), l = [...(own.tut ? own.list : []), ...pzGroups().flatMap(g => g.list)], i = l.indexOf(p), done = pzSolved(); return [...l.slice(i + 1), ...l.slice(0, i)].find(x => !done.includes(x.id)) || null; }
@@ -449,7 +460,7 @@ function pzWon(p, res) {
   d.querySelector('#pzShare').onclick = async e => { const b = e.currentTarget; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } } catch (err) { if (err.name !== 'AbortError') b.textContent = 'Could not copy'; } };
 }
 // The Bomb that has just gone off, left on the board instead: then its summoning is the last action.
-function pzKeepBomb() { const h = PZ.hist.pop(), from = pzNow().s; let a = from; const path = []; for (const k of h.keys.slice(0, -1)) { a = PZE.options(a).find(t => PZE.key(t) === k); path.push(a); } PZ.hist.push(pzStop(from, path)); pzClear(); pzRender(); }
+function pzKeepBomb() { const h = PZ.hist.pop(), from = pzNow().s; let a = from; const path = []; for (const k of h.keys.slice(0, -1)) { a = PZE.options(a).find(t => PZE.key(t) === k); path.push(a); } PZ.hist.push({ ...pzStop(from, path), by: h.by, was: PZ.ahead.length ? [h, ...PZ.ahead] : h.was }); PZ.ahead = []; pzClear(); pzRender(); }
 function pzSubmit(p, s) {
   if (s.bd) return toast('The Bomb only explodes if another action follows. Take one more action first.', 4500);
   const r = PZE.check(p.pos, p.goals, s), ok = r.met.every(Boolean); pzClear(); PZ.res = { ...r, ok };
@@ -467,7 +478,7 @@ function pzRender() {
   const { p } = PZ, h = pzNow(), s = h.s, view = !!PZ.sol, eff = s.q.length > 0, opts = view ? [] : PZE.options(s, true), b = { last: h.last };
   let prompt = '', btns = []; let needBtn = false; const btn = (label, go, cls = 'ghost', prev = null, attr = '') => { btns.push({ go, prev }); return `<button class="${cls}" ${attr} data-b="${btns.length - 1}">${esc(label)}</button>`; };
   const byName = n => opts.filter(t => t.lab && t.lab[0] === 'summon' && t.lab[1] === n), kind = (k, n) => opts.find(t => t.lab && t.lab[0] === k && (n == null || t.lab[1] === n));
-  let onSq = null, shown = s; const fresh = PZ.fresh, hop = PZ.hop, handX = ($('.pzhand') || {}).scrollLeft || 0, libY = ($('.pzlibg') || {}).scrollTop || 0, libAt = PZ.libAt; PZ.libAt = PZ.deck; PZ.fresh = PZ.hop = false;
+  let onSq = null, shown = s; const fresh = PZ.fresh, hop = PZ.hop, handX = ($('.pzhand') || {}).scrollLeft || 0, libY = ($('.pzlibg') || {}).scrollTop || 0, logY = ($('.pzlog') || {}).scrollTop || 0, libAt = PZ.libAt; PZ.libAt = PZ.deck; PZ.fresh = PZ.hop = false;
   // An effect resolves on the board; the window only asks for what the board cannot show (move or upgrade, stop, gain an action...).
   const effect = (st, src, cancel) => {
     const kinds = PZE.modes(st.cands), none = st.cands.filter(c => !c.sq.length), play = c => pzPlay(st.path(c)), w = st.base.q[st.base.q.length - 1], going = w && !/^[@~*]/.test(w.k) && w.k !== 'frz';
@@ -515,7 +526,7 @@ function pzRender() {
       b.click = [...places.keys()];
     }
   }
-  const e = PZE.check(p.pos, p.goals, s), res = PZ.res, used = PZ.hist.length > 1;
+  const e = PZE.check(p.pos, p.goals, s), res = PZ.res, used = PZ.hist.length + PZ.ahead.length > 1;
   const canFl = kind('flare'), FL = pzFlares(s), many = pzFlaresOf(p).length > 1;
   const card = (name, k, note, on) => `<button type="button" class="ckslot pzc ${PZ.card && PZ.card.name === name && PZ.card.k === k ? 'on' : ''} ${on ? '' : 'dim'}" data-card-k="${k}" data-name="${esc(name)}" ${view || eff ? 'disabled' : ''} ${note === 'resolving' ? 'aria-current="step"' : ''} title="${esc(name)}">${artOn() ? artHTML(name, PZ_SKINS[0]) : `<span class="pztxt" data-nocard><b>${esc(name)}</b>${patternHTML((allCards().find(c => c.name === name) || {}).pattern, 12)}</span>`}<small>${esc(note)}</small></button>`;
   // Across the flare, as on the Replay page: which half is usable, by the same counts as the strip.
@@ -524,7 +535,7 @@ function pzRender() {
   // A card stays in the hand until its effect has finished.
   const live = !view && eff ? pzSource() : PZ.sq != null && PZ.card ? PZ.card.name : '', busyFl = /^Flare/.test(live) && !FL.includes(+live.slice(7) - 1), handNow = pzHand(eff && live && !busyFl && !s.hand.includes(live) && live !== s.pend && live !== s.frozen ? [...s.hand, live] : s.hand);
   const board = o => pzBoard(o.s || shown, p, { ...b, ...o });
-  const log = view ? PZ.sol : PZ.hist, G = pzGroupOf(p), order = G.tut ? G.list : pzGroups().flatMap(g => g.list), io = order.indexOf(p), step = (x, l, a) => x ? `<a class="pzic" href="#/puzzles/${x.id}" title="${l}: ${esc(pzName(x))}" aria-label="${l}">${a}</a>` : `<span class="pzic off">${a}</span>`;
+  const log = view ? PZ.sol : PZ.hist, line = view ? log : [...log, ...PZ.ahead], cur = view ? PZ.at : log.length - 1, G = pzGroupOf(p), order = G.tut ? G.list : pzGroups().flatMap(g => g.list), io = order.indexOf(p), step = (x, l, a) => x ? `<a class="pzic" href="#/puzzles/${x.id}" title="${l}: ${esc(pzName(x))}" aria-label="${l}">${a}</a>` : `<span class="pzic off">${a}</span>`;
   if (!view) pzSave();
   $('#app').innerHTML = `<div class="pztool" style="--c:${G.col}"><a class="pzic" href="#/puzzles${G.tut ? '/tutorial' : ''}">← <span>${G.tut ? 'Learn to play' : pzOnMap() ? 'Map' : 'All puzzles'}</span></a><h1 data-nocard>${esc(pzName(p))} ${G.key ? '' : `<span class="pzlv">${esc(G.title)}</span>`}${pzSolved().includes(p.id) ? pzTick : ''}</h1><div class="pzicons"><button class="pzic" id="pzTime" title="Show or hide the time">${pzTimeText()}</button><details class="pzhint"><summary class="pzic">Hints</summary><div><button id="pzLen">How many plays?</button><button id="pzShow" ${view ? 'disabled' : ''}>Show solution</button></div></details><button class="pzic" id="pzHelp" aria-label="How to play" title="How to play">?</button>${step(order[io - 1], 'Previous puzzle', '‹')}${step(order[io + 1], 'Next puzzle', '›')}</div></div>
   <nav class="pznav" style="--c:${G.col}" aria-label="${esc(G.title)}">${G.list.map((x, i) => `<a href="#/puzzles/${x.id}" class="${pzSolved().includes(x.id) ? 'done' : ''}" ${x === p ? 'aria-current="page"' : ''} title="${esc(pzName(x))}${pzSolved().includes(x.id) ? ', solved' : ''}">${G.key ? i + 1 : x.id}</a>`).join('')}</nav>
@@ -534,13 +545,13 @@ function pzRender() {
   <div class="ckgrid pz"><div>
     <div class="panel"><div class="pzwho"><span>${pzPiece(1, p)}<b>You</b></span><span>${pzPiece(-1, p)}Opponent</span></div><div id="pzB">${board(fresh && !view ? { pop: h.last } : hop ? { hop } : {})}</div>
       <div class="pzbar"><button class="pzpill" id="pzUndo" ${PZ.past.length > 1 && !view ? '' : 'disabled'}>Undo</button><button class="pzpill" id="pzReset" ${used || view ? '' : 'disabled'}>Reset</button><button class="pzpill dark" id="pzGo" ${eff || view ? 'disabled' : ''}>Submit</button></div></div>
+    <div class="panel pzturn"><h3>${view ? 'Solution' : 'Your turn so far'}</h3>${line.length > 1 ? `<ol class="pzlog">${line.map((x, i) => `<li class="${!i || x.head ? 'head' : 'sub'} ${i === cur ? 'on' : i > cur && !view ? 'later' : ''}"><button type="button" data-at="${i}" ${i === cur ? 'aria-current="step"' : ''} title="Go to this point">${(i ? x.lines.length ? x.lines : ['Did nothing more'] : ['Start of the turn']).map(l => `<span>${esc(l)}</span>`).join('')}</button></li>`).join('')}</ol>` : '<p class="muted small">Nothing yet.</p>'}</div>
   </div><div>
     <div class="panel pzstrip" id="pzF">${pzFlare(shown, p, view)}</div>
     <div class="panel pzprompt" id="pzP">${prompt}</div>
     <div class="panel"><h3>${p.library ? 'Every card in the game' : 'Your hand'}</h3>${p.library ? pzLibrary(p, s, live, card) : `<div class="ckslots pzhand ${many ? 'many' : ''}">${[false, true].map(L => { const of = c => c && legendSet().has(c) === L; return pzCount(handNow.filter(of)).map(([c, n]) => n > 1 ? `<div class="pzstack">${card(c, 'hand', c === live ? 'resolving' : '', true)}<span>× ${n}</span></div>` : card(c, 'hand', c === live ? 'resolving' : '', true)).join('') + (of(s.pend) ? card(s.pend, 'pend', s.pend === live ? 'resolving' : 'pending', true) : '') + (of(s.frozen) ? card(s.frozen, 'frozen', 'frozen effect: use it', true) : ''); }).join('')}${busyFl ? card(live, 'flare', 'resolving', true) : ''}${FL.map(flareCard).join('')}</div>`}</div>
     <div class="panel"><h3>Position</h3><p class="small">Your supply: ${s.sup[0]} common/heroic, ${s.sup[1]} legendary. This turn: ${s.d[0] + s.d[1] + s.d[2]} enemy piece${s.d[0] + s.d[1] + s.d[2] === 1 ? '' : 's'} destroyed, ${s.sm[0]} being${s.sm[0] === 1 ? '' : 's'} summoned.</p>
       ${pzScored(p) ? `${p.goals.includes('win') ? `<p class="small">Score before this turn's task: you <b>${e.end.me - e.end.claim}</b>, opponent <b>${e.end.op}</b> (task points plus legendary pieces on the board${s.pend ? ', −2 for your pending being' : ''}${p.pos.oppPending ? ', −2 for their pending being' : ''}).</p>` : ''}<p class="small">Tasks on offer (claim one at most):</p><div class="pztasks">${p.pos.offer.map(t => artOn() ? `<div class="cn" data-card="${esc(t)}">${artHTML(t)}</div>` : `<div class="small">${esc(t)}</div>`).join('')}</div>` : ''}</div>
-    <div class="panel"><h3>${view ? 'Solution' : 'Your turn so far'}</h3>${log.length > 1 ? `<ol class="pzlog">${log.slice(1).map((x, i) => `<li class="${x.head ? 'head' : 'sub'} ${view && i + 1 === PZ.at ? 'on' : ''}" ${view ? `data-at="${i + 1}"` : ''}>${x.lines.length ? x.lines.map(l => `<div>${esc(l)}</div>`).join('') : '<div class="muted">Did nothing more</div>'}</li>`).join('')}</ol>` : '<p class="muted small">Nothing yet.</p>'}</div>
   </div></div>`;
   // The cards are tall: when an effect needs a choice while its panel is scrolled out of view, bring it back.
   const P = $('#pzP'); if (needBtn && P.getBoundingClientRect().top < 60) window.scrollTo({ top: Math.max(0, P.getBoundingClientRect().top + scrollY - 150) });
@@ -564,7 +575,11 @@ function pzRender() {
     if (PZ.card) toBoard();
   });
   $('#pzF').onclick = ev => { if (ev.target.closest('#pzFl') && canFl) pzPlay(PZE.settle(canFl)); };
-  document.querySelectorAll('.pzlog [data-at]').forEach(el => el.onclick = () => { PZ.at = +el.dataset.at; pzRender(); });
+  document.querySelectorAll('.pzlog [data-at]').forEach(el => el.onclick = () => {
+    if (view) PZ.at = +el.dataset.at; else pzRewind(+el.dataset.at);
+    pzRender(); $('.pzlog .on button').focus({ preventScroll: true }); if (matchMedia('(max-width:900px)').matches) toBoard();
+  });
+  const on = $('.pzlog .on'); if (on) { const box = on.parentElement, y = on.offsetTop - box.offsetTop; box.scrollTop = logY; if (y < logY || y + on.offsetHeight > logY + box.clientHeight) box.scrollTop = y - box.clientHeight / 2; }
   document.querySelectorAll('.pzlib [data-deck]').forEach(b => b.onclick = () => { PZ.deck = b.dataset.deck; PZ.find = ''; pzRender(); });
   const fi = $('#pzFind'); if (fi) fi.oninput = () => { PZ.find = fi.value; const at = fi.selectionStart; pzRender(); const n = $('#pzFind'); n.focus(); n.setSelectionRange(at, at); };
   $('#pzUndo').onclick = pzUndo;

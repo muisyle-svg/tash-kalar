@@ -374,7 +374,10 @@ button.cklink{padding:1px 8px;font-size:12px}
 .pzhand{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}.pzhand .pzc{max-width:290px}@media (max-width:520px){.pzhand{grid-template-columns:1fr 1fr}}.pzc:disabled{opacity:1;cursor:default}.pzc.dim .art{filter:saturate(.45) brightness(.88)}
 .pztxt{border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;align-items:center;font-size:12px}.pzc.on .pztxt{box-shadow:0 0 0 3px #d9a520}
 .pztasks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.pzlog{margin:0;padding:0;list-style:none;font-size:14px}.pzlog li{padding:3px 8px;border-left:3px solid transparent}.pzlog li.head{font-weight:600;margin-top:6px}.pzlog li.head div+div{font-weight:400}.pzlog li.sub{margin-left:12px}.pzlog li[data-at]{cursor:pointer}.pzlog li.on{background:#f6ecd2;border-color:#d9a520}
+.pzlog{margin:0;padding:0;list-style:none;font-size:14px;max-height:320px;overflow:auto}.pzlog li{border-left:3px solid transparent}.pzlog li.head{margin-top:4px}.pzlog li.sub{margin-left:12px}.pzlog li.on{background:#f6ecd2;border-color:#d9a520}
+.pzlog button{display:block;width:100%;padding:3px 8px;background:none;border-radius:0;color:inherit;text-align:left}.pzlog button span{display:block}.pzlog .head button span:first-child{font-weight:600}.pzlog button:hover span{text-decoration:underline;text-underline-offset:3px}.pzlog button:focus-visible{outline-offset:-3px}.pzlog .later{color:#808080}
+/* One column: the list of steps goes below the hand */
+@media (max-width:900px){.ckgrid.pz{display:flex;flex-direction:column;align-items:stretch;gap:0}.ckgrid.pz>div{display:contents}.pzturn{order:1}}
 /* Full game analysis */
 .gabox{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0 0 12px;background:#fbf9f4}.gabox p{margin:0 0 8px}
 .gabar{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:0 0 10px}.gabar i{display:block;height:100%;background:var(--accent);transition:width .4s}
