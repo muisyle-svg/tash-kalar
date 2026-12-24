@@ -211,6 +211,7 @@ const PZE = (() => {
     thaws: [n => `Thaw ${n} frozen effects`, 'All in this one turn. Only one frozen effect can be in play at a time.', s => s.th],
     gatered: [n => 'Put the Gateway on a red square', 'Where it stands at the end of the turn.', s => s.gw >= 0 && sv()._.RED[s.gw] ? 1 : 0],
     pieces: [n => `Have ${n} pieces on the board`, 'Your own, of any rank, at the end of the turn. You have 17 common and heroic pieces and 3 legendary ones.', s => own(s, v => v > 0)],
+    nocommon: [n => 'Have no common pieces left', 'No common piece of yours may be on the board at the end of the turn.', s => own(s, v => v === 1) ? 0 : 1],
     upgraded: [n => `Have ${n} upgraded pieces`, 'Your heroic and legendary pieces at the end of the turn.', s => own(s, v => v > 1)],
     peace: [n => 'Destroy nothing', 'No piece of either side is destroyed this turn. Moving or summoning onto a piece destroys it, and so does converting it.', s => s.kn ? 0 : 1],
     empty: [n => 'Empty the board', 'No piece is left on the board at the end of the turn: not one of theirs, not one of yours.', s => own(s, v => v) ? 0 : 1],

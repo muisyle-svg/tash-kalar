@@ -52,8 +52,10 @@ Object.assign(FAR, {
   demons: s => -3 * s.sm[0] - 3 * s.act - .8 * ready(s) - .4 * own(s) - (red(s) ? 1.2 : 0) + (s.gw < 0 && s.sm[0] ? 1 : 0),
   warps: s => -3 * s.wp - 3 * s.act - .7 * ready(s) - .4 * own(s),
   bulls: s => foes(s) - 1.3 * own(s) - 1.2 * s.act - 2 * ready(s),
+  stampede: s => foes(s) - Math.min(9, sum(s, v => v > 0 ? [0, .5, 1.3, 1.1][v] : 0)) - 1.6 * s.act - .35 * ready(s) - (s.hand.includes('Hell Bull') && placements(s, 'Hell Bull').length ? 2 : 0),
   peace: s => s.kn ? null : -sum(s, (v, i) => RED[i] || GREEN[i] ? v > 0 ? 2 : v < 0 ? -1 : 0 : 0) - 1.2 * s.act - .3 * own(s) - .2 * ready(s),
   upgraded: s => -sum(s, v => v > 1 ? 2 : v > 0 ? .6 : 0) - 2.5 * s.act - .3 * ready(s),
+  gold: s => sum(s, v => v === 1 ? 1 : v > 1 ? -1.3 : 0) - 2 * s.act - .4 * ready(s),
   borrow: s => -5 * s.sm[4] - 2.5 * s.act - (s.poss ? 2 : 0) - .5 * ready(s) - .4 * own(s),
   kills: s => -.8 * kills(s) - 4 * s.mult - 3 * s.act - .7 * own(s) - .4 * ready(s),
 });
