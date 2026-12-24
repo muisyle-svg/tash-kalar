@@ -391,7 +391,7 @@ function pzBoard(s, p, o = {}) {
 const pzPiece = (v, p) => `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${artOn() ? artPieceSVG(12, 12, 24, PZ_SKINS[v > 0 ? 0 : 1], 0) : `<circle cx="12" cy="12" r="9" fill="var(--${v > 0 ? 'alex' : 'furf'})"/>`}</svg>`;
 function pzOpen(p, fresh) {
   const old = fresh && PZ && PZ.p === p ? PZ : store.get('tk-puzzle-save', {})[p.id] || {};
-  PZ = { p, hist: [{ s: PZE.start(p.pos), lines: [], path: [] }], ahead: [], card: null, sq: null, clicks: null, res: null, sol: null, at: 0, past: [], t: old.t || 0, tries: old.tries || 0, seen: !!old.seen, done: !!old.done, deck: fresh && PZ ? PZ.deck : null };
+  PZ = { p, hist: [{ s: PZE.start(p.pos), lines: [], path: [] }], ahead: [], redo: [], card: null, sq: null, clicks: null, res: null, sol: null, at: 0, past: [], t: old.t || 0, tries: old.tries || 0, seen: !!old.seen, done: !!old.done, deck: fresh && PZ ? PZ.deck : null };
   if (!fresh) for (const keys of [...(old.h || []), ...(old.a || [])]) { // take up a turn in progress again
     const from = PZ.hist[PZ.hist.length - 1].s, path = []; let a = from;
     for (const k of keys) { a = PZE.options(a).find(t => PZE.key(t) === k) || [SV.blow(a)].find(t => t && PZE.key(t) === k); if (!a) break; path.push(a); }
@@ -418,17 +418,19 @@ function pzTimer() {
 const pzTimeText = () => store.get('tk-puzzle-clock', 1) ? pzClock(PZ.t) : 'Timer';
 // Undo goes back one click: past = the stops of the turn and the choices inside a step. Coming back to an earlier stop (cancel, start over) drops what came after it.
 function pzMark() { const k = JSON.stringify([PZ.hist.length, PZ.sq, PZ.mode || '', PZ.pick ?? null, PZ.clicks || []]), i = PZ.past.findIndex(x => x.k === k); if (i >= 0) PZ.past.length = i + 1; else PZ.past.push({ k, n: PZ.hist.length, card: PZ.card, sq: PZ.sq, mode: PZ.mode, pick: PZ.pick, clicks: PZ.clicks && PZ.clicks.slice() }); }
-function pzUndo() { PZ.past.pop(); const { k, n, ...x } = PZ.past[PZ.past.length - 1]; pzClear(); Object.assign(PZ, x);
-  while (PZ.hist.length > n) { const h = PZ.hist.pop(); PZ.ahead = h.was || (PZ.ahead.length ? [h, ...PZ.ahead] : []); }
+function pzUndo() { PZ.redo.push({ hist: [...PZ.hist], ahead: PZ.ahead, past: [...PZ.past], card: PZ.card, sq: PZ.sq, mode: PZ.mode, pick: PZ.pick, clicks: PZ.clicks && [...PZ.clicks] }); PZ.past.pop(); const { k, n, ...x } = PZ.past[PZ.past.length - 1]; pzClear(); Object.assign(PZ, x);
+  while (PZ.hist.length > n) { const h = PZ.hist.pop(); PZ.ahead = h.was || [h, ...PZ.ahead]; }
   pzRender(); }
+// Redo takes back the last Undo exactly (redo = what each Undo left, until a move is made); without one it goes on to the next greyed-out step.
+function pzRedo() { const n = PZ.hist.length, r = PZ.redo.pop(); if (r) { pzClear(); Object.assign(PZ, r); } else pzRewind(n); PZ.fresh = PZ.hist.length > n; pzRender(); }
 // The turn is one line of stops: hist = up to where the board is now, ahead = the later ones after going back to a step (greyed out in the list, still links).
 // A new move replaces what is ahead and remembers it (was), so that Undo can bring it back. by = the clicks that led to a stop, for Undo after a jump.
 function pzAdd(stop) {
   const a = PZ.ahead, same = a.length && JSON.stringify(a[0].keys) === JSON.stringify(stop.keys); // the same move again only steps forward
   if (same) stop = a[0]; else if (a.length) stop.was = a;
-  stop.by = PZ.past.filter(x => x.n === PZ.hist.length); PZ.ahead = same ? a.slice(1) : []; PZ.hist.push(stop);
+  stop.by = PZ.past.filter(x => x.n === PZ.hist.length); PZ.ahead = same ? a.slice(1) : []; PZ.redo = []; PZ.hist.push(stop);
 }
-function pzRewind(n) { const all = [...PZ.hist, ...PZ.ahead]; PZ.hist = all.slice(0, n + 1); PZ.ahead = all.slice(n + 1); PZ.past = PZ.hist.slice(1).flatMap(h => h.by); pzClear(); }
+function pzRewind(n) { const all = [...PZ.hist, ...PZ.ahead]; PZ.hist = all.slice(0, n + 1); PZ.ahead = all.slice(n + 1); PZ.past = PZ.hist.slice(1).flatMap(h => h.by); PZ.redo = []; pzClear(); }
 const pzNow = () => PZ.sol ? PZ.sol[PZ.at] : PZ.hist[PZ.hist.length - 1];
 // One stop of the turn: the choice made plus everything that followed without a choice.
 function pzStop(from, path) { const lines = []; let a = from; const ch = new Set(); path.forEach(t => { lines.push(...PZE.describe(a, t)); a.b.forEach((v, i) => { if (v !== t.b[i]) ch.add(i); }); a = t; }); return { s: a, lines, keys: path.map(PZE.key), head: !!path[0].lab, last: [...ch] }; }
@@ -446,7 +448,7 @@ function pzDialog(html, label) {
 if (typeof window !== 'undefined') window.addEventListener('hashchange', () => document.querySelectorAll('.pzdlg').forEach(d => d.close()));
 function pzHelp() {
   pzDialog(`<h2>How to play</h2><p class="pzlead">Meet every goal in one turn.</p><ul><li>Click a card, then the square to summon it on.</li><li>Click an empty square to place a common piece.</li><li>Effects are played on the board: click the highlighted squares.</li><li>Submit your turn when you think every goal is met. Any solution counts.</li></ul>
-    <p>Undo takes back one click and Reset the whole turn, as often as you like. Under the board, click any step of your turn to go back to it. The later steps stay there until you make a different move. A turn in progress is kept for when you come back.</p><p>There is a new puzzle of the day every day. Solve it on its day, without looking at the solution, to build a streak.</p><p><a class="pzlearn" href="#/puzzles/tutorial">New to the game? Learn to play</a></p><button class="pzpill dark" data-close>Play</button>`, 'How to play');
+    <p>Undo takes back one click, Redo steps forward again until you make a new move, and Reset takes back the whole turn, as often as you like. Under the board, click any step of your turn to go back to it. The later steps stay there until you make a different move. A turn in progress is kept for when you come back.</p><p>There is a new puzzle of the day every day. Solve it on its day, without looking at the solution, to build a streak.</p><p><a class="pzlearn" href="#/puzzles/tutorial">New to the game? Learn to play</a></p><button class="pzpill dark" data-close>Play</button>`, 'How to play');
 }
 // The puzzle after this one: the next unsolved one in menu order, starting over at the top.
 function pzAfter(p) { const own = pzGroupOf(p), l = [...(own.tut ? own.list : []), ...pzGroups().flatMap(g => g.list)], i = l.indexOf(p), done = pzSolved(); return [...l.slice(i + 1), ...l.slice(0, i)].find(x => !done.includes(x.id)) || null; }
@@ -460,7 +462,7 @@ function pzWon(p, res) {
   d.querySelector('#pzShare').onclick = async e => { const b = e.currentTarget; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } } catch (err) { if (err.name !== 'AbortError') b.textContent = 'Could not copy'; } };
 }
 // The Bomb that has just gone off, left on the board instead: then its summoning is the last action.
-function pzKeepBomb() { const h = PZ.hist.pop(), from = pzNow().s; let a = from; const path = []; for (const k of h.keys.slice(0, -1)) { a = PZE.options(a).find(t => PZE.key(t) === k); path.push(a); } PZ.hist.push({ ...pzStop(from, path), by: h.by, was: PZ.ahead.length ? [h, ...PZ.ahead] : h.was }); PZ.ahead = []; pzClear(); pzRender(); }
+function pzKeepBomb() { const h = PZ.hist.pop(), from = pzNow().s; let a = from; const path = []; for (const k of h.keys.slice(0, -1)) { a = PZE.options(a).find(t => PZE.key(t) === k); path.push(a); } PZ.hist.push({ ...pzStop(from, path), by: h.by, was: PZ.ahead.length ? [h, ...PZ.ahead] : h.was }); PZ.ahead = []; PZ.redo = []; pzClear(); pzRender(); }
 function pzSubmit(p, s) {
   if (s.bd) return toast('The Bomb only explodes if another action follows. Take one more action first.', 4500);
   const r = PZE.check(p.pos, p.goals, s), ok = r.met.every(Boolean); pzClear(); PZ.res = { ...r, ok };
@@ -544,7 +546,7 @@ function pzRender() {
   ${p.rules ? `<p class="pztip pzrules"><b>Special rules.</b> ${esc(p.rules)}${p.golf ? ` <b>Plays so far: ${pzPlays(log.slice(0, view ? PZ.at + 1 : undefined))}. ${((store.get('tk-puzzle-log', {})[p.id] || {}).plays) ? `Your best: ${store.get('tk-puzzle-log', {})[p.id].plays}. ` : ''}Shortest known: ${p.golf}.</b>` : ''}</p>` : ''}${p.tip && !res ? `<p class="pztip">${esc(p.tip)}</p>` : ''}
   <div class="ckgrid pz"><div>
     <div class="panel"><div class="pzwho"><span>${pzPiece(1, p)}<b>You</b></span><span>${pzPiece(-1, p)}Opponent</span></div><div id="pzB">${board(fresh && !view ? { pop: h.last } : hop ? { hop } : {})}</div>
-      <div class="pzbar"><button class="pzpill" id="pzUndo" ${PZ.past.length > 1 && !view ? '' : 'disabled'}>Undo</button><button class="pzpill" id="pzReset" ${used || view ? '' : 'disabled'}>Reset</button><button class="pzpill dark" id="pzGo" ${eff || view ? 'disabled' : ''}>Submit</button></div></div>
+      <div class="pzbar"><button class="pzpill" id="pzUndo" ${PZ.past.length > 1 && !view ? '' : 'disabled'}>Undo</button><button class="pzpill" id="pzRedo" ${(PZ.redo.length || PZ.ahead.length) && !view ? '' : 'disabled'}>Redo</button><button class="pzpill" id="pzReset" ${used || view ? '' : 'disabled'}>Reset</button><button class="pzpill dark" id="pzGo" ${eff || view ? 'disabled' : ''}>Submit</button></div></div>
     <div class="panel pzturn"><h3>${view ? 'Solution' : 'Your turn so far'}</h3>${line.length > 1 ? `<p class="pzloghint">${view ? 'Click a step to see it.' : '↶ Click a step to go back to it.'}</p><ol class="pzlog">${line.map((x, i) => `<li class="${!i || x.head ? 'head' : 'sub'} ${i === cur ? 'on' : i > cur && !view ? 'later' : ''}"><button type="button" data-at="${i}" ${i === cur ? 'aria-current="step"' : ''} title="${i === cur ? 'You are here' : i > cur ? 'Go forward to this point' : 'Go back to this point'}"><i aria-hidden="true">${i === cur ? '' : i > cur ? '↷' : '↶'}</i><b class="pzno">${i && x.head ? pzPlays(line.slice(0, i + 1)) : ''}</b><div>${(i ? x.lines.length ? x.lines : ['Did nothing more'] : ['Start of the turn']).map(l => `<span>${esc(l)}</span>`).join('')}</div></button></li>`).join('')}</ol>` : '<p class="muted small">Nothing yet.</p>'}</div>
   </div><div>
     <div class="panel pzstrip" id="pzF">${pzFlare(shown, p, view)}</div>
@@ -580,7 +582,7 @@ function pzRender() {
   const on = $('.pzlog .on'); if (on) { const box = on.parentElement, y = on.offsetTop - box.offsetTop; box.scrollTop = logY; if (y < logY || y + on.offsetHeight > logY + box.clientHeight) box.scrollTop = y - box.clientHeight / 2; }
   document.querySelectorAll('.pzlib [data-deck]').forEach(b => b.onclick = () => { PZ.deck = b.dataset.deck; PZ.find = ''; pzRender(); });
   const fi = $('#pzFind'); if (fi) fi.oninput = () => { PZ.find = fi.value; const at = fi.selectionStart; pzRender(); const n = $('#pzFind'); n.focus(); n.setSelectionRange(at, at); };
-  $('#pzUndo').onclick = pzUndo;
+  $('#pzUndo').onclick = pzUndo; $('#pzRedo').onclick = pzRedo;
   $('#pzReset').onclick = () => pzOpen(p, true);
   $('#pzHelp').onclick = pzHelp;
   $('#pzTime').onclick = () => { store.set('tk-puzzle-clock', store.get('tk-puzzle-clock', 1) ? 0 : 1); $('#pzTime').textContent = pzTimeText(); };

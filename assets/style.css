@@ -430,7 +430,7 @@ button.cklink{padding:1px 8px;font-size:12px}
 .pzx{position:absolute;right:10px;top:10px;background:none;color:#121212;font-size:26px;line-height:1;padding:4px 10px}.pzwin{margin:-30px -30px 0;padding:26px 30px 8px;background:var(--c)}.pzwin .pztick{width:44px;height:44px}
 .pznums{display:flex;justify-content:center;gap:28px;padding:18px 0 6px;font-size:13px;color:var(--muted)}.pznums b{display:block;font:700 30px/1.1 var(--slab);color:#121212}.pzdb{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}
 @media (max-width:700px){.pzhead{padding:8px 0 18px}.pzhead h1{font-size:38px}.pzday{grid-template-columns:120px minmax(0,1fr);gap:16px;padding:16px}.pzday h2{font-size:25px}.pztiles{grid-template-columns:1fr 1fr;gap:12px}.pztile .pzmini{padding:12px 20px}.pzfilter{margin-left:0}
-.pztool{gap:4px 8px}.pztool h1{font-size:22px}.pztool>.pzic span{display:none}.pzicons{width:100%;justify-content:space-between}.pzmode .pz .panel{padding:10px}.pzhint>div{right:auto;left:0}
+.pztool{gap:4px 8px}.pztool h1{font-size:22px}.pztool>.pzic span{display:none}.pzicons{width:100%;justify-content:space-between}.pzmode .pz .panel{padding:10px}.pzbar .pzpill{padding:10px 15px}.pzmode .pzbar{gap:7px}.pzhint>div{right:auto;left:0}
 .pzmode .pzhand{display:flex;overflow-x:auto;scroll-snap-type:x proximity;padding:4px}.pzmode .pzhand .pzc{flex:0 0 46%;scroll-snap-align:start}}
 @media (prefers-reduced-motion:reduce){.pzpc,.pttap,.shake,.pztile{animation:none!important;transition:none}}
 #pzB{scroll-margin-top:64px}

@@ -308,17 +308,19 @@ function mkRulesPage() {
 const mkEffect = name => { const c = mkCardOf(name) || allCards().find(x => x.name === name), f = /^Flare #(\d+)/.exec(name); return c ? c.effect : f ? `Upper half: ${S.cards.flares[f[1] - 1].heroic_effect} Lower half: ${S.cards.flares[f[1] - 1].total_effect}` : ''; };
 
 /* ----- playing one turn by hand ----- */
-/* MK.T: { pos, p (0 = Mekari moves, 1 = the other school), hist: [{ s, lines, lab, last }], past (undo, one click at a time), what is chosen now: card, sq, clicks, mode, pick, ret (cards to return after a discard) }.
+/* MK.T: { pos, p (0 = Mekari moves, 1 = the other school), hist: [{ s, lines, lab, last }], past (undo, one click at a time), redo (what each undo left, until a move is made), what is chosen now: card, sq, clicks, mode, pick, ret (cards to return after a discard) }.
    free: the Try a card board. */
-function mkTurn(pos, p, o = {}) { const s0 = SV._.initState(pos); return { pos, p, hist: [{ s: s0, lines: [], last: [] }], past: [], discarded: [], retd: { b: [], l: [], f: false }, ...o }; }
+function mkTurn(pos, p, o = {}) { const s0 = SV._.initState(pos); return { pos, p, hist: [{ s: s0, lines: [], last: [] }], past: [], redo: [], discarded: [], retd: { b: [], l: [], f: false }, ...o }; }
 const mkClear = T => { T.card = T.sq = T.clicks = T.mode = T.pick = T.ret = T.onto = null; };
 const mkNow = T => T.hist[T.hist.length - 1].s;
 function mkStep(T, path) {
   let a = mkNow(T); const lines = [], ch = new Set(); path.forEach(t => { lines.push(...PZE.describe(a, t)); a.b.forEach((v, i) => { if (v !== t.b[i]) ch.add(i); }); a = t; });
-  T.hist.push({ s: a, lines, lab: path[0].lab || null, last: [...ch], path }); mkClear(T);
+  T.hist.push({ s: a, lines, lab: path[0].lab || null, last: [...ch], path }); T.redo = []; mkClear(T);
 }
-function mkMark(T) { const k = JSON.stringify([T.hist.length, T.card, T.sq, T.mode || '', T.onto || '', T.pick ?? null, T.clicks || [], T.ret]), i = T.past.findIndex(x => x.k === k); if (i >= 0) T.past.length = i + 1; else T.past.push({ k, n: T.hist.length, card: T.card, sq: T.sq, mode: T.mode, onto: T.onto, pick: T.pick, clicks: T.clicks && T.clicks.slice(), ret: T.ret && T.ret.slice(), discarded: T.discarded.slice(), retd: MKG.copy(T.retd) }); }
-function mkUndo(T) { T.past.pop(); const { k, n, ...x } = T.past[T.past.length - 1]; T.hist.length = n; Object.assign(T, x, { clicks: x.clicks && x.clicks.slice(), ret: x.ret && x.ret.slice(), discarded: x.discarded.slice(), retd: MKG.copy(x.retd) }); }
+function mkMark(T) { const k = JSON.stringify([T.hist.length, T.card, T.sq, T.mode || '', T.onto || '', T.pick ?? null, T.clicks || [], T.ret]), i = T.past.findIndex(x => x.k === k); if (i >= 0) T.past.length = i + 1; else T.past.push({ k, n: T.hist.length, ...mkPicked(T) }); }
+const mkPicked = x => ({ card: x.card, sq: x.sq, mode: x.mode, onto: x.onto, pick: x.pick, clicks: x.clicks && x.clicks.slice(), ret: x.ret && x.ret.slice(), discarded: x.discarded.slice(), retd: MKG.copy(x.retd) });
+function mkRedo(T) { Object.assign(T, T.redo.pop()); }
+function mkUndo(T) { T.redo.push({ hist: T.hist.slice(), past: T.past.slice(), ...mkPicked(T) }); T.past.pop(); const x = T.past[T.past.length - 1]; T.hist.length = x.n; Object.assign(T, mkPicked(x)); }
 // The card or flare whose effect is resolving.
 function mkSource(T) { for (let i = T.hist.length - 1; i > 0; i--) { const l = T.hist[i].lab; if (l) return l[0] === 'flare' ? `Flare #${l[1] + 1}` : l[1]; } return 'Fabricator'; }
 const MK_ASK = { away: 'the enemy piece to move away', flip: 'the piece to flip', pull: 'the piece that slides to the Magnetar', tow: 'the piece to pull along', wave: 'a piece to move it away', dir: 'a direction', to: 'where it moves', move: 'the piece to move', kill: 'a piece to destroy', up: 'a piece to upgrade', swap: 'a piece to swap', with: 'the piece to swap it with', place1: 'a square to place a piece on', fab: 'a square for the heroic piece' };
@@ -378,7 +380,7 @@ function mkTurnView(T, redraw) {
   if (T.ret) {
     const n = T.ret.length; prompt = `<b>Return cards</b><p class="mkask">Click other cards in your hand to put them back in their decks too. New ones are drawn at the end of the turn.</p><div class="mkbtns">${btn(n ? `Return ${n} card${n === 1 ? '' : 's'}` : 'Return nothing', () => {
       const t = { ...s, hand: s.hand.slice(), q: [] }; for (const c of T.ret) { if (/^Flare/.test(c)) { t.flare = -1; T.retd.f = true; } else { t.hand.splice(t.hand.indexOf(c), 1); T.retd[MKG.isLeg(c) ? 'l' : 'b'].push(c); } }
-      const lines = n ? [`Return ${T.ret.join(', ')} to the bottom of the deck`] : []; if (n) T.hist.push({ s: t, lines, lab: null, last: [], path: [{ ...t, rt: 1 }] }); mkClear(T); }, '')}</div>`;
+      const lines = n ? [`Return ${T.ret.join(', ')} to the bottom of the deck`] : []; if (n) T.hist.push({ s: t, lines, lab: null, last: [], path: [{ ...t, rt: 1 }] }); T.redo = []; mkClear(T); }, '')}</div>`;
   } else if (eff) onSq = effect({ base: s, cands: MKG.clickable(s, opts), path: c => PZE.settle(c.t) }, mkSource(T));
   else if (T.card) {
     const { name } = T.card, sm = byName(name), sqs = [...new Set(sm.map(t => t.lab[2]))], cancel = () => mkClear(T);
@@ -421,10 +423,11 @@ function mkWireTurn(T, V, redraw, boardOf) {
     const box = $('#mkB').getBoundingClientRect(); if (T.card && !$('.mkph') && (box.bottom < 200 || box.top > innerHeight - 100)) window.scrollTo({ top: Math.max(0, box.top + scrollY - 70) }); // on a phone the hand is below the board
   });
   const u = $('#mkUndo'); if (u) u.onclick = () => { mkUndo(T); redraw(); };
-  const z = $('#mkReset'); if (z) z.onclick = () => { T.hist.length = 1; T.past = []; T.discarded = []; T.retd = { b: [], l: [], f: false }; mkClear(T); redraw(); };
+  const r = $('#mkRedo'); if (r) r.onclick = () => { mkRedo(T); redraw(); };
+  const z = $('#mkReset'); if (z) z.onclick = () => { T.hist.length = 1; T.past = []; T.redo = []; T.discarded = []; T.retd = { b: [], l: [], f: false }; mkClear(T); redraw(); };
 }
 const mkFlip = (b, p) => p ? Array.from(b, v => v ? -v : 0) : Array.from(b);
-const mkUndoBar = T => `<button type="button" class="ghost" id="mkUndo" ${T.past.length > 1 ? '' : 'disabled'}>Undo</button><button type="button" class="ghost" id="mkReset" ${T.past.length > 1 ? '' : 'disabled'}>Restart turn</button>`;
+const mkUndoBar = T => `<button type="button" class="ghost" id="mkUndo" ${T.past.length > 1 ? '' : 'disabled'}>Undo</button><button type="button" class="ghost" id="mkRedo" ${T.redo.length ? '' : 'disabled'}>Redo</button><button type="button" class="ghost" id="mkReset" ${T.past.length > 1 ? '' : 'disabled'}>Restart turn</button>`;
 
 /* ----- Play a game ----- */
 let mkWorker = null, mkTimer = 0;
@@ -564,7 +567,7 @@ function mkRender() {
         <section data-p="log">${logs[1]}${logs[0]}</section>
         <section data-p="more">${mkFaceSwitch()}<div class="mkbtns">${T ? `<button type="button" class="ghost" id="mkReset" ${T.past.length > 1 ? '' : 'disabled'}>Restart turn</button>` : ''}${take}${quit}</div>${opts}${sv.both ? `<h4>${esc(mkSide(1 - shownHand))} hand</h4>${chips(1 - shownHand)}` : ''}${swap}${note}
           <p class="mkmore"><a href="#/mekari/rules">Rules</a><a href="#/mekari/cards">All cards</a><a href="#/mekari/notes">Notes and results</a><a href="#/stats">Stats</a></p></section></div>
-      <nav class="mktabs" aria-label="Below the board">${[['cards', 'Cards'], ['goals', 'Goals'], ['log', 'Log'], ['more', 'More']].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${k === pane}">${l}</button>`).join('')}<button type="button" id="mkReadB" ${hidden ? 'disabled' : ''}>Read cards</button><button type="button" id="mkUndo" ${T && T.past.length > 1 ? '' : 'disabled'}>Undo</button></nav></div>`;
+      <nav class="mktabs" aria-label="Below the board">${[['cards', 'Cards'], ['goals', 'Goals'], ['log', 'Log'], ['more', 'More']].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${k === pane}">${l}</button>`).join('')}<button type="button" id="mkReadB" ${hidden ? 'disabled' : ''}>Read cards</button><button type="button" id="mkUndo" ${T && T.past.length > 1 ? '' : 'disabled'}>Undo</button><button type="button" id="mkRedo" ${T && T.redo.length ? '' : 'disabled'}>Redo</button></nav></div>`;
   };
   const typing = document.activeElement && document.activeElement.id === 'mkNote';
   const pt = $('#mkPane'), paneTop = pt ? pt.scrollTop : 0, row = $('.mkph .mkhand'), rowLeft = row ? row.scrollLeft : 0;
