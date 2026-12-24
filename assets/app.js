@@ -1860,6 +1860,24 @@ function openMekari(...args) {
   loadMekari().then(() => { if (/^#\/mekari/.test(location.hash)) pageMekari(...args); }).catch(e => { mekariReady = null; $('#app').innerHTML = `<p class="bad">Could not load the page: ${esc(e.message)}</p>`; });
 }
 
+/* The games that fill a phone's screen (puzzles, Playtesting) hide the site header; this button opens the same links. kept: what happens to the game. */
+const siteMenuButton = () => '<button type="button" class="sitebtn" data-sitemenu aria-label="Site menu" title="Site menu"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>';
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-sitemenu]')) return;
+  const d = document.createElement('dialog'), pz = !!$('.pzph'), links = q => [...document.querySelectorAll(q)].map(a => `<a href="${a.getAttribute('href')}" class="${a.classList.contains('on') ? 'on' : ''}">${esc(a.textContent)}</a>`).join('');
+  d.className = 'sitemenu'; d.setAttribute('aria-label', 'Site menu');
+  d.innerHTML = `<div class="smh"><b>Tash-Kalar</b><button type="button" data-x aria-label="Close">×</button></div><nav>${links('#nav a')}</nav><nav class="sm2">${links('#more .menu a')}</nav><p>${pz ? 'Your turn is kept for when you come back.' : 'Your game is kept. Open Playtesting again to go on.'}</p>`;
+  document.body.append(d); d.onclose = () => d.remove(); d.onclick = x => { if (x.target === d || x.target.closest('[data-x], a')) d.close(); }; d.showModal(); window.addEventListener('hashchange', () => d.close(), { once: true });
+});
+// Cards in full size, side by side, to swipe through. cards: [{ html, go, label }], go = choose this card (or null); at: the one shown first.
+function cardReader(cards, at, back) {
+  const d = document.createElement('dialog'); d.className = 'mkread'; d.setAttribute('aria-label', 'Cards');
+  d.innerHTML = `<div class="mkreads">${cards.map((c, i) => `<div class="mkreadc">${c.html}${c.go ? `<button type="button" data-n="${i}">${esc(c.label)}</button>` : ''}</div>`).join('')}</div><button type="button" class="ghost" data-x>${esc(back)}</button>`;
+  document.body.append(d); d.onclose = () => d.remove(); d.showModal(); window.addEventListener('hashchange', () => d.close(), { once: true });
+  const row = d.firstChild, c = row.children[Math.max(0, at)]; if (c) row.scrollLeft = c.offsetLeft - (row.clientWidth - c.offsetWidth) / 2;
+  d.onclick = e => { const n = e.target.closest('[data-n]'); if (n) { d.close(); cards[n.dataset.n].go(); } else if (e.target === d || e.target.closest('[data-x]')) d.close(); };
+}
+
 /* ---------------- router ---------------- */
 function route() {
   if (typeof mkPlayOff === 'function') mkPlayOff();

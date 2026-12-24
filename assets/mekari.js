@@ -495,13 +495,7 @@ function mkPane(k) {
   el.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === k)); const x = $('#mkPane'); x.scrollTop = k === 'log' ? 1e6 : 0;
 }
 // The cards in full size, side by side, to swipe through.
-function mkReader(names, at, choose) {
-  const d = document.createElement('dialog'); d.className = 'mkread'; d.setAttribute('aria-label', 'Cards');
-  d.innerHTML = `<div class="mkreads">${names.map(n => `<div class="mkreadc">${mkCard(n)}${mkBase(n) ? mkTerms(n) : ''}${choose && choose(n) ? `<button type="button" data-n="${esc(n)}">Choose this card</button>` : ''}</div>`).join('')}</div><button type="button" class="ghost" data-x>Back to the game</button>`;
-  document.body.append(d); d.onclose = () => d.remove(); d.showModal(); window.addEventListener('hashchange', () => d.close(), { once: true });
-  const row = d.firstChild, c = row.children[Math.max(0, names.indexOf(at))]; row.scrollLeft = c.offsetLeft - (row.clientWidth - c.offsetWidth) / 2;
-  d.onclick = e => { const n = e.target.closest('[data-n]'); if (n) { d.close(); choose(n.dataset.n)(); } else if (e.target === d || e.target.closest('[data-x]')) d.close(); };
-}
+const mkReader = (names, at, choose) => cardReader(names.map(n => ({ html: mkCard(n) + (mkBase(n) ? mkTerms(n) : ''), go: choose && choose(n), label: 'Choose this card' })), names.indexOf(at), 'Back to the game');
 function mkRender() {
   if (!mkHere('play') || !MK.g) return;
   const g = MK.g, p = g.toMove, opp = mkSide(1), human = !g.over && mkHuman(p), sc = MKG.scores(g), sv = mkSaved(), show = MK.show;
@@ -557,7 +551,7 @@ function mkRender() {
     const pane = MK.pane = MK.pane || 'cards', c = MKG.counts(L ? nowB : V ? mkFlip(s.b, p) : g.board), pc = (v, n) => `<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">${mkPiece(v, 12, 12, 24, opp)}</svg>${n}`;
     const box = i => { const more = status(i).slice(1).filter(x => !x[2]).map(([k, v]) => (/turn$/.test(k) ? v : k).replace(/<[^>]*>/g, '')).join(', '), fab = status(i).some(x => x[2]), n = i ? [c.on, c.ou] : [c.mn, c.mu], k = i ? -1 : 1; return `<button type="button" class="mkside ${p === i ? 'turn' : ''}" data-tab="goals"><span><b>${esc(mkSide(i))}${fab ? '<span class="mkfab"><i aria-hidden="true"></i>Fabricator</span>' : ''}</b><small aria-label="${n[0]} pieces, ${n[1]} upgraded">${pc(k, n[0])} ${pc(2 * k, n[1])}${more ? ` <em>${esc(more)}</em>` : ''}</small></span><strong>${scoreNow(i)}</strong></button>`; };
     const goal = (t, cls, nt) => `<div class="mkgoal ${cls}"><b>${esc(t)}</b> <span>${nt}</span><p>${esc(MKG.task(t).task)}</p></div>`, pts = t => `${MKG.val(t)} point${MKG.val(t) === 1 ? '' : 's'}`;
-    return `<div class="mkplay mkph ${few ? 'few' : ''}" data-pane="${pane}"><div class="mkscore">${box(0)}${box(1)}</div>${phase ? `<p class="mkphase">${esc(phase)}</p>` : ''}
+    return `<div class="mkplay mkph ${few ? 'few' : ''}" data-pane="${pane}"><div class="mkscore">${siteMenuButton()}${box(0)}${box(1)}</div>${phase ? `<p class="mkphase">${esc(phase)}</p>` : ''}
       <button type="button" class="mkgoals" data-tab="goals" aria-label="Goals: ${esc(g.offer.join(', '))}">${g.offer.map(t => `<span class="${met.includes(t) ? 'met' : ''}">${met.includes(t) ? '✓ ' : ''}${esc(t)} <b>${MKG.val(t)}</b></span>`).join('')}</button>
       <div id="mkB">${board}</div>
       ${artOn() ? `<div class="mkgc">${[...g.offer, ...(g.next ? [g.next] : [])].map(t => `<button type="button" data-tab="goals" class="${met.includes(t) ? 'met' : ''}">${artHTML(t)}<small>${t === g.next ? 'next' : met.includes(t) ? 'met now' : ''}</small></button>`).join('')}</div>` : ''}
@@ -566,7 +560,7 @@ function mkRender() {
         <section data-p="goals">${g.offer.map(t => goal(t, met.includes(t) ? 'met' : '', met.includes(t) ? `met now, ${pts(t)}` : pts(t))).join('')}${g.next ? goal(g.next, 'next', `next, ${pts(g.next)}`) : ''}${[0, 1].map(i => `<div class="mkgoal"><b>${esc(mkSide(i))}</b>${stHTML(i)}</div>`).join('')}</section>
         <section data-p="log">${logs[1]}${logs[0]}</section>
         <section data-p="more">${mkFaceSwitch()}<div class="mkbtns">${T ? `<button type="button" class="ghost" id="mkReset" ${T.past.length > 1 ? '' : 'disabled'}>Restart turn</button>` : ''}${take}${quit}</div>${opts}${sv.both ? `<h4>${esc(mkSide(1 - shownHand))} hand</h4>${chips(1 - shownHand)}` : ''}${swap}${note}
-          <p class="mkmore"><a href="#/mekari/rules">Rules</a><a href="#/mekari/cards">All cards</a><a href="#/mekari/notes">Notes and results</a><a href="#/stats">Stats</a></p></section></div>
+          <p class="mkmore"><a href="#/mekari/rules">Rules</a><a href="#/mekari/cards">All cards</a><a href="#/mekari/notes">Notes and results</a></p></section></div>
       <nav class="mktabs" aria-label="Below the board">${[['cards', 'Cards'], ['goals', 'Goals'], ['log', 'Log'], ['more', 'More']].map(([k, l]) => `<button type="button" data-tab="${k}" aria-pressed="${k === pane}">${l}</button>`).join('')}<button type="button" id="mkReadB" ${hidden ? 'disabled' : ''}>Read cards</button><button type="button" id="mkUndo" ${T && T.past.length > 1 ? '' : 'disabled'}>Undo</button><button type="button" id="mkRedo" ${T && T.redo.length ? '' : 'disabled'}>Redo</button></nav></div>`;
   };
   const typing = document.activeElement && document.activeElement.id === 'mkNote';

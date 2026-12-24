@@ -14,7 +14,7 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 - A banner across the flare card says which half is usable (Alex, 2026-12-22), as on the Replay page.
 - Redo (`pzRedo`; Alex, 2026-12-24: wherever there is an Undo) takes back the last Undo exactly; without one it goes on to the next greyed-out step. Any new move ends it.
 - Undo takes back one click (`pzMark` / `pzUndo`): a chosen piece, a mode, one step of an effect; never a whole summon with the steps played after it.
-- Never show that a being can be summoned, or where: no notes, dimmed cards or highlighted squares; a wrong square only says it cannot be summoned there. The flare status and both sides' piece counts are the first panel beside the board (`pzFlare`; below it on a phone) and update with every change, also while hovering an option: nobody should have to count pieces. It stays a slim strip: the cards get the space, large enough to read. Squares for an effect that is already resolving are highlighted.
+- Never show that a being can be summoned, or where: no notes, dimmed cards or highlighted squares; a wrong square only says it cannot be summoned there. The flare status and both sides' piece counts are the first panel beside the board (`pzFlare`; on a phone the row above the board) and update with every change, also while hovering an option: nobody should have to count pieces. It stays a slim strip: the cards get the space, large enough to read. Squares for an effect that is already resolving are highlighted.
 - Look and features in the style of the NYT Games pages (Alex, 2026-12-22), with everything needed to play kept as it was. See "The page".
 
 ## Playing a turn (`assets/puzzle.js`)
@@ -26,7 +26,7 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 - A summon that fits in several ways goes straight to its effect over all ways (`fold`); only a missing piece in the supply asks first which piece to pick up. Steps with one option play themselves (`settle`).
 - The card stays in the hand, marked "resolving", until its effect has finished. Reset also works while the solution is showing.
 - The Bomb goes off right after its summoning when an action is left (`SV.blow`, Alex 2026-12-23: with the blast shown only at the next action it looked as if nothing happened); the turn cannot be submitted before that action is taken, or the player keeps the Bomb as the last action. `walk` shows stored solutions the same way.
-- "Your turn so far" is under the board, as on the Replay page (below the hand on a phone). Actions are numbered (the steps of an effect are not), and every step is a link (↶ / ↷) that goes back to exactly that point (`pzRewind`); the later steps (`PZ.ahead`) stay greyed out and are still links until a different move replaces them, and Undo of that move brings them back (`was` on the stop). Playing the same move again only steps forward. Moves taken back with Undo are greyed out in the same way.
+- "Your turn so far" is under the board, as on the Replay page (under Steps on a phone). Actions are numbered (the steps of an effect are not), and every step is a link (↶ / ↷) that goes back to exactly that point (`pzRewind`); the later steps (`PZ.ahead`) stay greyed out and are still links until a different move replaces them, and Undo of that move brings them back (`was` on the stop). Playing the same move again only steps forward. Moves taken back with Undo are greyed out in the same way.
 - `check` judges the end of the turn with the solver's `judge` (tiebreakers included). solver.js is loaded only on this page.
 - Not supported: Time Elemental's extra turn, so its positions are left out. Cards drawn or returned do not matter within one turn.
 
@@ -41,6 +41,15 @@ A set-up from `data/puzzles.json`, one turn to play on the board, one or more go
 - A wrong submit shakes the board and says how many goals are met. A right one opens the result window (`pzWon`): time, plays, wrong tries, "Perfect!" when no shorter solution is stored, Next puzzle, Share (text without spoilers).
 - Browser storage: `tk-puzzles` solved ids, `tk-puzzle-log` how each was first solved, `tk-puzzle-save` turns in progress (choice keys, `h` up to the current point and `a` the greyed-out steps after it, replayed on opening; dropped where they no longer fit), `tk-puzzle-days`, `tk-puzzle-clock`, `tk-puzzle-help`. Reset clears the turn, not the clock or the tries.
 - The same progress on every device (`pzSync`, Alex 2026-12-22): with a GitHub token and a name (Alex or Furf; one chosen on the Mekari page counts) solved marks, results, streak days and turns in progress are also saved to `puzzles/<name>.json` on the branch `playtest`, not on `main`, because every push there rebuilds the site. Saved 1.5 s after a solve, 15 s after the last change of a turn, or when the tab is left; read when a puzzle page opens. `pzMerge` never loses a solve; of a turn in progress the newer side wins (`at`), and `x` marks a finished one so that another device does not bring it back.
+
+### On a phone
+
+Up to 600px wide (`pzSmall`) a puzzle is one screen without page scrolling, like a game on the Playtesting page (Alex, 2026-12-24). `phone()` in `pzRender` is a second template with the same ids, so the wiring is shared:
+
+- Always in view: site menu, back, previous / next; one row of counts (`pzStat`: actions, pieces, upgraded, supply as common/heroic + legendary, what each flare half still needs); the board, which never moves or changes size during a turn. Below it the goals with their live count, one line while a card is chosen or resolving (`.few`), the card's prompt and the hand. Bottom bar: Cards, Goals, Steps, More (`PZ.pane`) and Undo, Redo, Submit.
+- Puzzle extras: copies carry "× 8", large hands and several flares slide sideways, special rules stand where the prompt is until the first move (always under Goals), the every-card puzzle has one row of cards with search and decks below it. "Read cards" swipes through the hand in full size (`cardReader`, shared with Playtesting). Reset, hints and the numbers of the group are under More.
+- `--rest` in style.css is everything except the board: raise it when a row is added.
+- The site header is hidden during play, so `siteMenuButton()` (app.js; also on the Playtesting game) opens the same links.
 
 ## The map (`#/puzzles/map`)
 
