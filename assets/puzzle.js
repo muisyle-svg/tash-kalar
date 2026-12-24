@@ -76,7 +76,7 @@ const PZE = (() => {
   function labelText(t) {
     const [k, x, y, z] = t.lab;
     if (k === 'summon') return `Summon ${x} on ${nm(y)}${z != null ? `, using your piece from ${nm(z)}` : ''}`;
-    if (k === 'place') return `Place a common piece on ${nm(x)}`;
+    if (k === 'place') return `Place a common piece on ${nm(x)}${y != null ? `, using your piece from ${nm(y)}` : ''}`;
     if (k === 'flare') return `Play Flare #${x + 1} (${y && z ? 'both halves' : y ? 'upper half' : 'lower half'})`;
     if (k === 'thaw') return `Thaw ${x}'s frozen effect`;
     if (k === 'warp') return `Play ${x}'s warp effect`;
@@ -229,7 +229,7 @@ const PZE = (() => {
   }
   // Points gained on the opponent since the start of the turn, had it ended in s.
   const gained = pos => { const lead = (j, s) => { const [a, b] = j.scores(s); return a - b; }, J = sv().judge(pos, {}), was = lead(sv().judge({ ...pos, offer: [] }, {}), sv()._.initState(pos)); return s => lead(J, s) - was; };
-  const start = pos => settle(sv()._.initState(pos))[0];
+  const start = pos => settle({ ...sv()._.initState(pos), pu: 1 })[0]; // pu: with no piece left, placing picks one up from the board
   // Play a stored solution: the list of [state, ...] stops, one per choice; null when it no longer fits the rules.
   function walk(pos, sol) {
     const out = [[start(pos)]]; for (const k of sol) { const p = out[out.length - 1], last = p[p.length - 1], at = x => options(x).find(t => key(t) === k); let t; const b = sv().blow(last);
@@ -530,8 +530,13 @@ function pzRender() {
       onSq = i => { if (s.act <= 0) return; if (!sqs.includes(i)) return toast(`${name} cannot be summoned on ${PZE.nm(i)}.`); const ways = PZE.summonsOn(sm, name, i); if (ways.length === 1) pzPlay(PZE.settle(ways[0].t)); else { PZ.sq = i; PZ.clicks = PZ.mode = PZ.pick = null; pzRender(); } }; }
     } else {
       prompt = `${s.act > 0 ? '' : '<p>You can still use a flare, a warp or a frozen effect if you have one. Otherwise, submit your turn.</p>'}${s.bd ? `<p>The Bomb exploded because another action follows. Take that action before you submit.</p><div class="pzbtns">${btn('Make the Bomb my last action (no explosion)', pzKeepBomb)}</div>` : s.bomb >= 0 && s.act > 0 ? '<p>If you take another action, the Bomb explodes first.</p>' : ''}`;
-      b.quiet = true; onSq = i => { if (places.has(i)) pzPlay(PZE.settle(places.get(i))); };
-      b.click = [...places.keys()];
+      b.quiet = true; b.click = [...places.keys()];
+      onSq = i => { const t = places.get(i); if (!t) return; if (t.lab[2] == null) return pzPlay(PZE.settle(t)); pzClear(); PZ.sq = i; pzRender(); };
+      if (PZ.sq != null) { // no common or heroic piece left: which of your pieces on the board to use
+        const ways = new Map(opts.filter(t => t.lab[0] === 'place' && t.lab[1] === PZ.sq).map(t => [t.lab[2], t]));
+        b.next = [...ways.keys()]; b.sel = [PZ.sq]; b.quiet = false; prompt = `<b>Place a common piece on ${PZE.nm(PZ.sq)}</b><p class="pzask">All your common and heroic pieces are on the board. Click the one to pick up and place there.</p><div class="pzbtns">${btn('Cancel', () => { pzClear(); pzRender(); })}</div>`;
+        onSq = i => { if (ways.has(i)) pzPlay(PZE.settle(ways.get(i))); };
+      }
     }
   }
   const e = PZE.check(p.pos, p.goals, s), res = PZ.res, used = PZ.hist.length + PZ.ahead.length > 1;

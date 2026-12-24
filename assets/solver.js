@@ -99,7 +99,7 @@ const SV = (() => {
   const quiet = f => { const r = REC; REC = false; try { return f(); } finally { REC = r; } };
   const clone = s => { const t = clone0(s); if (REC) t.ops = s.ops; return t; };
   const clone0 = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
-    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, fab: s.fab, ofab: s.ofab, ogw: s.ogw, mek: s.mek, fx: s.fx, fp: s.fp, bd: s.bd, kn: s.kn, th: s.th, wp: s.wp });
+    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, fab: s.fab, ofab: s.ofab, ogw: s.ogw, mek: s.mek, fx: s.fx, fp: s.fp, bd: s.bd, kn: s.kn, th: s.th, wp: s.wp, pu: s.pu });
   // Boards are copied for every position looked at. Chrome's engine copies a plain array much faster than an Int8Array (short turns
   // took about half the time, 2026-12-21); Safari's (every iPhone browser) is the other way round. Same results either way.
   const PLAIN = typeof navigator !== 'undefined' && /Chrome\//.test(navigator.userAgent || '') || typeof process !== 'undefined' && !!process.versions && !!process.versions.v8 && !process.versions.bun;
@@ -732,6 +732,8 @@ const SV = (() => {
       }
       // Place a common piece.
       if (base.sup[0] > 0) for (const i of placeSquares(base)) { const t = clone(base); t.act--; place(t, i, 1, 1); t.lab = ['place', i]; out.push(t); }
+      // None left in the supply: the action begins by picking up one of your common or heroic pieces (full rules). Only where `pu` is set (Puzzle Mode): it is far too many states for the searches.
+      else if (s.pu) for (const i of placeSquares(base)) for (const j of spareSqs(base, 1, i, [])) { const t = clone(base); t.act--; t.b[j] = 0; dropMarks(t, j); if (t.gw === j) t.gw = -1; t.b[i] = 1; t.lab = ['place', i, j]; out.push(t); }
       // Discard action: matters for cards that use the discard pile, and for ending the game by drawing your last card
       // (one card fewer in hand = one more card drawn at the end of the turn; cards returned to the deck cancel out).
       if (!s.du && (DISC_ANY || NEEDS_DISC(s))) for (const c of new Set(s.hand)) if (!CARD[c].legend) { const t = clone(base); t.act--; t.du = 1; t.lab = ['discard', c]; const h = t.hand.slice(); h.splice(h.indexOf(c), 1); t.hand = h; t.disc = addDisc(t.disc, c); out.push(t); }
@@ -865,7 +867,7 @@ const SV = (() => {
     const b = newBoard();
     for (const [k, v] of Object.entries(pos.board || {})) { const [x, y] = k.split(',').map(Number); const i = at(x, y); if (i >= 0) b[i] = v; }
     const s = { b, act: pos.actions ?? 2, hand: (pos.hand || []).filter(c => CARD[c]).sort(), pend: pos.pending && CARD[pos.pending] ? pos.pending : null, frozen: pos.frozen && CARD[pos.frozen] ? pos.frozen : null,
-      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null, mek: pos.mek ? 1 : 0, fab: pos.fab ? 1 : 0, ofab: pos.ofab ? 1 : 0, ogw: pos.ogw ?? -1, fx: pos.flares && pos.flares.length ? pos.flares.slice() : null, fp: 0, kn: 0, th: 0, wp: 0 }; // kn = pieces destroyed on either side, th = frozen effects thawed, wp = warp effects done (copies too): goals of puzzles
+      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null, mek: pos.mek ? 1 : 0, fab: pos.fab ? 1 : 0, ofab: pos.ofab ? 1 : 0, ogw: pos.ogw ?? -1, fx: pos.flares && pos.flares.length ? pos.flares.slice() : null, fp: 0, kn: 0, th: 0, wp: 0, pu: 0 }; // kn = pieces destroyed on either side, th = frozen effects thawed, wp = warp effects done (copies too): goals of puzzles
     for (const c of pos.discard || []) s.disc = addDisc(s.disc, c);
     // Mid-turn start: what was already done this turn (enemy pieces destroyed, beings summoned, discard action used).
     if (pos.start && s.fab && fabSpots(b, 1).some(i => b[i] !== 2)) s.q.push({ k: 'fab' }); // the start of the turn

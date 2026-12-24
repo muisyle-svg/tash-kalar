@@ -15,7 +15,7 @@ function plays(node, cap = 3000) {
 const trailOf = node => { const l = []; for (let x = node; x.up; x = x.up) l.unshift(...x.via); let r = node; while (r.up) r = r.up; return [r.s, ...l]; };
 // ok(s) = goal met; score(s) = lower is better, null = give up on it; group(s) = at most `per` positions of a kind stay in the beam. Returns the first (shortest) line, or null.
 function beam(pos, ok, score, { width = 300, depth = 20, cap, group, per = 20, log, rnd = 0 } = {}) {
-  let front = [{ s: initState(pos), up: null, via: [], n: 0 }]; const seen = new Set(); let best = null;
+  let front = [{ s: { ...initState(pos), pu: 1 }, up: null, via: [], n: 0 }]; const seen = new Set(); let best = null;
   for (let d = 0; d < depth && front.length; d++) {
     let next = []; const keep = group ? Infinity : 20 * width;
     for (const x of front) for (const y of plays(x, cap)) { if (ok(y.s)) return y; const k = key(y.s); if (seen.has(k)) continue; seen.add(k); const v = score(y.s); if (v == null) continue; y.v = v + (rnd ? Math.random() * rnd : 0); next.push(y); if (next.length > keep) next = next.sort((a, b) => a.v - b.v).slice(0, width); }

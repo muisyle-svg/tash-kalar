@@ -15,6 +15,7 @@
 - Rulebook facts used by the log/flare code: invoking a flare is not an action, max 1 per turn, not while an action is resolving; meeting both criteria gives both effects, upper first, criteria checked when invoked.
   Summoning onto a piece (same or lower rank) destroys it as part of the summoning, not the effect. The discard action (discard 1 being, optionally return cards to deck bottoms) costs an action, max 1 per turn. Tasks: claim max 1, only at the end of your turn.
   Supply: 17 common/heroic + 3 legendary pieces each; effects that need a piece fail when the supply is out.
+  Placing works too: with no common/heroic piece left, the action begins by picking up one of your own from the board (full rules). Only Puzzle Mode offers it (`s.pu`, set in `PZE.start`); the checker, best move and Playtesting page do not.
   A summon still works with no piece of its type in the supply: you pick up one of your own pieces of that type from the board, never one of the pattern's pieces (BGA `piecePicked` right before `cardPlayed`; 18 real legend summons with all 3 legendary pieces on the board, none for common/heroic).
   Solver: `spares`/`spareSqs`, one state per piece that could be picked, `lab[3]` = the square (step text "Pick up …"); before 2026-12-16 it summoned anyway and showed a 4th legendary piece (Alex spotted it).
   Re-check: all 702 real legend summons unchanged (15 with 3 legends already on the board still possible).
