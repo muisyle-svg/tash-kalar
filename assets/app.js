@@ -1869,13 +1869,13 @@ document.addEventListener('click', e => {
   d.innerHTML = `<div class="smh"><b>Tash-Kalar</b><button type="button" data-x aria-label="Close">×</button></div><nav>${links('#nav a')}</nav><nav class="sm2">${links('#more .menu a')}</nav><p>${pz ? 'Your turn is kept for when you come back.' : 'Your game is kept. Open Playtesting again to go on.'}</p>`;
   document.body.append(d); d.onclose = () => d.remove(); d.onclick = x => { if (x.target === d || x.target.closest('[data-x], a')) d.close(); }; d.showModal(); window.addEventListener('hashchange', () => d.close(), { once: true });
 });
-// On a phone, a finger held on a small card or task shows it large above the finger; sliding along the hand goes to the next one, letting go closes it.
+// On a phone, a finger held on anything marked data-goals shows the goals (goalPop); held on a small card or task it shows it large above the finger; sliding along the hand goes to the next one, letting go closes it.
 // Cards are found by position, not by the event's target: a disabled button (while an effect resolves) reports no touches.
-const HOLD = '.pzhand .pzc, .pzused, .pzpg .art, .pzg .art, .mkph .mkhand .mkslot, .mkgc button';
+const HOLD = '.pzhand .pzc, .pzused, .pzpo .art, .mkph .mkhand .mkslot, .mkgc button';
 document.addEventListener('touchstart', e => {
   const root = e.target.closest('.pzph, .mkph'); if (!root || e.touches.length > 1) return;
   const at = t => [...root.querySelectorAll(HOLD)].find(el => { const r = el.getBoundingClientRect(); return t.clientX >= r.left && t.clientX <= r.right && t.clientY >= r.top && t.clientY <= r.bottom; });
-  const el = e.target, t0 = e.touches[0], x0 = t0.clientX, y0 = t0.clientY; if (!at(t0)) return;
+  const el = e.target, t0 = e.touches[0], x0 = t0.clientX, y0 = t0.clientY; const goals = !at(t0) && el.closest('[data-goals]'), since = Date.now(); if (!at(t0) && !goals) return;
   let big = null, now = '';
   const show = c => {
     const inner = c.querySelector('[data-mk], .art'), name = c.dataset.name || c.dataset.hand || (inner && inner.dataset.mk) || (inner || c).getAttribute('aria-label') || (c.querySelector('b') || c).textContent; if (name === now) return; now = name;
@@ -1885,20 +1885,21 @@ document.addEventListener('touchstart', e => {
     big.style.width = (task ? Math.min(w - 24, 406) : Math.min(w - 60, 320, Math.max(200, room * 250 / 420))) + 'px'; big.innerHTML = html;
     big.style.top = Math.max(8, room + 8 - big.offsetHeight) + 'px';
   };
-  const timer = setTimeout(() => { const c = at(t0); if (c) show(c); }, 350);
-  const move = ev => { const t = ev.touches[0]; if (big) { ev.preventDefault(); const c = at(t); if (c) show(c); } else if (Math.hypot(t.clientX - x0, t.clientY - y0) > 10) end(ev); };
-  const end = ev => { clearTimeout(timer); if (big) { if (ev.cancelable) ev.preventDefault(); big.remove(); big = null; } el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); };
+  const timer = setTimeout(() => { if (goals) { big = goalPop(goals); return; } const c = at(t0); if (c) show(c); }, goals && goals.matches('button.goalbtn') ? 0 : 350);
+  const move = ev => { const t = ev.touches[0]; if (big) { ev.preventDefault(); const c = !goals && at(t); if (c) show(c); } else if (Math.hypot(t.clientX - x0, t.clientY - y0) > 10) end(ev); };
+  const end = ev => { clearTimeout(timer); if (big) { if (ev.cancelable) ev.preventDefault(); if (goals && ev.type === 'touchend' && Date.now() - since < 250) big.classList.add('pin'); else big.remove(); big = null; } el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); };
   el.addEventListener('touchmove', move, { passive: false }); el.addEventListener('touchend', end, { passive: false }); el.addEventListener('touchcancel', end); // on the element itself: it may be redrawn during the touch
 }, { passive: true });
-document.addEventListener('contextmenu', e => { if (e.target.closest('.pzph, .mkph') && e.target.closest('.pzhand, .pzlibg, .pzpg, .pzg, .mkhand, .mkgc')) e.preventDefault(); });
-// Cards in full size, side by side, to swipe through. cards: [{ html, go, label }], go = choose this card (or null); at: the one shown first.
-function cardReader(cards, at, back) {
-  const d = document.createElement('dialog'); d.className = 'mkread'; d.setAttribute('aria-label', 'Cards');
-  d.innerHTML = `<div class="mkreads">${cards.map((c, i) => `<div class="mkreadc">${c.html}${c.go ? `<button type="button" data-n="${i}">${esc(c.label)}</button>` : ''}</div>`).join('')}</div><button type="button" class="ghost" data-x>${esc(back)}</button>`;
-  document.body.append(d); d.onclose = () => d.remove(); d.showModal(); window.addEventListener('hashchange', () => d.close(), { once: true });
-  const row = d.firstChild, c = row.children[Math.max(0, at)]; if (c) row.scrollLeft = c.offsetLeft - (row.clientWidth - c.offsetWidth) / 2;
-  d.onclick = e => { const n = e.target.closest('[data-n]'); if (n) { d.close(); cards[n.dataset.n].go(); } else if (e.target === d || e.target.closest('[data-x]')) d.close(); };
+document.addEventListener('contextmenu', e => { if (e.target.closest('.pzph, .mkph') && e.target.closest('.pzhand, .pzlibg, [data-goals], .mkhand')) e.preventDefault(); });
+// Everything about the goals (the hidden #goalSrc of the page), floating over the game. Held open by a finger, or pinned by a tap: then the next tap closes it.
+function goalPop(from, pinned) {
+  document.querySelectorAll('.goalback').forEach(x => x.remove()); const back = document.createElement('div'), r = from.getBoundingClientRect(); back.className = 'goalback'; back.innerHTML = `<div class="goalpop" role="dialog" aria-label="Goals">${$('#goalSrc').innerHTML}</div>`;
+  document.body.append(back); const box = back.firstChild, max = innerHeight - 16; // the whole text has to show at once: a held finger cannot scroll
+  for (let z = 1; box.getBoundingClientRect().height > max && z > .6;) box.style.zoom = z -= .05;
+  const h = box.getBoundingClientRect().height, z = +box.style.zoom || 1; box.style.top = (r.top < innerHeight / 3 && r.bottom + h + 16 < innerHeight ? r.bottom + 8 : Math.max(8, r.top - 10 - h)) / z + 'px';
+  back.onclick = () => back.remove(); window.addEventListener('hashchange', () => back.remove(), { once: true }); if (pinned) back.classList.add('pin'); return back;
 }
+document.addEventListener('click', e => { const g = e.target.closest('[data-goals]'); if (g) goalPop(g, true); });
 
 /* ---------------- router ---------------- */
 function route() {
