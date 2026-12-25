@@ -649,7 +649,7 @@ const SV = (() => {
   W['Polarity Queen'] = s => { const e = s.sup[0] > 0 ? empties(s, i => NEI[i].some(j => s.b[j] < 0)) : []; return e.length ? e.map(i => withT(s, t => place(t, i, 1, 1))[0]) : [s]; };
   E['Polarity Queen'] = (s, st) => {
     const out = [], ps = myPieces(s, (r, i) => r < 3 && i !== st.sq);
-    for (const a of ps) for (const b of ps) if (a !== b) for (let d = 0; d < 8; d++) { const t = clone(s); const a2 = STEP[a][d]; if (!canCmb(t, a, a2)) continue; moveP(t, a, a2); if (t.b[b] <= 0) continue; const b2 = STEP[b][(d + 4) % 8]; if (!canCmb(t, b, b2)) continue; moveP(t, b, b2); out.push(t); }
+    for (const a of ps) for (const b of ps) if (a !== b) for (let d = 0; d < 8; d++) { const t = clone(s); const a2 = STEP[a][d]; if (a2 === b || !canCmb(t, a, a2)) continue; /* two different pieces: one that lands on the other destroys it */ moveP(t, a, a2); if (t.b[b] <= 0) continue; const b2 = STEP[b][(d + 4) % 8]; if (!canCmb(t, b, b2)) continue; moveP(t, b, b2); out.push(t); }
     return out.length ? out : [s];
   };
   // Reality Patch: destroy up to 1 enemy heroic piece, may discard the pending being, may discard one card of any type from hand.
