@@ -208,6 +208,7 @@ const PZE = (() => {
     legsummons: [n => `Summon ${n} legends`, 'All in this one turn. You still have only 3 legendary pieces.', s => s.sm[4]],
     flares: [n => n === 12 ? 'Play all 12 flares' : `Play ${n} flares`, 'All in this one turn. A flare counts when at least one of its halves was usable.', s => s.fp],
     warps: [n => `Use ${n} warp effects`, 'All in this one turn. A copied warp effect counts too.', s => s.wp],
+    allwarps: [n => n === 11 ? 'Play all 11 warp effects' : `Play ${n} different warp effects`, 'All in this one turn, each one from its own card in your hand. Copied warp effects don\'t count.', s => { let n = 0; for (let m = s.wm; m; m &= m - 1) n++; return n; }],
     thaws: [n => `Thaw ${n} frozen effects`, 'All in this one turn. Only one frozen effect can be in play at a time.', s => s.th],
     gatered: [n => 'Put the Gateway on a red square', 'Where it stands at the end of the turn.', s => s.gw >= 0 && sv()._.RED[s.gw] ? 1 : 0],
     pieces: [n => `Have ${n} pieces on the board`, 'Your own, of any rank, at the end of the turn. You have 17 common and heroic pieces and 3 legendary ones.', s => own(s, v => v > 0)],

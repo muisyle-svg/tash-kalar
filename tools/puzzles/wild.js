@@ -4,7 +4,7 @@
 'use strict';
 const { SV, E, posOf, EVERY } = require('./lib.js'), { initState, successors, hash, NEI, SQS } = SV._;
 // The solver's hash caps some counters that matter here (legends summoned, flares played).
-const key = s => { const h = hash(s); return (h[0] ^ Math.imul(s.sm[4] * 31 + s.sm[0] * 7 + s.fp + 1 + s.wp * 211 + s.th * 307 + (s.kn ? 401 : 0) + (s.d[0] + s.d[1] + s.d[2]) * 1009, 0x9e3779b1)) * 2097152 + (h[1] >>> 11); };
+const key = s => { const h = hash(s); return (h[0] ^ Math.imul(s.sm[4] * 31 + s.sm[0] * 7 + s.fp + 1 + s.wp * 211 + s.wm * 8191 + s.th * 307 + (s.kn ? 401 : 0) + (s.d[0] + s.d[1] + s.d[2]) * 1009, 0x9e3779b1)) * 2097152 + (h[1] >>> 11); };
 // Every position after one more play (a summon, a placement, a flare... with its whole effect). node = {s, up: node before, via: states in between}.
 function plays(node, cap = 3000) {
   const out = [], seen = new Set(); let n = 0;
@@ -59,6 +59,12 @@ Object.assign(FAR, {
   borrow: s => -5 * s.sm[4] - 2.5 * s.act - (s.poss ? 2 : 0) - .5 * ready(s) - .4 * own(s),
   kills: s => -.8 * kills(s) - 4 * s.mult - 3 * s.act - .7 * own(s) - .4 * ready(s),
 });
+// All 11 warps: every pending being but the last has to be summoned (Paradox Worm can discard itself), so count the actions to spare and give up below 0.
+FAR.allwarps = s => {
+  const has = c => s.hand.includes(c) || s.pend === c, n = E.reached({ want: 'allwarps' }, s), left = 11 - n; if (!left) return -99; if (s.hand.length < left) return null;
+  const spare = s.act + (s.hand.includes('Translocationist') ? 1 : 0) + (has('Ziggurat Sentinel') ? 1 : 0) - (left - 1 + (s.pend ? 1 : 0) - (s.hand.includes('Paradox Worm') && left > 1 ? 1 : 0)); if (spare < 0) return null;
+  return -3 * n - 3 * ['Ziggurat Sentinel', 'Gate of Oblivion'].filter(c => !has(c)).length - 1.5 * spare - .5 * own(s) - .55 * ready(s) - (s.pend && placements(s, s.pend).length ? 1.5 : 0) - (s.pend ? 0 : .5);
+};
 // A line as one key per choice (steps without a choice are played by themselves).
 function keysOf(trail) { const out = []; let i = 0; while (i < trail.length - 1) { const k = E.key(trail[i + 1]), t = E.options(trail[i]).find(x => E.key(x) === k); if (!t) throw new Error('step not found'); out.push(k); i += E.settle(t).length; } return out; }
 function find(k, width = 100, rnd = 0.3, cap = 150) {
