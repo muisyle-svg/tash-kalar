@@ -1875,7 +1875,7 @@ const HOLD = '.pzhand .pzc, .pzused, .pzpo .art, .mkph .mkhand .mkslot, .mkgc bu
 document.addEventListener('touchstart', e => {
   const root = e.target.closest('.pzph, .mkph'); if (!root || e.touches.length > 1) return;
   const at = t => [...root.querySelectorAll(HOLD)].find(el => { const r = el.getBoundingClientRect(); return t.clientX >= r.left && t.clientX <= r.right && t.clientY >= r.top && t.clientY <= r.bottom; });
-  const el = e.target, t0 = e.touches[0], x0 = t0.clientX, y0 = t0.clientY; const goals = !at(t0) && el.closest('[data-goals]'), since = Date.now(); if (!at(t0) && !goals) return;
+  const el = e.target, t0 = e.touches[0], x0 = t0.clientX, y0 = t0.clientY; const goals = !at(t0) && el.closest('[data-goals]'); if (!at(t0) && !goals) return;
   let big = null, now = '';
   const show = c => {
     const inner = c.querySelector('[data-mk], .art'), name = c.dataset.name || c.dataset.hand || (inner && inner.dataset.mk) || (inner || c).getAttribute('aria-label') || (c.querySelector('b') || c).textContent; if (name === now) return; now = name;
@@ -1885,9 +1885,9 @@ document.addEventListener('touchstart', e => {
     big.style.width = (task ? Math.min(w - 24, 406) : Math.min(w - 60, 320, Math.max(200, room * 250 / 420))) + 'px'; big.innerHTML = html;
     big.style.top = Math.max(8, room + 8 - big.offsetHeight) + 'px';
   };
-  const timer = setTimeout(() => { if (goals) { big = goalPop(goals); return; } const c = at(t0); if (c) show(c); }, goals && goals.matches('button.goalbtn') ? 0 : 350);
+  const timer = setTimeout(() => { if (goals) { big = goalPop(goals); return; } const c = at(t0); if (c) show(c); }, 350);
   const move = ev => { const t = ev.touches[0]; if (big) { ev.preventDefault(); const c = !goals && at(t); if (c) show(c); } else if (Math.hypot(t.clientX - x0, t.clientY - y0) > 10) end(ev); };
-  const end = ev => { clearTimeout(timer); if (big) { if (ev.cancelable) ev.preventDefault(); if (goals && ev.type === 'touchend' && Date.now() - since < 250) big.classList.add('pin'); else big.remove(); big = null; } el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); };
+  const end = ev => { clearTimeout(timer); if (big) { if (ev.cancelable) ev.preventDefault(); big.remove(); big = null; } el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); };
   el.addEventListener('touchmove', move, { passive: false }); el.addEventListener('touchend', end, { passive: false }); el.addEventListener('touchcancel', end); // on the element itself: it may be redrawn during the touch
 }, { passive: true });
 document.addEventListener('contextmenu', e => { if (e.target.closest('.pzph, .mkph') && e.target.closest('.pzhand, .pzlibg, [data-goals], .mkhand')) e.preventDefault(); });
