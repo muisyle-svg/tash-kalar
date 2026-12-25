@@ -221,8 +221,9 @@ const PZE = (() => {
     clear: [n => 'Wipe out the opponent', 'No enemy piece is left on the board at the end of the turn, however it went.', s => own(s, v => v < 0) ? 0 : 1],
     alone: [n => 'Leave no upgraded enemy piece', 'The opponent has only common pieces, or none, at the end of the turn.', s => own(s, v => v < -1) ? 0 : 1],
   };
-  const goalNote = g => g.want ? WANTS[g.want][1] : '', reached = (g, s) => WANTS[g.want][2](s);
+  const goalNote = g => g.say ? g.say[1] : g.want ? WANTS[g.want][1] : '', reached = (g, s) => WANTS[g.want][2](s);
   function goalText(g) {
+    if (g.say) return g.say[0]; // its own words, for a themed puzzle
     return g.want ? WANTS[g.want][0](g.n) : g === 'win' ? 'Win the game' : g === 'legend' ? 'Summon a legend' : g === 'kill' ? 'Destroy an enemy legendary piece' : g.points ? `Net ${g.points} point${g.points === 1 ? '' : 's'} this turn` : `Claim ${g.task}`;
   }
   function check(pos, goals, s) {
@@ -288,6 +289,7 @@ const pzDay = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1)
 // The same puzzle for everyone on a date: the real-game puzzles in a fixed shuffled order, one a day.
 function pzDaily() {
   const mix = n => { n = Math.imul(n ^ 0x9e37, 0x85ebca6b); n ^= n >>> 13; return Math.imul(n, 0xc2b2ae35) >>> 0; }, l = pzGroups().filter(g => g.real).flatMap(g => g.list).sort((a, b) => mix(a.id) - mix(b.id)), d = new Date();
+  const own = PZ_LIST.find(x => x.day === pzDay()); if (own) return own; // made for this date
   return l.length ? l[Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) % l.length] : null;
 }
 function pzStreak() { const days = new Set(store.get('tk-puzzle-days', [])), d = new Date(); let n = 0; if (!days.has(pzDay(d))) d.setDate(d.getDate() - 1); while (days.has(pzDay(d))) { n++; d.setDate(d.getDate() - 1); } return n; }
@@ -372,26 +374,29 @@ function pzMenu() {
 }
 // The board of a state. o.next = squares to click, o.sel = squares chosen, o.used / o.mark = outlined squares, o.last = squares changed by the last step.
 function pzBoard(s, p, o = {}) {
-  const art = artOn(), size = 432, cell = size / 9, k0 = cell / 47.6, R = new Set(RP_RED), G = new Set(RP_GREEN), has = (l, i) => !!l && l.includes(i);
-  let out = `<svg viewBox="${art ? o.mini ? `${-18 * k0} ${-18 * k0} ${466 * k0} ${466 * k0}` : `-42 -24 ${size + 66} ${size + 66}` : `-16 0 ${size + 16} ${size + 18}`}" class="rpboard pzboard ${art ? 'art' : ''}" ${o.mini ? 'aria-hidden="true"' : 'role="group" aria-label="Board"'}>`;
-  if (art) out += `<image href="img/board_hf.jpg" x="${-18 * k0}" y="${-18 * k0}" width="${466 * k0}" height="${466 * k0}"/>`;
-  if (!o.mini) for (let i = 1; i <= 9; i++) out += `<text x="${(i - .5) * cell}" y="${size + (art ? 36 : 13)}" text-anchor="middle" font-size="11">${'ABCDEFGHI'[i - 1]}</text><text x="${art ? -30 : -8}" y="${(9 - i + .5) * cell + 4}" text-anchor="middle" font-size="11">${i}</text>`;
+  const xm = p.theme === 'xmas', art = xm || artOn(), size = 432, cell = size / 9, k0 = cell / 47.6, R = new Set(RP_RED), G = new Set(RP_GREEN), has = (l, i) => !!l && l.includes(i);
+  let out = `<svg viewBox="${art ? o.mini ? `${-18 * k0} ${-18 * k0} ${466 * k0} ${466 * k0}` : `-42 -24 ${size + 66} ${size + 66}` : `-16 0 ${size + 16} ${size + 18}`}" class="rpboard pzboard ${art ? 'art' : ''} ${xm ? 'xm' : ''}" ${o.mini ? 'aria-hidden="true"' : 'role="group" aria-label="Board"'}>`;
+  if (xm) out += xmBack(o.mini); else if (art) out += `<image href="img/board_hf.jpg" x="${-18 * k0}" y="${-18 * k0}" width="${466 * k0}" height="${466 * k0}"/>`;
+  if (!o.mini) for (let i = 1; i <= 9; i++) out += `<text x="${(i - .5) * cell}" y="${size + (art ? 36 : 13)}" text-anchor="middle" font-size="11"${xm ? ' class="xmd"' : ''}>${'ABCDEFGHI'[i - 1]}</text><text x="${art ? -30 : -8}" y="${(9 - i + .5) * cell + 4}" text-anchor="middle"${xm && i === 1 ? ' class="xmd"' : ''} font-size="11">${i}</text>`;
   for (let i = 0; i < 81; i++) {
     const c = i % 9 + 1, r = Math.floor(i / 9) + 1; if (!RP_ON(c, r)) continue;
     const x = (c - 1) * cell, y = (r - 1) * cell, v = s.b[i], k = `${c},${r}`, box = (cls, d = 2) => `<rect class="${cls}" x="${x + d}" y="${y + d}" width="${cell - 2 * d}" height="${cell - 2 * d}" rx="4"/>`;
     const what = v ? `${v > 0 ? 'your' : "opponent's"} ${['', 'common', 'heroic', 'legendary'][Math.abs(v)]} piece${s.gw === i ? ' (Gateway)' : ''}${s.mz === i ? ' (marked)' : ''}` : 'empty', on = has(o.next, i);
     out += `<g ${o.mini ? '' : `data-sq="${i}" ${on ? 'tabindex="0" role="button"' : ''} aria-label="${PZE.nm(i)}, ${what}${s.mx === i ? ', exit' : ''}"`} class="${on ? 'can' : ''}">${art ? box('hot', 1) : `<rect x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="4" fill="${R.has(k) ? '#e3a596' : G.has(k) ? '#b9d6a3' : (c + r) % 2 ? '#efe3cf' : '#e8dac2'}"/>`}${o.mini ? '' : `<title>${PZE.nm(i)}: ${what}</title>`}`;
+    if (xm) out += xmSquare(x, y, cell, R.has(k) ? 'R' : G.has(k) ? 'G' : '');
     if (has(o.last, i)) out += box('last', 1);
     if (v) {
       out += `<g class="pzpc ${o.hop && v > 0 ? 'hop' : has(o.pop, i) ? 'pop' : ''}" ${o.hop ? `style="animation-delay:${(c + 9 - r) * 45}ms"` : ''}>`;
       const cx = x + cell / 2, cy = y + cell / 2, a = Math.abs(v), rad = cell * .34;
-      if (art) out += artPieceSVG(cx, cy, cell * .86, PZ_SKINS[v > 0 ? 0 : 1], a - 1);
+      if (xm) out += xmPiece(v, cx, cy, cell * .86, s.mz === i);
+      else if (art) out += artPieceSVG(cx, cy, cell * .86, PZ_SKINS[v > 0 ? 0 : 1], a - 1);
       else out += `${a === 3 ? `<circle cx="${cx}" cy="${cy}" r="${rad + 5}" fill="#d9a520" stroke="#fff" stroke-width="2"/>` : ''}<circle cx="${cx}" cy="${cy}" r="${rad}" fill="var(--${v > 0 ? 'alex' : 'furf'})" stroke="#fff" stroke-width="2"/>${a === 2 ? `<circle cx="${cx}" cy="${cy}" r="${rad * .45}" fill="none" stroke="#fff" stroke-width="2.5"/>` : ''}${a === 3 ? `<text x="${cx}" y="${cy + 5}" text-anchor="middle" font-size="14" font-weight="700" style="fill:#fff">L</text>` : ''}`;
       out += '</g>';
     }
     if (s.gw === i) out += box('gw', 3);
-    if (s.mx === i) out += `<g class="pzexit">${box('ex', 2)}${v ? '' : `<path d="M${x + cell * .34} ${y + cell * .82}V${y + cell * .18}l${cell * .4} ${cell * .17}-${cell * .4} ${cell * .17}"/>`}</g>`;
-    if (s.mz === i) out += `<circle class="pzrun" cx="${x + cell / 2}" cy="${y + cell / 2}" r="${cell * .43}"/>`;
+    if (s.mx === i && xm) out += v ? '' : `<path class="xmtop" d="${xmStar(x + cell / 2, y + cell / 2, cell * .44)}"/>`;
+    else if (s.mx === i) out += `<g class="pzexit">${box('ex', 2)}${v ? '' : `<path d="M${x + cell * .34} ${y + cell * .82}V${y + cell * .18}l${cell * .4} ${cell * .17}-${cell * .4} ${cell * .17}"/>`}</g>`;
+    if (s.mz === i && !xm) out += `<circle class="pzrun" cx="${x + cell / 2}" cy="${y + cell / 2}" r="${cell * .43}"/>`;
     if (has(o.used, i)) out += box('used');
     if (has(o.mark, i)) out += box('mark', 4);
     if (o.arrows && o.arrows[i] != null) out += `<text class="pzarr" x="${x + cell / 2}" y="${y + cell / 2 + 9}" text-anchor="middle">${['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][o.arrows[i]]}</text>`;
@@ -400,7 +405,7 @@ function pzBoard(s, p, o = {}) {
   }
   return out + '</svg>';
 }
-const pzPiece = (v, p) => `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${artOn() ? artPieceSVG(12, 12, 24, PZ_SKINS[v > 0 ? 0 : 1], 0) : `<circle cx="12" cy="12" r="9" fill="var(--${v > 0 ? 'alex' : 'furf'})"/>`}</svg>`;
+const pzPiece = (v, p) => `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${p && p.theme === 'xmas' ? xmPiece(v, 12, 12, 24) : artOn() ? artPieceSVG(12, 12, 24, PZ_SKINS[v > 0 ? 0 : 1], 0) : `<circle cx="12" cy="12" r="9" fill="var(--${v > 0 ? 'alex' : 'furf'})"/>`}</svg>`;
 function pzOpen(p, fresh) {
   const old = fresh && PZ && PZ.p === p ? PZ : store.get('tk-puzzle-save', {})[p.id] || {};
   PZ = { p, hist: [{ s: PZE.start(p.pos), lines: [], path: [] }], ahead: [], redo: [], card: null, sq: null, clicks: null, res: null, sol: null, at: 0, past: [], t: old.t || 0, tries: old.tries || 0, seen: !!old.seen, done: !!old.done, deck: fresh && PZ ? PZ.deck : null };
@@ -559,6 +564,7 @@ function pzRender() {
   const board = o => pzBoard(o.s || shown, p, { ...b, ...o });
   const log = view ? PZ.sol : PZ.hist, line = view ? log : [...log, ...PZ.ahead], cur = view ? PZ.at : log.length - 1, G = pzGroupOf(p), order = G.tut ? G.list : pzGroups().flatMap(g => g.list), io = order.indexOf(p), step = (x, l, a) => x ? `<a class="pzic" href="#/puzzles/${x.id}" title="${l}: ${esc(pzName(x))}" aria-label="${l}">${a}</a>` : `<span class="pzic off">${a}</span>`;
   if (!view) pzSave();
+  xmPage(p.theme === 'xmas');
   const goalsHTML = `<div class="pzgoals">${p.goals.map((g, i) => `<div class="pzg ${res ? (res.met[i] ? 'yes' : 'no') : ''}">${g.task ? artOn() ? artHTML(g.task, null, 150) : '' : ''}<div><b>${res ? (res.met[i] ? '✓ ' : '✗ ') : ''}${esc(PZE.goalText(g))}</b>${g.want ? `<div class="small">${esc(PZE.goalNote(g))}${g.n > 1 ? ` <b>${PZE.reached(g, shown)} of ${g.n}</b> now.` : ''}</div>` : ''}${g.task ? `<div class="small">${esc(S.cards.tasks.find(t => t.name === g.task).task)}</div>` : g.points ? `<div class="small">Your score minus your opponent's has to go up by ${g.points}. You score one task on offer (${p.pos.offer.map(n => `${esc(n)} ${(S.cards.tasks.find(t => t.name === n) || {}).value}`).join(', ')}) and 1 for each legendary piece you add. Destroying an opposing legendary piece scores you nothing, but costs your opponent 1. Losing one of yours costs you 1.</div>` : g === 'win' ? '<div class="small">This is the last turn. Points decide, then upgraded pieces, then pieces on the board.</div>' : ''}${g === 'win' ? `<div class="small">Score before this turn's task: you <b>${e.end.me - e.end.claim}</b>, opponent <b>${e.end.op}</b> (task points plus legendary pieces on the board${s.pend ? ', −2 for your pending being' : ''}${p.pos.oppPending ? ', −2 for their pending being' : ''}).</div>` : ''}</div>${g === 'win' || g.points ? `<div class="pzoffer"><div class="small">Tasks on offer (claim one at most):</div><div class="pztasks">${p.pos.offer.map(t => artOn() ? `<div class="cn" data-card="${esc(t)}">${artHTML(t)}</div>` : `<div class="small">${esc(t)}</div>`).join('')}</div></div>` : ''}</div>`).join('')}</div>`;
   const resHTML = res && (res.ok || pzScored(p)) ? `<p class="pzres ${res.ok ? 'yes' : 'no'}" role="status">${res.ok ? '<b>Solved!</b> ' : '<b>Not yet.</b> '}${pzResText(res, p)}${res.ok && pzAfter(p) ? ` <a class="pzpill dark" href="#/puzzles/${pzAfter(p).id}">Next puzzle</a>` : ''}</p>` : '';
   const tap = h => pzSmall.matches ? h.replace(/\bClick\b/g, 'Tap').replace(/\bclick\b/g, 'tap') : h;

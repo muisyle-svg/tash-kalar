@@ -17,7 +17,7 @@ const small = k => { const ds = cards.decks.filter(x => k.hand.some(c => x.cards
 // The batch `wild` (wild.json): turns too long to try every line. Their solution is the shortest that wild.js has found; it is only played back here.
 function stored(k) {
   const pos = require('./wild.js').posWild(k), w = E.walk(pos, k.sol), n = w ? w.slice(1).filter(x => x[0].lab).length : 0, deck = cards.decks.find(d => k.hand !== 'all' && k.hand.length && k.hand.every(c => d.cards.some(x => x.name === c)));
-  const p = { id: k.id, batch: k.batch, level: 3, title: k.title, rules: k.rules, ...(k.hand === 'all' ? { library: 1 } : {}), ...(k.golf ? { golf: n } : {}), goals: k.goals, school: deck ? deck.name : 'Mixed', skins: ['Northern', 'Southern'], pos, sol: k.sol };
+  const p = { id: k.id, batch: k.batch, level: 3, title: k.title, rules: k.rules, ...(k.theme ? { theme: k.theme } : {}), ...(k.day ? { day: k.day } : {}), ...(k.hand === 'all' ? { library: 1 } : {}), ...(k.golf ? { golf: n } : {}), goals: k.goals, school: deck ? deck.name : 'Mixed', skins: ['Northern', 'Southern'], pos, sol: k.sol };
   if (E.check(pos, p.goals, E.start(pos)).met.every(Boolean)) throw new Error(k.id + ': already met at the start');
   if (!w || !solves(p)) throw new Error(k.id + ': the solution does not play back');
   console.log(`${k.id} ${k.goals.map(E.goalText).join(' + ')}: ${n} plays (stored)`); return p;
