@@ -41,7 +41,8 @@ const FAR = {
   },
 };
 FAR.bombs = s => { const near = s.bomb >= 0 ? NEI()[s.bomb] : [], hit = v => near.filter(j => s.b[j] === v).length; return sum(s, v => v < 0 ? 1 : 0) - hit(-1) - .6 * Math.min(6, sum(s, v => v > 0 ? 1 : 0) - (s.bomb >= 0 ? 1 + hit(1) : 0)) - 1.5 * s.act; };
-const posWild = k => ({ ...posOf(k.board, k.hand === 'all' ? EVERY : k.hand, k.acts, (k.flares || [-1])[0], null), ...(k.flares && k.flares.length > 1 ? { flares: k.flares.slice(1) } : {}) });
+const sqOf = k => { const [c, r] = k.split(',').map(Number); return (r - 1) * 9 + c - 1; }; // 'column,row' as in `board`
+const posWild = k => ({ ...posOf(k.board, k.hand === 'all' ? EVERY : k.hand, k.acts, (k.flares || [-1])[0], null), ...(k.flares && k.flares.length > 1 ? { flares: k.flares.slice(1) } : {}), ...(k.runner ? { runner: sqOf(k.runner), exit: sqOf(k.exit) } : {}) });
 // The measures of the later puzzles: what counts for the goal, actions left, cards that could be summoned now and your own pieces.
 const ready = s => new Set([...s.hand, s.pend].filter(c => c && placements(s, c).length)).size, foes = s => sum(s, v => v === -1 ? 1 : v === -2 ? 1.7 : v === -3 ? 3 : 0), own = s => Math.min(14, sum(s, v => v > 0 ? [0, .5, .9, .9][v] : 0)), kills = s => s.d[0] + s.d[1] + s.d[2], red = s => s.gw >= 0 && RED[s.gw];
 Object.assign(FAR, {
@@ -64,6 +65,12 @@ FAR.allwarps = s => {
   const has = c => s.hand.includes(c) || s.pend === c, n = E.reached({ want: 'allwarps' }, s), left = 11 - n; if (!left) return -99; if (s.hand.length < left) return null;
   const spare = s.act + (s.hand.includes('Translocationist') ? 1 : 0) + (has('Ziggurat Sentinel') ? 1 : 0) - (left - 1 + (s.pend ? 1 : 0) - (s.hand.includes('Paradox Worm') && left > 1 ? 1 : 0)); if (spare < 0) return null;
   return -3 * n - 3 * ['Ziggurat Sentinel', 'Gate of Oblivion'].filter(c => !has(c)).length - 1.5 * spare - .5 * own(s) - .55 * ready(s) - (s.pend && placements(s, s.pend).length ? 1.5 : 0) - (s.pend ? 0 : .5);
+};
+// Maze: steps from the marked piece to the exit round the enemy pieces; give up when it is destroyed or a maze piece is.
+FAR.maze = s => {
+  if (s.mz < 0 || kills(s)) return null; const d = new Map([[s.mx, 0]]); let q = [s.mx];
+  while (q.length && !d.has(s.mz)) { const n = []; for (const i of q) for (const j of NEI()[i]) if (!d.has(j) && s.b[j] >= 0) { d.set(j, d.get(i) + 1); n.push(j); } q = n; }
+  return 2 * (d.get(s.mz) ?? 99) - 1.1 * s.act - .4 * own(s) - .6 * ready(s) - (s.flare >= 0 && s.b[s.mz] === 1 ? 2 : 0);
 };
 // A line as one key per choice (steps without a choice are played by themselves).
 function keysOf(trail) { const out = []; let i = 0; while (i < trail.length - 1) { const k = E.key(trail[i + 1]), t = E.options(trail[i]).find(x => E.key(x) === k); if (!t) throw new Error('step not found'); out.push(k); i += E.settle(t).length; } return out; }

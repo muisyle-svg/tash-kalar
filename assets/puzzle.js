@@ -9,7 +9,7 @@ const PZE = (() => {
   const pc = v => `${v > 0 ? 'your' : "the opponent's"} ${RK[Math.abs(v)]} piece`;
   const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
   // Everything that makes two positions different for the rest of the turn.
-  const sig = s => JSON.stringify([Array.from(s.b), s.act, s.hand, s.pend, s.frozen, s.flare, s.disc, s.gw, s.sup, s.d, s.sm, s.en, s.poss, s.vd, s.mult, s.du, s.bomb, s.ee, s.mot || 0, s.xd, s.al || 0, s.q, ...(s.fx || s.fp > 1 ? [s.fx, s.fp] : []), ...(s.bd ? ['bd'] : [])]);
+  const sig = s => JSON.stringify([Array.from(s.b), s.act, s.hand, s.pend, s.frozen, s.flare, s.disc, s.gw, s.sup, s.d, s.sm, s.en, s.poss, s.vd, s.mult, s.du, s.bomb, s.ee, s.mot || 0, s.xd, s.al || 0, s.q, ...(s.fx || s.fp > 1 ? [s.fx, s.fp] : []), ...(s.bd ? ['bd'] : []), ...(s.mz >= 0 ? ['mz', s.mz] : [])]);
   // Short key of a position, used to store solutions (data/puzzles.json).
   const key = s => { const t = sig(s); let a = 0x811c9dc5, b = 0x9e3779b1; for (let i = 0; i < t.length; i++) { a = Math.imul(a ^ t.charCodeAt(i), 0x01000193); b = Math.imul(b ^ t.charCodeAt(i), 0x5bd1e995); b ^= b >>> 15; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
 
@@ -214,6 +214,8 @@ const PZE = (() => {
     pieces: [n => `Have ${n} pieces on the board`, 'Your own, of any rank, at the end of the turn. You have 17 common and heroic pieces and 3 legendary ones.', s => own(s, v => v > 0)],
     nocommon: [n => 'Have no common pieces left', 'No common piece of yours may be on the board at the end of the turn.', s => own(s, v => v === 1) ? 0 : 1],
     upgraded: [n => `Have ${n} upgraded pieces`, 'Your heroic and legendary pieces at the end of the turn.', s => own(s, v => v > 1)],
+    maze: [n => 'Guide the marked piece to the exit', 'The piece with the ring has to stand on the square with the flag at the end of the turn. It may be upgraded, but if it is destroyed, the way is lost.', s => s.mz >= 0 && s.mz === s.mx ? 1 : 0],
+    nokill: [n => 'Destroy no enemy piece', 'Every piece of the maze has to survive the turn. Your own pieces may be destroyed.', s => s.d[0] + s.d[1] + s.d[2] ? 0 : 1],
     peace: [n => 'Destroy nothing', 'No piece of either side is destroyed this turn. Moving or summoning onto a piece destroys it, and so does converting it.', s => s.kn ? 0 : 1],
     empty: [n => 'Empty the board', 'No piece is left on the board at the end of the turn: not one of theirs, not one of yours.', s => own(s, v => v) ? 0 : 1],
     clear: [n => 'Wipe out the opponent', 'No enemy piece is left on the board at the end of the turn, however it went.', s => own(s, v => v < 0) ? 0 : 1],
@@ -377,8 +379,8 @@ function pzBoard(s, p, o = {}) {
   for (let i = 0; i < 81; i++) {
     const c = i % 9 + 1, r = Math.floor(i / 9) + 1; if (!RP_ON(c, r)) continue;
     const x = (c - 1) * cell, y = (r - 1) * cell, v = s.b[i], k = `${c},${r}`, box = (cls, d = 2) => `<rect class="${cls}" x="${x + d}" y="${y + d}" width="${cell - 2 * d}" height="${cell - 2 * d}" rx="4"/>`;
-    const what = v ? `${v > 0 ? 'your' : "opponent's"} ${['', 'common', 'heroic', 'legendary'][Math.abs(v)]} piece${s.gw === i ? ' (Gateway)' : ''}` : 'empty', on = has(o.next, i);
-    out += `<g ${o.mini ? '' : `data-sq="${i}" ${on ? 'tabindex="0" role="button"' : ''} aria-label="${PZE.nm(i)}, ${what}"`} class="${on ? 'can' : ''}">${art ? box('hot', 1) : `<rect x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="4" fill="${R.has(k) ? '#e3a596' : G.has(k) ? '#b9d6a3' : (c + r) % 2 ? '#efe3cf' : '#e8dac2'}"/>`}${o.mini ? '' : `<title>${PZE.nm(i)}: ${what}</title>`}`;
+    const what = v ? `${v > 0 ? 'your' : "opponent's"} ${['', 'common', 'heroic', 'legendary'][Math.abs(v)]} piece${s.gw === i ? ' (Gateway)' : ''}${s.mz === i ? ' (marked)' : ''}` : 'empty', on = has(o.next, i);
+    out += `<g ${o.mini ? '' : `data-sq="${i}" ${on ? 'tabindex="0" role="button"' : ''} aria-label="${PZE.nm(i)}, ${what}${s.mx === i ? ', exit' : ''}"`} class="${on ? 'can' : ''}">${art ? box('hot', 1) : `<rect x="${x + 1}" y="${y + 1}" width="${cell - 2}" height="${cell - 2}" rx="4" fill="${R.has(k) ? '#e3a596' : G.has(k) ? '#b9d6a3' : (c + r) % 2 ? '#efe3cf' : '#e8dac2'}"/>`}${o.mini ? '' : `<title>${PZE.nm(i)}: ${what}</title>`}`;
     if (has(o.last, i)) out += box('last', 1);
     if (v) {
       out += `<g class="pzpc ${o.hop && v > 0 ? 'hop' : has(o.pop, i) ? 'pop' : ''}" ${o.hop ? `style="animation-delay:${(c + 9 - r) * 45}ms"` : ''}>`;
@@ -388,6 +390,8 @@ function pzBoard(s, p, o = {}) {
       out += '</g>';
     }
     if (s.gw === i) out += box('gw', 3);
+    if (s.mx === i) out += `<g class="pzexit">${box('ex', 2)}${v ? '' : `<path d="M${x + cell * .34} ${y + cell * .82}V${y + cell * .18}l${cell * .4} ${cell * .17}-${cell * .4} ${cell * .17}"/>`}</g>`;
+    if (s.mz === i) out += `<circle class="pzrun" cx="${x + cell / 2}" cy="${y + cell / 2}" r="${cell * .43}"/>`;
     if (has(o.used, i)) out += box('used');
     if (has(o.mark, i)) out += box('mark', 4);
     if (o.arrows && o.arrows[i] != null) out += `<text class="pzarr" x="${x + cell / 2}" y="${y + cell / 2 + 9}" text-anchor="middle">${['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'][o.arrows[i]]}</text>`;

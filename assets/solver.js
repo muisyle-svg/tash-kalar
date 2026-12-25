@@ -99,7 +99,7 @@ const SV = (() => {
   const quiet = f => { const r = REC; REC = false; try { return f(); } finally { REC = r; } };
   const clone = s => { const t = clone0(s); if (REC) t.ops = s.ops; return t; };
   const clone0 = s => ({ b: s.b.slice(), act: s.act, hand: s.hand, pend: s.pend, frozen: s.frozen, flare: s.flare, disc: s.disc, gw: s.gw, sup: s.sup.slice(), d: s.d.slice(), sm: s.sm.slice(),
-    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, fab: s.fab, ofab: s.ofab, ogw: s.ogw, mek: s.mek, fx: s.fx, fp: s.fp, bd: s.bd, kn: s.kn, th: s.th, wp: s.wp, wm: s.wm, pu: s.pu });
+    en: s.en, poss: s.poss, vd: s.vd, mult: s.mult, du: s.du, bomb: s.bomb, ee: s.ee, first: s.first, mot: s.mot, q: s.q.slice(), hit: s.hit, xd: s.xd, pr: s.pr, al: s.al, hh: s.hh, fab: s.fab, ofab: s.ofab, ogw: s.ogw, mek: s.mek, fx: s.fx, fp: s.fp, bd: s.bd, kn: s.kn, th: s.th, wp: s.wp, wm: s.wm, pu: s.pu, mz: s.mz, mx: s.mx });
   // Boards are copied for every position looked at. Chrome's engine copies a plain array much faster than an Int8Array (short turns
   // took about half the time, 2026-12-21); Safari's (every iPhone browser) is the other way round. Same results either way.
   const PLAIN = typeof navigator !== 'undefined' && /Chrome\//.test(navigator.userAgent || '') || typeof process !== 'undefined' && !!process.versions && !!process.versions.v8 && !process.versions.bun;
@@ -115,7 +115,7 @@ const SV = (() => {
     feed(s.act + 100); for (const c of s.hand) feed(cid(c)); feed(1000); feed(cid(s.pend)); feed(cid(s.frozen)); feed(s.flare + 2000);
     for (const c of s.disc) feed(cid(c)); feed(1001); feed(s.gw + 3000);
     for (const x of s.sup) feed(x); for (const x of s.d) feed(Math.min(x, 9)); for (const x of s.sm) feed(Math.min(x, 3));
-    feed(s.hit); feed(s.xd); feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000); if (s.al) feed(6000 + s.al); if (s.hh) feed(6100); if (s.fab) feed(6200); if (s.ofab) feed(6300); if (s.ogw >= 0) feed(6400 + s.ogw); if (s.fx) for (const f of s.fx) feed(6500 + f);
+    feed(s.hit); feed(s.xd); feed(s.en); feed(s.poss); feed(s.vd); feed(s.mult); feed(s.du); feed(s.ee); feed(s.bomb + 4000); feed(s.mot + 5000); if (s.al) feed(6000 + s.al); if (s.hh) feed(6100); if (s.fab) feed(6200); if (s.ofab) feed(6300); if (s.ogw >= 0) feed(6400 + s.ogw); if (s.mz >= 0) feed(6600 + s.mz); if (s.fx) for (const f of s.fx) feed(6500 + f);
     if (s.q.length) { const k = JSON.stringify(s.q); for (let i = 0; i < k.length; i++) feed(k.charCodeAt(i)); }
     return [(H1 >>> 0) || 1, H2 >>> 0];
   }
@@ -127,8 +127,8 @@ const SV = (() => {
   const counts = s => { let mn = 0, mu = 0, on = 0, ou = 0, mc = 0, oc = 0; for (const i of SQS) { const v = s.b[i]; if (v > 0) { mn++; if (v > 1) mu++; else mc++; } else if (v < 0) { on++; if (v < -1) ou++; else oc++; } } return { mn, mu, on, ou, mc, oc }; };
 
   // Besides your own Gateway (s.gw): the opponent's (ogw, -1 = none) and whether a Fabricator lies in front of you (fab) or the opponent (ofab). Only the Mekari page (assets/mekari.js) sets them.
-  const dropMarks = (s, i) => { if (s.ogw === i) s.ogw = -1; };
-  const moveMarks = (s, a, b) => { if (s.ogw === a) s.ogw = b; };
+  const dropMarks = (s, i) => { if (s.ogw === i) s.ogw = -1; if (s.mz === i) s.mz = -1; }; // mz = the marked piece of a maze puzzle, mx = the square it has to reach
+  const moveMarks = (s, a, b) => { if (s.ogw === a) s.ogw = b; if (s.mz === a) s.mz = b; };
   const swapMarks = (s, a, b) => { s.ogw = s.ogw === a ? b : s.ogw === b ? a : s.ogw; };
   // Destroy the piece on square i (enemy pieces count for destruction tasks unless `free`; `x` = how many it counts as).
   function kill(s, i, free = false, x = 1, removed = false) {
@@ -868,7 +868,7 @@ const SV = (() => {
     const b = newBoard();
     for (const [k, v] of Object.entries(pos.board || {})) { const [x, y] = k.split(',').map(Number); const i = at(x, y); if (i >= 0) b[i] = v; }
     const s = { b, act: pos.actions ?? 2, hand: (pos.hand || []).filter(c => CARD[c]).sort(), pend: pos.pending && CARD[pos.pending] ? pos.pending : null, frozen: pos.frozen && CARD[pos.frozen] ? pos.frozen : null,
-      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null, mek: pos.mek ? 1 : 0, fab: pos.fab ? 1 : 0, ofab: pos.ofab ? 1 : 0, ogw: pos.ogw ?? -1, fx: pos.flares && pos.flares.length ? pos.flares.slice() : null, fp: 0, kn: 0, th: 0, wp: 0, wm: 0, pu: 0 }; // kn = pieces destroyed on either side, th = frozen effects thawed, wp = warp effects done (copies too): goals of puzzles
+      flare: pos.flare != null && pos.flare >= 0 ? pos.flare : -1, disc: [], gw: -1, sup: [0, 0, 0, 0], d: [0, 0, 0], sm: [0, 0, 0, 0, 0], en: 0, poss: 0, vd: 0, mult: 1, du: 0, bomb: -1, ee: 0, first: pos.first ? 1 : 0, mot: pos.mot && pos.pending === 'Merchant of Time' ? pos.mot : 0, q: [], hit: 0, xd: 0, pr: null, mek: pos.mek ? 1 : 0, fab: pos.fab ? 1 : 0, ofab: pos.ofab ? 1 : 0, ogw: pos.ogw ?? -1, fx: pos.flares && pos.flares.length ? pos.flares.slice() : null, fp: 0, kn: 0, th: 0, wp: 0, wm: 0, pu: 0, mz: pos.runner ?? -1, mx: pos.exit ?? -1 }; // kn = pieces destroyed on either side, th = frozen effects thawed, wp = warp effects done (copies too): goals of puzzles
     for (const c of pos.discard || []) s.disc = addDisc(s.disc, c);
     // Mid-turn start: what was already done this turn (enemy pieces destroyed, beings summoned, discard action used).
     if (pos.start && s.fab && fabSpots(b, 1).some(i => b[i] !== 2)) s.q.push({ k: 'fab' }); // the start of the turn
