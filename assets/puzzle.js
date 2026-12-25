@@ -405,7 +405,7 @@ function pzBoard(s, p, o = {}) {
   }
   return out + '</svg>';
 }
-const pzPiece = (v, p) => `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${p && p.theme === 'xmas' ? xmPiece(v, 12, 12, 24) : artOn() ? artPieceSVG(12, 12, 24, PZ_SKINS[v > 0 ? 0 : 1], 0) : `<circle cx="12" cy="12" r="9" fill="var(--${v > 0 ? 'alex' : 'furf'})"/>`}</svg>`;
+const pzPiece = (v, p) => `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">${p && p.theme === 'xmas' ? xmPiece(v, 12, 12, 24) : artOn() ? artPieceSVG(12, 12, 24, PZ_SKINS[v > 0 ? 0 : 1], Math.abs(v) - 1) : `<circle cx="12" cy="12" r="9" fill="var(--${v > 0 ? 'alex' : 'furf'})"/>${Math.abs(v) > 1 ? '<circle cx="12" cy="12" r="4" fill="none" stroke="#fff" stroke-width="2"/>' : ''}`}</svg>`;
 function pzOpen(p, fresh) {
   const old = fresh && PZ && PZ.p === p ? PZ : store.get('tk-puzzle-save', {})[p.id] || {};
   PZ = { p, hist: [{ s: PZE.start(p.pos), lines: [], path: [] }], ahead: [], redo: [], card: null, sq: null, clicks: null, res: null, sol: null, at: 0, past: [], t: old.t || 0, tries: old.tries || 0, seen: !!old.seen, done: !!old.done, deck: fresh && PZ ? PZ.deck : null };
@@ -664,16 +664,16 @@ function pzFlState(s, i) {
 function pzFlare(s, p, view) {
   const all = pzFlaresOf(p), left = pzFlares(s), { mn, mu, on, ou, f, up, low } = pzFlState(s, p.pos.flare), played = f && s.flare < 0, any = !played && (up || low), busy = s.q.length > 0;
   const lead = d => d > 0 ? `opponent +${d}` : d < 0 ? `you +${-d}` : 'level';
-  const count = (name, a, b) => `<span>${name} ${pzPiece(1, p)}<b>${a}</b> ${pzPiece(-1, p)}<b>${b}</b> <small>${lead(b - a)}</small></span>`;
+  const count = (name, a, b, r = 1) => `<span>${name} ${pzPiece(r, p)}<b>${a}</b> ${pzPiece(-r, p)}<b>${b}</b> <small>${lead(b - a)}</small></span>`;
   const half = (name, ok, d, need, what, eff) => `<span class="pzhalf ${ok ? 'on' : ''}" title="${esc(eff)}">${name}: ${ok ? '✓ usable' : `${need - d} short`} <small>(${Math.max(0, d)} of ${need} ${what})</small></span>`;
-  return `<div class="pzcount">${count('Pieces', mn, on)}${count('Upgraded', mu, ou)}</div><div class="pzcount"><span>Your supply <b>${s.sup[0]}</b> <small>common/heroic</small> <b>${s.sup[1]}</b> <small>legendary</small></span><span>This turn <b>${s.d[0] + s.d[1] + s.d[2]}</b> <small>enemy destroyed</small> <b>${s.sm[0]}</b> <small>summoned</small></span></div>
+  return `<div class="pzcount">${count('Pieces', mn, on)}${count('Upgraded', mu, ou, 2)}</div><div class="pzcount"><span>Your supply <b>${s.sup[0]}</b> <small>common/heroic</small> <b>${s.sup[1]}</b> <small>legendary</small></span><span>This turn <b>${s.d[0] + s.d[1] + s.d[2]}</b> <small>enemy destroyed</small> <b>${s.sm[0]}</b> <small>summoned</small></span></div>
     <div class="pzflh">${!f ? '<span class="muted">No flare in this puzzle</span>' : all.length > 1 ? `<b>${left.length} of ${all.length} flares left</b><span class="muted">${left.filter(i => { const x = pzFlState(s, i); return x.up || x.low; }).length} usable now</span>` : `<b>Flare #${p.pos.flare + 1}</b>${played ? '<span class="muted">used this turn</span>' : half('Upper', up, ou - mu, f.heroic, 'upgraded', f.heroic_effect) + half('Lower', low, on - mn, f.total, 'pieces', f.total_effect)}${any && !view ? `<button id="pzFl" ${busy ? 'disabled title="After this effect"' : ''}>Play flare</button>` : ''}`}</div>`;
 }
 // The same on a phone, as one row above the board: actions, pieces, upgraded pieces, supply and what the flare still needs.
 function pzStat(s, p) {
   const all = pzFlaresOf(p), { mn, mu, on, ou, f, up, low } = pzFlState(s, p.pos.flare), pc = v => pzPiece(v, p), part = (t, h, c = '') => `<span class="${c}"><small>${t}</small><b>${h}</b></span>`;
   const half = (i, name, ok, short) => `<i class="${ok ? 'ok' : ''}" aria-label="${name} half ${ok ? 'usable' : `${short} short`}">${i}${ok ? '✓' : short}</i>`;
-  return part(s.act === 1 ? 'action' : 'actions', `⚡${pzFree(s) ? '∞' : s.act}`, `act ${s.act > 0 ? '' : 'none'}`) + part('pieces', `${pc(1)}${mn} ${pc(-1)}${on}`) + part('upgraded', `${pc(1)}${mu} ${pc(-1)}${ou}`) + part('supply', `${s.sup[0]} + ${s.sup[1]}`)
+  return part(s.act === 1 ? 'action' : 'actions', `⚡${pzFree(s) ? '∞' : s.act}`, `act ${s.act > 0 ? '' : 'none'}`) + part('pieces', `${pc(1)}${mn} ${pc(-1)}${on}`) + part('upgraded', `${pc(2)}${mu} ${pc(-2)}${ou}`) + part('supply', `${s.sup[0]} + ${s.sup[1]}`)
     + (!f ? '' : all.length > 1 ? part('flares', `${pzFlares(s).length} left`) : part(`Flare #${p.pos.flare + 1}`, s.flare < 0 ? 'used' : half('▲', 'Upper', up, f.heroic - ou + mu) + (low && !up ? 'short ' : '') + half('●', 'Lower', low, f.total - on + mn) + (low ? '' : 'short')));
 }
 // The card or flare whose effect is resolving, and its text.

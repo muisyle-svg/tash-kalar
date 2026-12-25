@@ -471,7 +471,7 @@ const mkHalves = (b, p, flare) => { const c = MKG.counts(mkFlip(b, p)), f = S.ca
 function mkPieces(b, p, s, flare, V, opp) {
   const c = MKG.counts(mkFlip(b, p)), f = S.cards.flares[flare], pc = (v, n) => `<span class="mkn"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">${mkPiece(v, 12, 12, 24, opp)}</svg><b>${n}</b></span>`;
   const half = ([l, n, e]) => `<span class="mkhalf ${n <= 0 ? 'on' : ''}" title="${esc(e)}">${l}: ${n <= 0 ? '✓ usable' : `${n} short`}</span>`;
-  return `<div class="mkcounts"><span>Pieces ${pc(1, c.mn)} ${pc(-1, c.on)}</span><span>Upgraded ${pc(1, c.mu)} ${pc(-1, c.ou)}</span>${f && s.flare >= 0 ? `<span>Flare #${flare + 1} ${mkHalves(b, p, flare).map(half).join(' ')}</span>` : ''}</div>`;
+  return `<div class="mkcounts"><span>Pieces ${pc(1, c.mn)} ${pc(-1, c.on)}</span><span>Upgraded ${pc(2, c.mu)} ${pc(-2, c.ou)}</span>${f && s.flare >= 0 ? `<span>Flare #${flare + 1} ${mkHalves(b, p, flare).map(half).join(' ')}</span>` : ''}</div>`;
 }
 const mkTaskCard = (t, cls, note) => `<div class="mktask ${cls}"><div class="cn" data-card="${esc(t)}">${artOn() ? artHTML(t) : `<b>${esc(t)}</b><p class="small">${esc(MKG.task(t).task)}</p>`}</div><small>${esc(note)}</small></div>`;
 /* The phone layout of a game: everything on one screen. Score, goals and board stay in place; the tabs at the bottom choose what is below the board (MK.pane). */
