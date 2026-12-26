@@ -1115,6 +1115,215 @@
     ]
    ],
    "log": 1
+  },
+  {
+   "id": 1797932127473,
+   "at": 1798253529104,
+   "opp": "Imperial",
+   "who": [
+    "me",
+    "pc"
+   ],
+   "first": 0,
+   "scores": [
+    6,
+    2
+   ],
+   "win": 0,
+   "turns": 31,
+   "use": {
+    "Magnetar": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 12,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 1
+    },
+    "Duplicator": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 5,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 1
+    },
+    "Adjuster": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 2,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 1,
+     "lost": 0
+    },
+    "Reactor Knight": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 0,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 2,
+     "moved": 2,
+     "lost": 1
+    },
+    "Flipper Robot": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 0,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 1,
+     "moved": 0,
+     "lost": 0
+    },
+    "Redirector": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 1,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 2,
+     "lost": 0
+    },
+    "Leverguard": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 0,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 1,
+     "moved": 1,
+     "lost": 0
+    },
+    "Dynamo": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 0,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 1,
+     "moved": 1,
+     "lost": 1
+    },
+    "Fabricator": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 4,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 1
+    },
+    "Mass Driver": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 0,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 1,
+     "moved": 0,
+     "lost": 0
+    },
+    "Ram Unit": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 0,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 3,
+     "moved": 1,
+     "lost": 1
+    },
+    "Iron Marshal": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 0,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 2,
+     "lost": 0
+    },
+    "Actuator": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 1,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 2,
+     "moved": 0,
+     "lost": 0
+    },
+    "Chain Warden": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 1,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 1
+    },
+    "Assembly Master": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 1,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 0
+    },
+    "Conveyor Belt": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 1,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 1,
+     "moved": 1,
+     "lost": 0
+    },
+    "Transposer": {
+     "drawn": 1,
+     "summoned": 1,
+     "held": 1,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 1
+    },
+    "Shifter": {
+     "drawn": 1,
+     "summoned": 0,
+     "held": 1,
+     "thrown": 0,
+     "returned": 0,
+     "killed": 0,
+     "moved": 0,
+     "lost": 0
+    }
+   },
+   "changed": [],
+   "tasks": [
+    [
+     "Devastation",
+     "Imprisonment"
+    ],
+    [
+     "Green Conquest"
+    ]
+   ],
+   "log": 1
   }
  ],
  "verdicts": {
